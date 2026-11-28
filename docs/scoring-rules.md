@@ -1,0 +1,31 @@
+# Scoring rules used by the hand checker
+
+The checker uses a four-player Japanese riichi scoring preset based on the [EMA Riichi Rules 2025 rulebook](https://mahjongbond.org/wp-content/uploads/2025/10/riichi_rulebook_2025_final_draft_26.09.2025.pdf), which the EMA page says takes effect on 1 January 2026. The project extends that preset to retain the red-five tiles already present in the palette.
+
+## Hand structure and declarations
+
+- A regular complete hand is four set groups and a pair. Seven Pairs and Thirteen Orphans are the supported special shapes and require a closed hand.
+- Chi, Pon, and Daiminkan each count as one declared group for structure. Daiminkan still contributes four physical tiles to copy limits and dora.
+- Concealed kans (Ankan) are not supported by the editor and are never inferred from four matching concealed tiles.
+- The concealed section includes the winning tile and must contain `14 - 3 × declared meld groups` tiles. Invalid and incomplete meld cards block scoring.
+- A maximum of four copies of each tile identity is enforced across the concealed tiles and every meld; red fives share the normal five's identity, and only one red five of each suit is allowed.
+
+## Yaku and bonuses
+
+The checker recognizes Riichi, Double Riichi, Ippatsu, Menzen Tsumo, Tenhou, Chiihou, Pinfu, Iipeikou, Ryanpeikou, Tanyao, Yakuhai, Rinshan Kaihou, Chankan, Haitei, Houtei, Chiitoitsu, Sanshoku Doujun, Ittsuu, Chanta, Junchan, Sanshoku Doukou, Sanankou, Sankantsu, Toitoi, Shousangen, Honroutou, Honitsu, Chinitsu, Kokushi Musou, Suuankou, Daisangen, Shousuushii, Daisuushii, Tsuuiisou, Chinroutou, Ryuuiisou, Suukantsu, and Chuuren Poutou.
+
+- At least one non-dora yaku is required. Dora, ura dora, and red fives add han but cannot make a hand legal by themselves.
+- Open Tanyao is enabled. Riichi and other closed-only yaku are not awarded when any open meld is present. Open han reductions are applied to Sanshoku Doujun, Ittsuu, Chanta, Junchan, Honitsu, and Chinitsu.
+- One red five in each numbered suit is counted as one dora han. Dora indicators advance within their suit, East-South-West-North, and White-Green-Red cycles. Ura indicators are counted only with Riichi or Double Riichi.
+- Yakuman do not stack in this preset. Double-yakuman variants such as thirteen-sided Kokushi, tanki Suuankou, Junsei Chuuren, and four wind sets are not distinguished.
+
+## Fu, limits, and payment
+
+- Fu uses a 20-fu base; closed Ron adds 10, Tsumo adds 2 except Pinfu Tsumo, and sets, value pairs, and waits add their usual fu. Seven Pairs is fixed at 25 fu. Fu rounds up to 10.
+- A double-wind pair is 2 fu under the selected EMA preset. Kiriage Mangan is enabled: 4 han 30 fu and 3 han 60 fu round to Mangan.
+- Limits are Mangan (5 han or limit base), Haneman (6–7), Baiman (8–10), Sanbaiman (11+), and Yakuman. Non-yakuman 13+ han remains Sanbaiman; there is no counted Yakuman.
+- Payments use the standard basic-point formula, dealer/non-dealer multipliers, and round up to 100. The screen does not add honba counters or riichi sticks because their values are not inputs in this hand-builder task.
+
+## Inputs and limits
+
+Winning tile, win method, seat wind, round wind, Riichi state, situational yaku, and dora indicators are user supplied. Tenhou and Chiihou check only the selected dealer/closed/tsumo conditions; the editor cannot verify turn history or interruptions. It also has no discard river, so furiten cannot be checked. Liability payments (pao), multiple ron, nagashi mangan, and game-level counters are outside this hand-level score result. Only the yaku listed above are evaluated.

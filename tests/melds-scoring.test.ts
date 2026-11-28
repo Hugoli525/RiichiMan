@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import type { HandTile } from '../src/hand';
+import { expectedConcealedTileCount, validateMeld, type Meld } from '../src/mahjong/melds';
+import { canAddTile, countAllCopies, emptyHandState, handReducer, type HandState } from '../src/mahjong/state';
+import { validateAndScore, type ScoreContext } from '../src/mahjong/scoring';
+
+const handTiles = (ids: string[]): HandTile[] => ids.map((tileId, index) => ({ instanceId: `${tileId}-${index}`, tileId }));
+const meld = (id: string, type: Meld['type'], ids: string[]): Meld => ({ id, type, tiles: handTiles(ids) });
+const baseContext = (winningTileId: string): ScoreContext => ({
+  winningTileId, method: 'ron', seatWind: 'south', roundWind: 'east', riichi: 'none', ippatsu: false,
+  tenhou: false, chiihou: false, rinshan: false, chankan: false, haitei: false, houtei: false, doraIndicators: [], uraIndicators: [],
+});
+
+describe('open melds', () => {
+  it('validates chi, pon, and daiminkan shapes', () => {
+    expect(validateMeld(meld('chi', 'chi', ['m1', 'm2', 'm3']))).toEqual([]);
+    expect(validateMeld(meld('pon', 'pon', ['m5r', 'm5', 'm5']))).toEqual([]);
+    expect(validateMeld(meld('kan', 'daiminkan', ['east', 'east', 'east', 'east']))).toEqual([]);
+    expect(validateMeld(meld('honor-chi', 'chi', ['east', 'south', 'west']))[0]).toMatch(/honors/i);
+    expect(validateMeld(meld('mixed-chi', 'chi', ['m1', 'p2', 'm3']))[0]).toMatch(/same suit/i);
+    expect(validateMeld(meld('gap-chi', 'chi', ['s1', 's2', 's4']))[0]).toMatch(/consecutive/i);
+    expect(validateMeld(meld('bad-pon', 'pon', ['p2', 'p3', 'p4']))[0]).toMatch(/identical/i);
+    expect(validateMeld(meld('short-kan', 'daiminkan', ['east', 'east', 'east']))[0]).toMatch(/requires 4/i);
+  });
+
+  it('uses one meld group for a kan when computing concealed tile count', () => {
+    expect(expectedConcealedTileCount(0)).toBe(14);
+    expect(expectedConcealedTileCount(1)).toBe(11);
+    expect(expectedConcealedTileCount(2)).toBe(8);
+    expect(expectedConcealedTileCount(4)).toBe(2);
+  });
+
+  it('updates the target concealed count as declared melds are added and removed', () => {
+    let state = handReducer(emptyHandState(), { type: 'create-meld', meldType: 'daiminkan', id: 'kan' });
+    expect(expectedConcealedTileCount(state.melds.length)).toBe(11);
+    state = handReducer(state, { type: 'remove-meld', meldId: 'kan' });
+    expect(expectedConcealedTileCount(state.melds.length)).toBe(14);
+  });
+
+  it('counts copies across the concealed hand and melds, including red fives', () => {
+    let state: HandState = { ...emptyHandState(), concealed: handTiles(['m5r', 'm5', 'm5']) };
+    state = handReducer(state, { type: 'create-meld', meldType: 'pon', id: 'm' });
+    state = handReducer(state, { type: 'add-meld-tile', meldId: 'm', tileId: 'm5' });
+    expect(countAllCopies(state, 'm5r')).toBe(4);
+    const unchanged = handReducer(state, { type: 'add-concealed', tileId: 'm5' });
+    expect(unchanged.concealed).toHaveLength(3);
+  });
+
+  it('prevents a second red five from being placed in another meld', () => {
+    let state: HandState = { ...emptyHandState(), concealed: handTiles(['s5r']) };
+    state = handReducer(state, { type: 'create-meld', meldType: 'pon', id: 'p' });
+    expect(canAddTile(state, 's5r')).toBe('duplicate-red-five');
+    const unchanged = handReducer(state, { type: 'add-meld-tile', meldId: 'p', tileId: 's5r' });
+    expect(unchanged.melds[0]!.tiles).toHaveLength(0);
+  });
+});
+
+describe('winning structure and scoring', () => {
+  it('scores a closed pinfu hand by ron and exposes its fu and payment', () => {
+    const state: HandState = { concealed: handTiles(['m1','m2','m3','p2','p3','p4','s4','s5','s6','s6','s7','s8','p7','p7']), melds: [] };
+    const result = validateAndScore(state, baseContext('m1'));
+    expect(result).toMatchObject({ tileCountComplete: true, structurallyComplete: true, legalWin: true, han: 1, fu: 30, payments: { ron: 1000, total: 1000 } });
+    expect(result.yaku.map((yaku) => yaku.name)).toContain('Pinfu');
+  });
+
+  it('reports a complete shape separately when scoring inputs are missing', () => {
+    const state: HandState = { concealed: handTiles(['m1','m2','m3','p2','p3','p4','s4','s5','s6','s6','s7','s8','p7','p7']), melds: [] };
+    const result = validateAndScore(state, baseContext('missing-tile'));
+    expect(result.structurallyComplete).toBe(true);
+    expect(result.legalWin).toBe(false);
+    expect(result.messages[0]).toMatch(/winning tile/i);
+  });
+
+  it('scores open tanyao and open sanshoku at reduced han values', () => {
+    const state: HandState = {
+      concealed: handTiles(['p2','p3','p4','s2','s3','s4','m6','m7','m8','p5','p5']),
+      melds: [meld('open', 'chi', ['m2','m3','m4'])],
+    };
+    const result = validateAndScore(state, baseContext('m8'));
+    expect(result.structurallyComplete).toBe(true);
+    expect(result.legalWin).toBe(true);
+    expect(result.yaku).toContainEqual({ name: 'Tanyao', han: 1 });
+    expect(result.yaku).toContainEqual({ name: 'Sanshoku Doujun', han: 1 });
+    expect(result.han).toBe(2);
+    expect(result.fu).toBe(30);
+    expect(result.payments?.ron).toBe(2000);
+  });
+
+  it('distinguishes a complete shape with dora from a legal win with yaku', () => {
+    const state: HandState = {
+      concealed: handTiles(['p4','p5r','p6','s3','s4','s5','m7','m8','m9','east','east','m1','m2','m3']),
+      melds: [],
+    };
+    const result = validateAndScore(state, { ...baseContext('m3'), doraIndicators: ['m8'] });
+    expect(result.structurallyComplete).toBe(true);
+    expect(result.legalWin).toBe(false);
+    expect(result.messages[0]).toMatch(/no yaku.*Dora alone/i);
+  });
+
+  it('rejects incomplete concealed counts and invalid melds before scoring', () => {
+    const state: HandState = { concealed: handTiles(['m1','m2']), melds: [meld('bad', 'chi', ['m1','p2','m3'])] };
+    const result = validateAndScore(state, baseContext('m1'));
+    expect(result.legalWin).toBe(false);
+    expect(result.messages.join(' ')).toMatch(/same suit/i);
+    expect(result.messages.join(' ')).toMatch(/needs 11 concealed tiles/i);
+  });
+
+  it('recognizes thirteen orphans as a yakuman', () => {
+    const state: HandState = { concealed: handTiles(['m1','m9','p1','p9','s1','s9','east','south','west','north','white','green','red','east']), melds: [] };
+    const result = validateAndScore(state, baseContext('east'));
+    expect(result).toMatchObject({ structurallyComplete: true, legalWin: true, limit: 'Yakuman', han: 13 });
+    expect(result.yaku.map((yaku) => yaku.name)).toContain('Thirteen Orphans');
+  });
+
+  it('uses the selected double-wind pair fu rule and rounds fu upward', () => {
+    const state: HandState = { concealed: handTiles(['m1','m2','m3','p2','p3','p4','s4','s5','s6','s6','s7','s8','east','east']), melds: [] };
+    const result = validateAndScore(state, { ...baseContext('m1'), seatWind: 'east', roundWind: 'east', riichi: 'riichi' });
+    expect(result.legalWin).toBe(true);
+    expect(result.fu).toBe(40);
+    expect(result.fuBreakdown).toContainEqual({ name: 'Value pair', fu: 2 });
+  });
+
+  it('applies the Mangan thresholds at 4 han 30 fu and 3 han 60 fu', () => {
+    const fourHan: HandState = { concealed: handTiles(['m2','m3','m4','p3','p4','p5','s4','s5','s6','m6','m7','m8','p5','p5']), melds: [] };
+    const fourHanResult = validateAndScore(fourHan, { ...baseContext('m8'), riichi: 'riichi', doraIndicators: ['m7'] });
+    expect(fourHanResult).toMatchObject({ legalWin: true, han: 4, fu: 30, limit: 'Mangan', payments: { ron: 8000 } });
+
+    const threeHan: HandState = { concealed: handTiles(['m1','m1','m1','east','east','east','white','white','white','s4','s5','s6','p5','p5']), melds: [] };
+    const threeHanResult = validateAndScore(threeHan, { ...baseContext('p5'), roundWind: 'south' });
+    expect(threeHanResult).toMatchObject({ legalWin: true, han: 3, fu: 60, limit: 'Mangan', payments: { ron: 8000 } });
+  });
+});

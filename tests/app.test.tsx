@@ -1,0 +1,43 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import App from '../src/App';
+
+describe('tile builder interface', () => {
+  it('adds tiles by tap, reports count, enforces four copies, removes, and clears', () => {
+    render(<App />);
+    const redFive = screen.getByRole('button', { name: 'Add Red 5 Man to the hand area. Drag to place.' });
+    const regularFive = screen.getByRole('button', { name: 'Add 5 Man to the hand area. Drag to place.' });
+
+    fireEvent.click(redFive);
+    fireEvent.click(regularFive);
+    fireEvent.click(regularFive);
+    fireEvent.click(regularFive);
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent('4');
+    fireEvent.click(regularFive);
+    expect(screen.getByRole('status')).toHaveTextContent('You can use up to four copies of each tile across the hand and melds.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Red 5 Man from concealed hand' }));
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent('3');
+    fireEvent.click(screen.getByRole('button', { name: /Clear hand/ }));
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent('0');
+  });
+
+  it('keeps meld groups separate and fills the selected chi using the shared wall', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Add meld/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the selected meld. Drag to place.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 Man to the selected meld. Drag to place.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3 Man to the selected meld. Drag to place.' }));
+    expect(screen.getByRole('heading', { name: 'Melds' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.meld-slot.filled')).toHaveLength(3);
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent('0');
+    expect(document.querySelector('.hand-count')).toHaveTextContent('/ 11');
+  });
+
+  it('does not show a confirmed result until Confirm Hand is pressed', () => {
+    render(<App />);
+    expect(screen.queryByText('Hand needs attention')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
+    expect(screen.getByText('Hand needs attention')).toBeInTheDocument();
+  });
+});
