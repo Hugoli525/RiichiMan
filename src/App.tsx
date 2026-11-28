@@ -228,6 +228,8 @@ export default function App() {
           <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} />
           <div className="hand-footer"><p>{message || 'The concealed section includes your winning tile.'}</p><button className="clear-button" type="button" onClick={() => { dispatchHand({ type: 'clear-concealed' }); setWinningInstanceId(''); setMessage('Concealed hand cleared.'); }} disabled={!state.concealed.length}>Clear hand <span aria-hidden="true">↗</span></button></div>
         </section>
+        
+        <TileWall add={addTile} activeMeld={Boolean(activeMeldId)} />
 
         <section className="melds-section" aria-labelledby="melds-heading">
           <div className="melds-title-row"><div><p className="eyebrow">OPEN GROUPS</p><h2 id="melds-heading">Melds</h2></div><span className="meld-count"><strong>{state.melds.length}</strong> declared {state.melds.length === 1 ? 'meld' : 'melds'}</span></div>
@@ -266,7 +268,6 @@ export default function App() {
           {scoreResult && <ScorePanel result={scoreResult} />}
         </section>
 
-        <TileWall add={addTile} activeMeld={Boolean(activeMeldId)} />
         <footer className="page-footer"><span>RIICHI SCHOOL <span aria-hidden="true">·</span> LEARN AT YOUR OWN PACE</span><span>JAPANESE MAHJONG, MADE CLEAR.</span></footer>
       </main>
       <p className="sr-only" role="status">{message}</p>
