@@ -22,3 +22,17 @@ Build a web application that helps beginners learn Japanese mahjong hand scoring
 - Avoid unnecessary dependencies.
 - Keep components reusable and accessible.
 - Explain significant architectural decisions and assumptions.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for `Hugoli525/RiichiMan`; use the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This is a single-context repository using root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
