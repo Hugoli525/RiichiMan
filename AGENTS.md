@@ -1,7 +1,7 @@
 # Project Instructions
 
 ## Project Overview
-Build a web application that helps beginners learn Japanese mahjong hand scoring by constructing winning hands and calculating yaku, han, fu, and points.
+Build a web application that helps beginners learn Japanese mahjong with multiple features, including but not limited to, learning hand scoring by constructing winning hands and calculating yaku, han, fu, and points.
 
 ## Development Principles
 - Keep mahjong rules and scoring calculations separate from the UI.
