@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HandTile } from '../src/hand';
-import { expectedConcealedTileCount, validateMeld, type Meld } from '../src/mahjong/melds';
+import { expectedConcealedTileCount, meldSize, validateMeld, type Meld } from '../src/mahjong/melds';
 import { canAddTile, countAllCopies, emptyHandState, handReducer, type HandState } from '../src/mahjong/state';
 import { validateAndScore, type ScoreContext } from '../src/mahjong/scoring';
 
@@ -12,15 +12,17 @@ const baseContext = (winningTileId: string): ScoreContext => ({
 });
 
 describe('open melds', () => {
-  it('validates chi, pon, and daiminkan shapes', () => {
+  it('validates chi, pon, daiminkan, and ankan shapes', () => {
     expect(validateMeld(meld('chi', 'chi', ['m1', 'm2', 'm3']))).toEqual([]);
     expect(validateMeld(meld('pon', 'pon', ['m5r', 'm5', 'm5']))).toEqual([]);
     expect(validateMeld(meld('kan', 'daiminkan', ['east', 'east', 'east', 'east']))).toEqual([]);
+    expect(validateMeld(meld('ankan', 'ankan', ['m5r', 'm5', 'm5', 'm5']))).toEqual([]);
     expect(validateMeld(meld('honor-chi', 'chi', ['east', 'south', 'west']))[0]).toMatch(/honors/i);
     expect(validateMeld(meld('mixed-chi', 'chi', ['m1', 'p2', 'm3']))[0]).toMatch(/same suit/i);
     expect(validateMeld(meld('gap-chi', 'chi', ['s1', 's2', 's4']))[0]).toMatch(/consecutive/i);
     expect(validateMeld(meld('bad-pon', 'pon', ['p2', 'p3', 'p4']))[0]).toMatch(/identical/i);
     expect(validateMeld(meld('short-kan', 'daiminkan', ['east', 'east', 'east']))[0]).toMatch(/requires 4/i);
+    expect(meldSize('ankan')).toBe(4);
   });
 
   it('uses one meld group for a kan when computing concealed tile count', () => {
@@ -53,6 +55,23 @@ describe('open melds', () => {
     const unchanged = handReducer(state, { type: 'add-meld-tile', meldId: 'p', tileId: 's5r' });
     expect(unchanged.melds[0]!.tiles).toHaveLength(0);
   });
+
+  it('keeps a red five face-up by default when building an ankan', () => {
+    let state = handReducer(emptyHandState(), { type: 'create-meld', meldType: 'ankan', id: 'a' });
+    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5r' });
+    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5' });
+    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5' });
+    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5' });
+    expect(state.melds[0]?.tiles.map((tile) => tile.tileId)).toEqual(['m5', 'm5r', 'm5', 'm5']);
+  });
+
+  it('reorders tiles only inside their current hand or meld group', () => {
+    let state: HandState = { ...emptyHandState(), concealed: handTiles(['m1', 'm2', 'm3']), melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])] };
+    state = handReducer(state, { type: 'reorder-concealed', instanceId: 'm1-0', targetInstanceId: 'm3-2', placement: 'after' });
+    state = handReducer(state, { type: 'reorder-meld-tile', meldId: 'p', instanceId: 'p4-0', targetInstanceId: 'p4-2', placement: 'after' });
+    expect(state.concealed.map((tile) => tile.tileId)).toEqual(['m2', 'm3', 'm1']);
+    expect(state.melds[0]?.tiles.map((tile) => tile.instanceId)).toEqual(['p4-1', 'p4-2', 'p4-0']);
+  });
 });
 
 describe('winning structure and scoring', () => {
@@ -84,6 +103,28 @@ describe('winning structure and scoring', () => {
     expect(result.han).toBe(2);
     expect(result.fu).toBe(30);
     expect(result.payments?.ron).toBe(2000);
+  });
+
+  it('treats ankan as a concealed kan for closed-hand riichi and fu', () => {
+    const state: HandState = {
+      concealed: handTiles(['p2', 'p3', 'p4', 's2', 's3', 's4', 'p5', 'p5', 'p5', 's6', 's6']),
+      melds: [meld('closed-kan', 'ankan', ['m1', 'm1', 'm1', 'm1'])],
+    };
+    const result = validateAndScore(state, { ...baseContext('s4'), riichi: 'riichi' });
+    expect(result.legalWin).toBe(true);
+    expect(result.yaku).toContainEqual({ name: 'Riichi', han: 1 });
+    expect(result.fu).toBe(70);
+    expect(result.fuBreakdown).toContainEqual({ name: 'Concealed kan (terminal/honor)', fu: 32 });
+  });
+
+  it('rejects first-turn yakuman context when an ankan was declared', () => {
+    const state: HandState = {
+      concealed: handTiles(['p2', 'p3', 'p4', 's2', 's3', 's4', 'p5', 'p5', 'p5', 's6', 's6']),
+      melds: [meld('closed-kan', 'ankan', ['m1', 'm1', 'm1', 'm1'])],
+    };
+    const result = validateAndScore(state, { ...baseContext('s4'), method: 'tsumo', seatWind: 'east', tenhou: true });
+    expect(result.legalWin).toBe(false);
+    expect(result.messages).toContain('Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.');
   });
 
   it('distinguishes a complete shape with dora from a legal win with yaku', () => {

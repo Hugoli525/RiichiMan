@@ -58,6 +58,10 @@ function allTileIds(state: HandState) {
   return [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)].map((tile) => tile.tileId);
 }
 
+function isClosedHand(state: HandState) {
+  return state.melds.every((meld) => meld.type === 'ankan');
+}
+
 function countByType(tileIds: string[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const id of tileIds) {
@@ -139,7 +143,12 @@ function meldGroups(state: HandState): SetGroup[] {
     const representative = meld.type === 'chi'
       ? [...tiles].sort((a, b) => tileRank(a) - tileRank(b))[0]!
       : tiles[0]!;
-    return { kind: meld.type === 'chi' ? 'sequence' : meld.type === 'daiminkan' ? 'kan' : 'triplet', copyType: representative.copyType, open: true, source: 'meld' };
+    return {
+      kind: meld.type === 'chi' ? 'sequence' : meld.type === 'daiminkan' || meld.type === 'ankan' ? 'kan' : 'triplet',
+      copyType: representative.copyType,
+      open: meld.type !== 'ankan',
+      source: 'meld',
+    };
   });
 }
 
@@ -186,7 +195,7 @@ function valuePairFu(pair: string, context: ScoreContext) {
 
 function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreContext, wait: WaitType, special: 'chiitoi' | 'kokushi' | null): YakuResult[] {
   const groups = [...decomp.sets, ...meldGroups(state)];
-  const concealed = state.melds.length === 0;
+  const concealed = isClosedHand(state);
   const physicalTiles = allTileIds(state).map((id) => getTile(id)).filter((tile): tile is TileDefinition => Boolean(tile));
   const tiles = physicalTiles;
   const yaku: YakuResult[] = [];
@@ -195,7 +204,7 @@ function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreCon
   const sequenceGroups = groups.filter((group) => group.kind === 'sequence');
   const tripletGroups = groups.filter((group) => group.kind !== 'sequence');
   const allGroups = groups;
-  const concealedTriplets = groups.filter((group, index) => group.kind === 'triplet' && !group.open && !(context.method === 'ron' && group.source === 'hand' && waitFor(decomp, getTile(context.winningTileId)!.copyType, index) === 'shanpon')).length;
+  const concealedTriplets = groups.filter((group, index) => group.kind !== 'sequence' && !group.open && !(context.method === 'ron' && group.source === 'hand' && waitFor(decomp, getTile(context.winningTileId)!.copyType, index) === 'shanpon')).length;
 
   if (special === 'kokushi') return [{ name: 'Thirteen Orphans', han: 13, yakuman: true }];
 
@@ -286,7 +295,7 @@ function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreCon
   if (tiles.every((tile) => tile.id === 'green' || (tile.group === 'Souzu' && [2, 3, 4, 6, 8].includes(tileRank(tile))))) yakuman.push({ name: 'Ryuuiisou', han: 13, yakuman: true });
   if (concealedTriplets === 4 && (context.method === 'tsumo' || wait === 'pair')) yakuman.push({ name: 'Suuankou', han: 13, yakuman: true });
   if (groups.filter((group) => group.kind === 'kan').length === 4) yakuman.push({ name: 'Suukantsu', han: 13, yakuman: true });
-  if (isNineGates(tiles, concealed)) yakuman.push({ name: 'Chuuren Poutou', han: 13, yakuman: true });
+  if (isNineGates(tiles, state.melds.length === 0)) yakuman.push({ name: 'Chuuren Poutou', han: 13, yakuman: true });
   if (context.tenhou || context.chiihou) return yaku.filter((item) => item.yakuman);
   if (yakuman.length) return yakuman.slice(0, 1);
 
@@ -299,7 +308,7 @@ function fuFor(decomp: Decomposition, state: HandState, context: ScoreContext, w
   if (special === 'chiitoi') return { total: 25, items: [{ name: 'Seven Pairs fixed value', fu: 25 }] };
   if (special === 'kokushi') return { total: 0, items: [] };
   const items: FuItem[] = [{ name: 'Base', fu: 20 }];
-  const concealed = state.melds.length === 0;
+  const concealed = isClosedHand(state);
   if (context.method === 'ron' && concealed) items.push({ name: 'Concealed ron', fu: 10 });
   if (context.method === 'tsumo' && !(concealed && decomp.sets.filter((set) => set.kind === 'sequence').length === 4 && valuePairFu(decomp.pair, context) === 0 && wait === 'ryanmen')) items.push({ name: 'Tsumo', fu: 2 });
 
@@ -383,10 +392,10 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   const contextErrors: string[] = [];
   const winningTile = getTile(context.winningTileId);
   if (!winningTile || !state.concealed.some((tile) => getTile(tile.tileId)?.copyType === winningTile.copyType)) contextErrors.push('Choose a winning tile that is present in the concealed hand.');
-  if (context.riichi !== 'none' && state.melds.length) contextErrors.push('Riichi requires a closed hand.');
+  if (context.riichi !== 'none' && !isClosedHand(state)) contextErrors.push('Riichi requires a closed hand.');
   if (context.ippatsu && context.riichi === 'none') contextErrors.push('Ippatsu requires riichi or double riichi.');
-  if (context.tenhou && (context.seatWind !== 'east' || context.method !== 'tsumo' || state.melds.length > 0)) contextErrors.push('Tenhou requires the dealer to win by tsumo on a closed first-turn hand.');
-  if (context.chiihou && (context.seatWind === 'east' || context.method !== 'tsumo' || state.melds.length > 0)) contextErrors.push('Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand.');
+  if (context.tenhou && (context.seatWind !== 'east' || context.method !== 'tsumo' || state.melds.length > 0)) contextErrors.push('Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.');
+  if (context.chiihou && (context.seatWind === 'east' || context.method !== 'tsumo' || state.melds.length > 0)) contextErrors.push('Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand without a declared kan.');
   if (context.tenhou && context.chiihou) contextErrors.push('Tenhou and Chiihou cannot both apply.');
   if (context.rinshan && context.method !== 'tsumo') contextErrors.push('Rinshan Kaihou requires a tsumo win.');
   if (context.chankan && context.method !== 'ron') contextErrors.push('Chankan requires a ron win.');
