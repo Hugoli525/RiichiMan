@@ -9,6 +9,7 @@ The checker uses a four-player Japanese riichi scoring preset based on the [EMA 
 - Ankan is a declared meld of four matching tile identities. It is a concealed kan for fu and closed-hand yaku; it is never inferred from four matching concealed tiles.
 - The EMA preset still disallows a declared concealed kan for Tenhou, Chiihou, and Nine Gates, whose required shapes or first-turn states cannot include one.
 - The concealed section includes the winning tile and must contain `14 - 3 × declared meld groups` tiles. Invalid and incomplete meld cards block scoring.
+- Changing a four-tile meld to Chi or Pon keeps the extra tile visible for editing. The meld remains invalid until its tiles match the selected type.
 - A maximum of four copies of each tile identity is enforced across the concealed tiles and every meld; red fives share the normal five's identity, and only one red five of each suit is allowed.
 
 ## Yaku and bonuses

@@ -20,6 +20,7 @@ export const meldLabel = (type: MeldType) => {
 
 export function validateMeld(meld: Meld): string[] {
   const expected = meldSize(meld.type);
+  if (meld.tiles.length === expected + 1) return ['This meld has one extra tile.'];
   if (meld.tiles.length !== expected)
     return [`${meld.type} requires ${expected} tiles (currently ${meld.tiles.length}).`];
   const tiles = meld.tiles.map(({ tileId }) => getTile(tileId));

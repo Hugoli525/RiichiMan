@@ -665,6 +665,9 @@ button {
   color: #8b786d;
   font-size: 15px;
 }
+.meld-type-field {
+  margin-top: 12px;
+}
 .meld-slots {
   display: flex;
   align-items: center;

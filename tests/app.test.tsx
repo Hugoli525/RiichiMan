@@ -52,6 +52,7 @@ describe('tile builder interface', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Add Red 5 Man to the selected meld. Drag to place.' }),
     );
+    expect(document.querySelector('.meld-slot.filled img')).toHaveAttribute('src', '/tiles/Man5-Dora.svg');
     const normalFive = screen.getByRole('button', { name: 'Add 5 Man to the selected meld. Drag to place.' });
     fireEvent.click(normalFive);
     fireEvent.click(normalFive);
@@ -63,6 +64,30 @@ describe('tile builder interface', () => {
         image.getAttribute('src'),
       ),
     ).toEqual(['/tiles/Back.svg', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', '/tiles/Back.svg']);
+  });
+
+  it('keeps invalid Ankan tiles face-up and retains an extra tile after changing meld type', () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('New meld type'), { target: { value: 'ankan' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add meld/ }));
+    for (const name of ['1 Man', '1 Man', '1 Man', '2 Man']) {
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the selected meld. Drag to place.` }));
+    }
+    expect(screen.getByText('Ankan must contain identical tiles.')).toBeInTheDocument();
+    expect(document.querySelector('.meld-slot img[src="/tiles/Back.svg"]')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'pon' } });
+    expect(screen.getByText('This meld has one extra tile.')).toBeInTheDocument();
+    expect(document.querySelectorAll('.meld-slot.filled')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 2 Man from meld' }));
+    expect(screen.queryByText('This meld has one extra tile.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tiles' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the selected meld. Drag to place.' }));
+    expect(document.querySelectorAll('.meld-slot.filled')).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'ankan' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the selected meld. Drag to place.' }));
+    expect(document.querySelectorAll('.meld-slot img[src="/tiles/Back.svg"]')).toHaveLength(2);
   });
 
   it('does not show a confirmed result until Confirm Hand is pressed', () => {
