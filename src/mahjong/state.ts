@@ -9,6 +9,10 @@ export interface HandState {
 
 export const emptyHandState = (): HandState => ({ concealed: [], melds: [] });
 
+// A null group ID identifies the Concealed hand. Other IDs identify Melds.
+export type TileGroupId = string | null;
+export type TileInsertion = { targetInstanceId: string; placement: 'before' | 'after' };
+
 export function countAllCopies(state: HandState, tileId: string): number {
   const tile = getTile(tileId);
   if (!tile) return 0;
@@ -42,16 +46,16 @@ export type HandAction =
   | { type: 'clear-concealed' }
   | { type: 'create-meld'; meldType: MeldType; id?: string }
   | { type: 'remove-meld'; meldId: string }
+  | { type: 'change-meld-type'; meldId: string; meldType: MeldType }
+  | {
+      type: 'move-tile';
+      instanceId: string;
+      from: TileGroupId;
+      to: TileGroupId;
+      insertion?: TileInsertion;
+    }
   | { type: 'add-meld-tile'; meldId: string; tileId: string }
   | { type: 'remove-meld-tile'; meldId: string; instanceId: string }
-  | { type: 'reorder-concealed'; instanceId: string; targetInstanceId: string; placement: 'before' | 'after' }
-  | {
-      type: 'reorder-meld-tile';
-      meldId: string;
-      instanceId: string;
-      targetInstanceId: string;
-      placement: 'before' | 'after';
-    }
   | { type: 'clear-melds' };
 
 function reorderTiles(
@@ -79,6 +83,49 @@ function placeRedFiveFaceUp(type: MeldType, tiles: HandTile[]) {
   return tiles;
 }
 
+export function tileGroupIsFull(state: HandState, group: TileGroupId) {
+  if (group === null) return false;
+  const meld = state.melds.find(({ id }) => id === group);
+  return !meld || meld.tiles.length >= meldSize(meld.type);
+}
+
+function moveTile(state: HandState, action: Extract<HandAction, { type: 'move-tile' }>): HandState {
+  const { instanceId, from, to, insertion } = action;
+  const tilesIn = (group: TileGroupId) =>
+    group === null ? state.concealed : state.melds.find(({ id }) => id === group)?.tiles;
+  const source = tilesIn(from);
+  const destination = tilesIn(to);
+  const tile = source?.find((item) => item.instanceId === instanceId);
+  if (!source || !destination || !tile) return state;
+
+  let updatedDestination: HandTile[];
+  if (from === to) {
+    if (!insertion) return state;
+    updatedDestination = reorderTiles(source, instanceId, insertion.targetInstanceId, insertion.placement);
+    if (updatedDestination === source) return state;
+  } else {
+    if (tileGroupIsFull(state, to)) return state;
+    updatedDestination = [...destination];
+    let index = destination.length;
+    if (insertion) {
+      const targetIndex = destination.findIndex((item) => item.instanceId === insertion.targetInstanceId);
+      if (targetIndex < 0) return state;
+      index = targetIndex + (insertion.placement === 'after' ? 1 : 0);
+    }
+    updatedDestination.splice(index, 0, tile);
+  }
+
+  const updatedSource = from === to ? updatedDestination : removeTile(source, instanceId);
+  return {
+    concealed: to === null ? updatedDestination : from === null ? updatedSource : state.concealed,
+    melds: state.melds.map((meld) => {
+      if (meld.id === to) return { ...meld, tiles: updatedDestination };
+      if (meld.id === from) return { ...meld, tiles: updatedSource };
+      return meld;
+    }),
+  };
+}
+
 export function handReducer(state: HandState, action: HandAction): HandState {
   switch (action.type) {
     case 'add-concealed': {
@@ -100,6 +147,15 @@ export function handReducer(state: HandState, action: HandAction): HandState {
       };
     case 'remove-meld':
       return { ...state, melds: state.melds.filter((meld) => meld.id !== action.meldId) };
+    case 'change-meld-type':
+      return {
+        ...state,
+        melds: state.melds.map((meld) =>
+          meld.id === action.meldId ? { ...meld, type: action.meldType } : meld,
+        ),
+      };
+    case 'move-tile':
+      return moveTile(state, action);
     case 'add-meld-tile': {
       const meld = state.melds.find((item) => item.id === action.meldId);
       if (!meld || meld.tiles.length >= meldSize(meld.type) || canAddTile(state, action.tileId) !== 'ok')
@@ -124,28 +180,6 @@ export function handReducer(state: HandState, action: HandAction): HandState {
         ...state,
         melds: state.melds.map((item) =>
           item.id === action.meldId ? { ...item, tiles: removeTile(item.tiles, action.instanceId) } : item,
-        ),
-      };
-    case 'reorder-concealed':
-      return {
-        ...state,
-        concealed: reorderTiles(
-          state.concealed,
-          action.instanceId,
-          action.targetInstanceId,
-          action.placement,
-        ),
-      };
-    case 'reorder-meld-tile':
-      return {
-        ...state,
-        melds: state.melds.map((item) =>
-          item.id === action.meldId
-            ? {
-                ...item,
-                tiles: reorderTiles(item.tiles, action.instanceId, action.targetInstanceId, action.placement),
-              }
-            : item,
         ),
       };
     case 'clear-melds':

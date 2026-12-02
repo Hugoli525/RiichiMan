@@ -1,5 +1,5 @@
 import { useReducer, useState, type Dispatch } from 'react';
-import { DragDropProvider, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/react';
+import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { getTile, TILE_BACK_IMAGE_SRC, TILE_GROUPS, type TileDefinition } from './tiles';
 import {
@@ -10,7 +10,15 @@ import {
   type Meld,
   type MeldType,
 } from './mahjong/melds';
-import { canAddTile, emptyHandState, handReducer, type HandAction, type HandState } from './mahjong/state';
+import {
+  canAddTile,
+  emptyHandState,
+  handReducer,
+  tileGroupIsFull,
+  type HandAction,
+  type HandState,
+} from './mahjong/state';
+import { readTileDrop, useTileDropTarget } from './tileDrag';
 import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from './mahjong/scoring';
 
 const emptyScoreContext: ScoreContext = {
@@ -29,31 +37,13 @@ const emptyScoreContext: ScoreContext = {
   doraIndicators: [],
   uraIndicators: [],
 };
-type SelectedTileDrag = {
-  kind: 'selected-tile';
-  container: 'concealed' | 'meld';
-  instanceId: string;
-  meldId?: string;
-};
-type PaletteTileDrag = { kind: 'palette-tile'; tileId: string };
+const meldTypeOptions = [
+  { value: 'chi', label: 'Chi - sequence' },
+  { value: 'pon', label: 'Pon - triplet' },
+  { value: 'daiminkan', label: 'Daiminkan - open kan' },
+  { value: 'ankan', label: 'Ankan - concealed kan' },
+];
 
-function isPaletteTileDrag(data: unknown): data is PaletteTileDrag {
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    (data as { kind?: unknown }).kind === 'palette-tile' &&
-    typeof (data as { tileId?: unknown }).tileId === 'string'
-  );
-}
-function isSelectedTileDrag(data: unknown): data is SelectedTileDrag {
-  const value = data as Partial<SelectedTileDrag> | null;
-  return Boolean(
-    value &&
-      value.kind === 'selected-tile' &&
-      typeof value.instanceId === 'string' &&
-      (value.container === 'concealed' || value.container === 'meld'),
-  );
-}
 function TileFace({ tile, compact = false }: { tile: TileDefinition; compact?: boolean }) {
   return (
     <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
@@ -140,21 +130,18 @@ function HandTile({
   const drag = useDraggable({
     id: `hand-source-${item.instanceId}`,
     type: 'selected-tile',
-    data: { kind: 'selected-tile', container: 'concealed', instanceId: item.instanceId },
+    data: { kind: 'selected-tile', group: null, instanceId: item.instanceId },
   });
-  const drop = useDroppable({
-    id: `hand-target-${item.instanceId}`,
-    accept: (source) => isSelectedTileDrag(source.data) && source.data.container === 'concealed',
-  });
+  const drop = useTileDropTarget(null, item.instanceId);
   return (
     <li
-      id={`hand-target-${item.instanceId}`}
+      {...drop.attributes}
       ref={(element) => {
         drag.ref(element);
         drop.ref(element);
       }}
       className={`hand-tile${drag.isDragging ? ' is-dragging' : ''}`}
-      title="Drag left or right to rearrange"
+      title="Drag to rearrange or move this tile"
     >
       <TileFace tile={item.definition} compact />
       <span className="sr-only">
@@ -181,15 +168,11 @@ function HandArea({
   dispatch: Dispatch<HandAction>;
   activeMeldId: string | null;
 }) {
-  const { ref, isDropTarget } = useDroppable({
-    id: 'hand-drop-area',
-    accept: (source) =>
-      isPaletteTileDrag(source.data) ||
-      (isSelectedTileDrag(source.data) && source.data.container === 'concealed'),
-  });
+  const { ref, isDropTarget, attributes } = useTileDropTarget(null);
   const active = state.melds.some((meld) => meld.id === activeMeldId);
   return (
     <section
+      {...attributes}
       ref={ref}
       className={`hand-area${isDropTarget ? ' is-drop-target' : ''}${state.concealed.length ? ' has-tiles' : ''}`}
       aria-label="Concealed hand area"
@@ -215,8 +198,7 @@ function HandArea({
         </ol>
       )}
       <span id="hand-hint" className="sr-only">
-        Drop wall tiles here. Drag a selected tile onto another tile to rearrange it, or outside this area to
-        remove it.
+        Drag tiles between the concealed hand and melds, or drop a placed tile outside all groups to remove it.
       </span>
     </section>
   );
@@ -225,29 +207,24 @@ function HandArea({
 function MeldTile({
   meld,
   item,
-  index,
+  hidden,
   remove,
 }: {
   meld: Meld;
   item: Meld['tiles'][number];
-  index: number;
+  hidden: boolean;
   remove: () => void;
 }) {
   const tile = getTile(item.tileId)!;
   const drag = useDraggable({
     id: `meld-source-${meld.id}-${item.instanceId}`,
     type: 'selected-tile',
-    data: { kind: 'selected-tile', container: 'meld', meldId: meld.id, instanceId: item.instanceId },
+    data: { kind: 'selected-tile', group: meld.id, instanceId: item.instanceId },
   });
-  const drop = useDroppable({
-    id: `meld-target-${meld.id}-${item.instanceId}`,
-    accept: (source) =>
-      isSelectedTileDrag(source.data) && source.data.container === 'meld' && source.data.meldId === meld.id,
-  });
-  const hidden = meld.type === 'ankan' && (index === 0 || index === meldSize(meld.type) - 1);
+  const drop = useTileDropTarget(meld.id, item.instanceId);
   return (
     <button
-      id={`meld-target-${meld.id}-${item.instanceId}`}
+      {...drop.attributes}
       ref={(element) => {
         drag.ref(element);
         drop.ref(element);
@@ -255,7 +232,7 @@ function MeldTile({
       type="button"
       className={`meld-slot filled${drag.isDragging ? ' is-dragging' : ''}`}
       aria-label={`Remove ${hidden ? 'concealed ' : ''}${tile.label} from meld`}
-      title="Drag left or right to rearrange; click to remove"
+      title="Drag to rearrange or move; click to remove"
       onClick={remove}
     >
       {hidden ? <TileBack compact /> : <TileFace tile={tile} compact />}
@@ -270,6 +247,7 @@ function MeldCard({
   setActive,
   remove,
   removeTile,
+  changeType,
 }: {
   meld: Meld;
   index: number;
@@ -277,20 +255,18 @@ function MeldCard({
   setActive: () => void;
   remove: () => void;
   removeTile: (instanceId: string) => void;
+  changeType: (type: MeldType) => void;
 }) {
-  const { ref, isDropTarget } = useDroppable({
-    id: `meld-drop-${meld.id}`,
-    accept: (source) =>
-      isPaletteTileDrag(source.data) ||
-      (isSelectedTileDrag(source.data) && source.data.container === 'meld' && source.data.meldId === meld.id),
-  });
+  const { ref, isDropTarget, attributes } = useTileDropTarget(meld.id);
   const errors = validateMeld(meld);
   const size = meldSize(meld.type);
   const title = meldLabel(meld.type);
+  const showTileBacks = meld.type === 'ankan' && errors.length === 0;
   return (
     <article
+      {...attributes}
       ref={ref}
-      className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length === size ? ' is-invalid' : ''}`}
+      className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
     >
       <div className="meld-card-heading">
         <div>
@@ -311,15 +287,29 @@ function MeldCard({
           </button>
         </div>
       </div>
+      <label className="field-select meld-type-field">
+        Meld type
+        <select
+          aria-label={`Meld ${index + 1} type`}
+          value={meld.type}
+          onChange={(event) => changeType(event.target.value as MeldType)}
+        >
+          {meldTypeOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="meld-slots" aria-label={`${title} tiles`}>
-        {Array.from({ length: size }, (_, slotIndex) => {
+        {Array.from({ length: Math.max(size, meld.tiles.length) }, (_, slotIndex) => {
           const item = meld.tiles[slotIndex];
           return item ? (
             <MeldTile
               key={item.instanceId}
               meld={meld}
               item={item}
-              index={slotIndex}
+              hidden={showTileBacks && (slotIndex === 0 || slotIndex === size - 1)}
               remove={() => removeTile(item.instanceId)}
             />
           ) : (
@@ -338,8 +328,7 @@ function MeldCard({
       )}
       {active && (
         <p className="meld-hint">
-          Tap a tile in the wall or drag it into this group. Drag a placed tile to rearrange it, or click it
-          to remove it.
+          Tap a Tile Wall tile to add it here. Drag a placed tile to move it, or click it to remove it.
         </p>
       )}
     </article>
@@ -521,17 +510,6 @@ const windOptions: { value: Wind; label: string }[] = [
   { value: 'west', label: 'West' },
   { value: 'north', label: 'North' },
 ];
-function dropPlacement(targetId: string, nativeEvent?: Event) {
-  const clientX =
-    nativeEvent && 'clientX' in nativeEvent && typeof nativeEvent.clientX === 'number'
-      ? nativeEvent.clientX
-      : undefined;
-  const target = document.getElementById(targetId);
-  if (clientX === undefined || !target) return 'before' as const;
-  const bounds = target.getBoundingClientRect();
-  return clientX >= bounds.left + bounds.width / 2 ? ('after' as const) : ('before' as const);
-}
-
 export default function App() {
   const [state, dispatch] = useReducer(handReducer, undefined, emptyHandState);
   const [message, setMessage] = useState('');
@@ -543,6 +521,14 @@ export default function App() {
   const expectedCount = expectedConcealedTileCount(state.melds.length);
   const dispatchHand = (action: HandAction) => {
     dispatch(action);
+    if (
+      action.type === 'clear-concealed' ||
+      ((action.type === 'remove-concealed' ||
+        (action.type === 'move-tile' && action.from === null && action.to !== null)) &&
+        action.instanceId === winningInstanceId)
+    ) {
+      setWinningInstanceId('');
+    }
     setScoreResult(null);
   };
   const addTileToMeld = (meldId: string, tileId: string) => {
@@ -552,7 +538,7 @@ export default function App() {
       return;
     }
     const meld = state.melds.find((item) => item.id === meldId);
-    if (!meld || meld.tiles.length >= meldSize(meld.type)) {
+    if (!meld || tileGroupIsFull(state, meldId)) {
       setMessage('That meld has no empty tile slots.');
       return;
     }
@@ -560,21 +546,18 @@ export default function App() {
     if (activeMeldId === meldId && meld.tiles.length + 1 >= meldSize(meld.type)) setActiveMeldId(null);
     setMessage(`${getTile(tileId)?.label ?? 'Tile'} added to meld.`);
   };
-  const addTile = (tileId: string) => {
-    setScoreResult(null);
+  const addTileToHand = (tileId: string) => {
     const admission = canAddTile(state, tileId);
     if (admission !== 'ok') {
       setMessage(admissionMessage(admission));
       return;
     }
-    const activeMeld = state.melds.find((meld) => meld.id === activeMeldId);
-    if (activeMeld) {
-      addTileToMeld(activeMeld.id, tileId);
-      return;
-    }
-    dispatch({ type: 'add-concealed', tileId });
-    setWinningInstanceId('');
+    dispatchHand({ type: 'add-concealed', tileId });
     setMessage(`${getTile(tileId)?.label ?? 'Tile'} added to the concealed hand.`);
+  };
+  const addTile = (tileId: string) => {
+    if (activeMeldId === null) addTileToHand(tileId);
+    else addTileToMeld(activeMeldId, tileId);
   };
   const addMeld = () => {
     if (state.melds.length >= 4) return;
@@ -598,47 +581,34 @@ export default function App() {
   };
 
   const handleDragEnd: DragEndEvent = (event) => {
-    if (event.canceled) return;
-    const data = event.operation.source?.data;
-    const targetId = event.operation.target?.id;
-    if (isPaletteTileDrag(data)) {
-      if (targetId === 'hand-drop-area') addTile(data.tileId);
-      else if (typeof targetId === 'string' && targetId.startsWith('meld-drop-'))
-        addTileToMeld(targetId.slice('meld-drop-'.length), data.tileId);
+    const drop = readTileDrop(event);
+    if (!drop) return;
+    const { source, destination } = drop;
+
+    if (source.kind === 'palette-tile') {
+      if (!destination) return;
+      if (destination.group === null) addTileToHand(source.tileId);
+      else addTileToMeld(destination.group, source.tileId);
       return;
     }
-    if (!isSelectedTileDrag(data)) return;
-    if (
-      typeof targetId === 'string' &&
-      data.container === 'concealed' &&
-      targetId.startsWith('hand-target-')
-    )
-      dispatchHand({
-        type: 'reorder-concealed',
-        instanceId: data.instanceId,
-        targetInstanceId: targetId.slice('hand-target-'.length),
-        placement: dropPlacement(targetId, event.nativeEvent),
-      });
-    else if (
-      typeof targetId === 'string' &&
-      data.container === 'meld' &&
-      targetId.startsWith(`meld-target-${data.meldId}-`)
-    )
-      dispatchHand({
-        type: 'reorder-meld-tile',
-        meldId: data.meldId!,
-        instanceId: data.instanceId,
-        targetInstanceId: targetId.slice(`meld-target-${data.meldId}-`.length),
-        placement: dropPlacement(targetId, event.nativeEvent),
-      });
-    else if (
-      targetId !== (data.container === 'concealed' ? 'hand-drop-area' : `meld-drop-${data.meldId}`)
-    ) {
-      if (data.container === 'concealed')
-        dispatchHand({ type: 'remove-concealed', instanceId: data.instanceId });
-      else dispatchHand({ type: 'remove-meld-tile', meldId: data.meldId!, instanceId: data.instanceId });
-      setMessage('Tile removed after being dropped outside its group.');
+
+    if (!destination) {
+      dispatchHand(
+        source.group === null
+          ? { type: 'remove-concealed', instanceId: source.instanceId }
+          : { type: 'remove-meld-tile', meldId: source.group, instanceId: source.instanceId },
+      );
+      setMessage('Tile removed after being dropped outside all tile groups.');
+      return;
     }
+
+    const { group, insertion } = destination;
+    if (source.group !== group && tileGroupIsFull(state, group)) {
+      setMessage('That meld has no empty tile slots.');
+      return;
+    }
+    if (source.group === group && (!insertion || insertion.targetInstanceId === source.instanceId)) return;
+    dispatchHand({ type: 'move-tile', instanceId: source.instanceId, from: source.group, to: group, insertion });
   };
 
   return (
@@ -744,6 +714,9 @@ export default function App() {
                   removeTile={(instanceId) =>
                     dispatchHand({ type: 'remove-meld-tile', meldId: meld.id, instanceId })
                   }
+                  changeType={(meldType) =>
+                    dispatchHand({ type: 'change-meld-type', meldId: meld.id, meldType })
+                  }
                 />
               ))}
             </div>
@@ -755,10 +728,11 @@ export default function App() {
               value={newMeldType}
               onChange={(event) => setNewMeldType(event.target.value as MeldType)}
             >
-              <option value="chi">Chi - sequence</option>
-              <option value="pon">Pon - triplet</option>
-              <option value="daiminkan">Daiminkan - open kan</option>
-              <option value="ankan">Ankan - concealed kan</option>
+              {meldTypeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             <button type="button" onClick={addMeld} disabled={state.melds.length >= 4}>
               Add meld

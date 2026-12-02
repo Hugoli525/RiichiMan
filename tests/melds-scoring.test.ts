@@ -84,31 +84,87 @@ describe('open melds', () => {
     expect(state.melds[0]?.tiles.map((tile) => tile.tileId)).toEqual(['m5', 'm5r', 'm5', 'm5']);
   });
 
-  it('reorders tiles only inside their current hand or meld group', () => {
+  it('reorders tiles within the Concealed hand and within a full Meld', () => {
     let state: HandState = {
       ...emptyHandState(),
       concealed: handTiles(['m1', 'm2', 'm3']),
       melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])],
     };
     state = handReducer(state, {
-      type: 'reorder-concealed',
+      type: 'move-tile',
+      from: null,
+      to: null,
       instanceId: 'm1-0',
-      targetInstanceId: 'm3-2',
-      placement: 'after',
+      insertion: { targetInstanceId: 'm3-2', placement: 'after' },
     });
     state = handReducer(state, {
-      type: 'reorder-meld-tile',
-      meldId: 'p',
+      type: 'move-tile',
+      from: 'p',
+      to: 'p',
       instanceId: 'p4-0',
-      targetInstanceId: 'p4-2',
-      placement: 'after',
+      insertion: { targetInstanceId: 'p4-2', placement: 'after' },
     });
     expect(state.concealed.map((tile) => tile.tileId)).toEqual(['m2', 'm3', 'm1']);
     expect(state.melds[0]?.tiles.map((tile) => tile.instanceId)).toEqual(['p4-1', 'p4-2', 'p4-0']);
   });
+
+  it('moves an existing tile across groups while preserving its identity and drop position', () => {
+    const state: HandState = {
+      concealed: handTiles(['m5r', 'm5']),
+      melds: [meld('p', 'pon', ['m5', 'm5']), meld('q', 'chi', ['m4', 'm6'])],
+    };
+    const moving = state.concealed[0]!;
+    const intoPon = handReducer(state, {
+      type: 'move-tile',
+      from: null,
+      to: 'p',
+      instanceId: moving.instanceId,
+      insertion: { targetInstanceId: 'm5-1', placement: 'before' },
+    });
+    expect(intoPon.melds[0]?.tiles[1]).toBe(moving);
+    expect(intoPon.concealed).not.toContain(moving);
+    expect(countAllCopies(intoPon, 'm5r')).toBe(4);
+
+    const intoChi = handReducer(intoPon, {
+      type: 'move-tile',
+      from: 'p',
+      to: 'q',
+      instanceId: moving.instanceId,
+    });
+    expect(intoChi.melds[1]?.tiles.at(-1)).toBe(moving);
+    const backToHand = handReducer(intoChi, {
+      type: 'move-tile',
+      from: 'q',
+      to: null,
+      instanceId: moving.instanceId,
+    });
+    expect(backToHand.concealed.at(-1)).toBe(moving);
+    expect(backToHand.melds[1]?.tiles).not.toContain(moving);
+  });
+
+  it('keeps the source intact when the destination Meld is full', () => {
+    const state: HandState = {
+      concealed: handTiles(['m1']),
+      melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])],
+    };
+    expect(handReducer(state, { type: 'move-tile', from: null, to: 'p', instanceId: 'm1-0' })).toBe(state);
+  });
 });
 
 describe('winning structure and scoring', () => {
+  it('rejects a four-tile Meld that has been changed to Pon', () => {
+    const state: HandState = {
+      concealed: handTiles(['p2', 'p3', 'p4', 's2', 's3', 's4', 'p5', 'p5', 'p5', 's6', 's6']),
+      melds: [meld('kan', 'daiminkan', ['m1', 'm1', 'm1', 'm1'])],
+    };
+    const updated = handReducer(state, { type: 'change-meld-type', meldId: 'kan', meldType: 'pon' });
+    expect(updated.melds[0]?.tiles).toBe(state.melds[0]?.tiles);
+    expect(validateAndScore(updated, baseContext('s4'))).toMatchObject({
+      legalWin: false,
+      messages: ['Meld 1: This meld has one extra tile.'],
+    });
+  });
+
   it('scores a closed pinfu hand by ron and exposes its fu and payment', () => {
     const state: HandState = {
       concealed: handTiles([
