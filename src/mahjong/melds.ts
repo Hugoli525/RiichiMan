@@ -1,7 +1,7 @@
 import { getTile } from '../tiles';
 import type { HandTile } from '../hand';
 
-export type MeldType = 'chi' | 'pon' | 'daiminkan';
+export type MeldType = 'chi' | 'pon' | 'daiminkan' | 'ankan';
 
 export interface Meld {
   id: string;
@@ -9,7 +9,14 @@ export interface Meld {
   tiles: HandTile[];
 }
 
-export const meldSize = (type: MeldType) => type === 'daiminkan' ? 4 : 3;
+export const meldSize = (type: MeldType) => type === 'daiminkan' || type === 'ankan' ? 4 : 3;
+
+export const meldLabel = (type: MeldType) => {
+  if (type === 'chi') return 'Chi';
+  if (type === 'pon') return 'Pon';
+  if (type === 'ankan') return 'Ankan';
+  return 'Daiminkan';
+};
 
 export function validateMeld(meld: Meld): string[] {
   const expected = meldSize(meld.type);
@@ -26,7 +33,7 @@ export function validateMeld(meld: Meld): string[] {
       return ['Chi must contain three consecutive ranks in one suit.'];
     }
   } else if (new Set(tiles.map((tile) => tile!.copyType)).size !== 1) {
-    return [`${meld.type === 'pon' ? 'Pon' : 'Daiminkan'} must contain identical tiles.`];
+    return [`${meldLabel(meld.type)} must contain identical tiles.`];
   }
   return [];
 }

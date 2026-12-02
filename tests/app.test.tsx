@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import App from '../src/App';
 
 describe('tile builder interface', () => {
+  it('renders all 37 local tile faces from the bundled image set', () => {
+    render(<App />);
+    const tileImages = Array.from(document.querySelectorAll('.palette-tile img')) as HTMLImageElement[];
+    expect(tileImages).toHaveLength(37);
+    expect(tileImages.map((image) => image.getAttribute('src'))).toEqual(expect.arrayContaining(['/tiles/Man5-Dora.svg', '/tiles/Pin5-Dora.svg', '/tiles/Sou5-Dora.svg']));
+  });
+
   it('adds tiles by tap, reports count, enforces four copies, removes, and clears', () => {
     render(<App />);
     const redFive = screen.getByRole('button', { name: 'Add Red 5 Man to the hand area. Drag to place.' });
@@ -32,6 +39,21 @@ describe('tile builder interface', () => {
     expect(document.querySelectorAll('.meld-slot.filled')).toHaveLength(3);
     expect(document.querySelector('.hand-count strong')).toHaveTextContent('0');
     expect(document.querySelector('.hand-count')).toHaveTextContent('/ 11');
+  });
+
+  it('offers ankan and displays a completed red-five ankan with two concealed backs', () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('New meld type'), { target: { value: 'ankan' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add meld/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Red 5 Man to the selected meld. Drag to place.' }));
+    const normalFive = screen.getByRole('button', { name: 'Add 5 Man to the selected meld. Drag to place.' });
+    fireEvent.click(normalFive);
+    fireEvent.click(normalFive);
+    fireEvent.click(normalFive);
+
+    expect(screen.getByRole('heading', { name: 'Ankan' })).toBeInTheDocument();
+    expect(Array.from(document.querySelectorAll('.meld-slot.filled img')).map((image) => image.getAttribute('src')))
+      .toEqual(['/tiles/Back.svg', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', '/tiles/Back.svg']);
   });
 
   it('does not show a confirmed result until Confirm Hand is pressed', () => {
