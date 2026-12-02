@@ -13,8 +13,13 @@ export interface TileDefinition {
 }
 
 const tileAssetFile: Record<string, string> = {
-  east: 'Ton.svg', south: 'Nan.svg', west: 'Shaa.svg', north: 'Pei.svg',
-  white: 'Haku.svg', green: 'Hatsu.svg', red: 'Chun.svg',
+  east: 'Ton.svg',
+  south: 'Nan.svg',
+  west: 'Shaa.svg',
+  north: 'Pei.svg',
+  white: 'Haku.svg',
+  green: 'Hatsu.svg',
+  red: 'Chun.svg',
 };
 
 function tileImageSrc(id: string) {
@@ -38,8 +43,23 @@ export const TILE_GROUPS: { name: TileGroup; tiles: TileDefinition[] }[] = [
     name: 'Manzu',
     tiles: [
       ...numberedSuit('m', 'Manzu').filter((tile) => Number(tile.face) < 5),
-      { id: 'm5', copyType: 'm5', group: 'Manzu', face: '5', label: '5 Man', imageSrc: tileImageSrc('Man5.svg') },
-      { id: 'm5r', copyType: 'm5', group: 'Manzu', face: '5', label: 'Red 5 Man', imageSrc: tileImageSrc('Man5-Dora.svg'), red: true },
+      {
+        id: 'm5',
+        copyType: 'm5',
+        group: 'Manzu',
+        face: '5',
+        label: '5 Man',
+        imageSrc: tileImageSrc('Man5.svg'),
+      },
+      {
+        id: 'm5r',
+        copyType: 'm5',
+        group: 'Manzu',
+        face: '5',
+        label: 'Red 5 Man',
+        imageSrc: tileImageSrc('Man5-Dora.svg'),
+        red: true,
+      },
       ...numberedSuit('m', 'Manzu').filter((tile) => Number(tile.face) > 5),
     ],
   },
@@ -47,8 +67,23 @@ export const TILE_GROUPS: { name: TileGroup; tiles: TileDefinition[] }[] = [
     name: 'Pinzu',
     tiles: [
       ...numberedSuit('p', 'Pinzu').filter((tile) => Number(tile.face) < 5),
-      { id: 'p5', copyType: 'p5', group: 'Pinzu', face: '5', label: '5 Pin', imageSrc: tileImageSrc('Pin5.svg') },
-      { id: 'p5r', copyType: 'p5', group: 'Pinzu', face: '5', label: 'Red 5 Pin', imageSrc: tileImageSrc('Pin5-Dora.svg'), red: true },
+      {
+        id: 'p5',
+        copyType: 'p5',
+        group: 'Pinzu',
+        face: '5',
+        label: '5 Pin',
+        imageSrc: tileImageSrc('Pin5.svg'),
+      },
+      {
+        id: 'p5r',
+        copyType: 'p5',
+        group: 'Pinzu',
+        face: '5',
+        label: 'Red 5 Pin',
+        imageSrc: tileImageSrc('Pin5-Dora.svg'),
+        red: true,
+      },
       ...numberedSuit('p', 'Pinzu').filter((tile) => Number(tile.face) > 5),
     ],
   },
@@ -56,8 +91,23 @@ export const TILE_GROUPS: { name: TileGroup; tiles: TileDefinition[] }[] = [
     name: 'Souzu',
     tiles: [
       ...numberedSuit('s', 'Souzu').filter((tile) => Number(tile.face) < 5),
-      { id: 's5', copyType: 's5', group: 'Souzu', face: '5', label: '5 Sou', imageSrc: tileImageSrc('Sou5.svg') },
-      { id: 's5r', copyType: 's5', group: 'Souzu', face: '5', label: 'Red 5 Sou', imageSrc: tileImageSrc('Sou5-Dora.svg'), red: true },
+      {
+        id: 's5',
+        copyType: 's5',
+        group: 'Souzu',
+        face: '5',
+        label: '5 Sou',
+        imageSrc: tileImageSrc('Sou5.svg'),
+      },
+      {
+        id: 's5r',
+        copyType: 's5',
+        group: 'Souzu',
+        face: '5',
+        label: 'Red 5 Sou',
+        imageSrc: tileImageSrc('Sou5-Dora.svg'),
+        red: true,
+      },
       ...numberedSuit('s', 'Souzu').filter((tile) => Number(tile.face) > 5),
     ],
   },
@@ -73,7 +123,12 @@ export const TILE_GROUPS: { name: TileGroup; tiles: TileDefinition[] }[] = [
         ['green', '發', 'Green dragon'],
         ['red', '中', 'Red dragon'],
       ].map(([id, face, label]) => ({
-        id: id!, copyType: id!, group: 'Honors' as const, face: face!, label: label!, imageSrc: tileImageSrc(id!),
+        id: id!,
+        copyType: id!,
+        group: 'Honors' as const,
+        face: face!,
+        label: label!,
+        imageSrc: tileImageSrc(id!),
       })),
     ],
   },

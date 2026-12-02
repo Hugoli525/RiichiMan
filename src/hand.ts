@@ -19,11 +19,18 @@ export function countCopies(hand: HandTile[], tile: TileDefinition): number {
 export function addTile(hand: HandTile[], tileId: string): AddTileResult {
   const tile = getTile(tileId);
   if (!tile) return { hand, added: false, reason: 'unknown-tile' };
-  if (tile.red && hand.some((item) => item.tileId === tile.id)) return { hand, added: false, reason: 'duplicate-red-five' };
+  if (tile.red && hand.some((item) => item.tileId === tile.id))
+    return { hand, added: false, reason: 'duplicate-red-five' };
   if (countCopies(hand, tile) >= 4) return { hand, added: false, reason: 'copy-limit' };
 
   return {
-    hand: [...hand, { instanceId: `${tileId}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`, tileId }],
+    hand: [
+      ...hand,
+      {
+        instanceId: `${tileId}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`,
+        tileId,
+      },
+    ],
     added: true,
   };
 }
