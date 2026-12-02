@@ -23,9 +23,21 @@ export interface ScoreContext {
   uraIndicators: string[];
 }
 
-export interface YakuResult { name: string; han: number; yakuman?: boolean }
-export interface FuItem { name: string; fu: number }
-export interface Payments { ron?: number; dealer?: number; nonDealer?: number; total: number }
+export interface YakuResult {
+  name: string;
+  han: number;
+  yakuman?: boolean;
+}
+export interface FuItem {
+  name: string;
+  fu: number;
+}
+export interface Payments {
+  ron?: number;
+  dealer?: number;
+  nonDealer?: number;
+  total: number;
+}
 export interface ScoreResult {
   tileCountComplete: boolean;
   structurallyComplete: boolean;
@@ -42,15 +54,25 @@ export interface ScoreResult {
   selectedShape?: string;
 }
 
-type SetGroup = { kind: 'sequence' | 'triplet' | 'kan'; copyType: string; open: boolean; source: 'hand' | 'meld' };
-interface Decomposition { sets: SetGroup[]; pair: string }
+type SetGroup = {
+  kind: 'sequence' | 'triplet' | 'kan';
+  copyType: string;
+  open: boolean;
+  source: 'hand' | 'meld';
+};
+interface Decomposition {
+  sets: SetGroup[];
+  pair: string;
+}
 type WaitType = 'pair' | 'shanpon' | 'ryanmen' | 'kanchan' | 'penchan';
 
 const windIds: Wind[] = ['east', 'south', 'west', 'north'];
 const dragonIds = ['white', 'green', 'red'];
 const roundFu = (value: number) => Math.ceil(value / 10) * 10;
-const isTerminalOrHonor = (tile: TileDefinition) => tile.group === 'Honors' || [1, 9].includes(Number(tile.face));
-const isSimple = (tile: TileDefinition) => tile.group !== 'Honors' && Number(tile.face) > 1 && Number(tile.face) < 9;
+const isTerminalOrHonor = (tile: TileDefinition) =>
+  tile.group === 'Honors' || [1, 9].includes(Number(tile.face));
+const isSimple = (tile: TileDefinition) =>
+  tile.group !== 'Honors' && Number(tile.face) > 1 && Number(tile.face) < 9;
 const suitCode = (tile: TileDefinition) => tile.id[0];
 const tileRank = (tile: TileDefinition) => Number(tile.face);
 
@@ -72,12 +94,22 @@ function countByType(tileIds: string[]): Map<string, number> {
 }
 
 function typeSortKey(copyType: string) {
-  if (copyType[0] === 'm' || copyType[0] === 'p' || copyType[0] === 's') return `${copyType[0]}${String(Number(copyType.slice(1))).padStart(2, '0')}`;
+  if (copyType[0] === 'm' || copyType[0] === 'p' || copyType[0] === 's')
+    return `${copyType[0]}${String(Number(copyType.slice(1))).padStart(2, '0')}`;
   return `z${copyType}`;
 }
 
 function getTypeTile(copyType: string) {
-  return getTile(copyType) ?? (copyType === 'm5' ? getTile('m5r') : copyType === 'p5' ? getTile('p5r') : copyType === 's5' ? getTile('s5r') : undefined);
+  return (
+    getTile(copyType) ??
+    (copyType === 'm5'
+      ? getTile('m5r')
+      : copyType === 'p5'
+        ? getTile('p5r')
+        : copyType === 's5'
+          ? getTile('s5r')
+          : undefined)
+  );
 }
 
 function enumerateDecompositions(counts: Map<string, number>, neededSets: number): Decomposition[] {
@@ -108,7 +140,11 @@ function enumerateDecompositions(counts: Map<string, number>, neededSets: number
       const rank = tileRank(tile);
       const sameSuit = tile.group;
       const sequenceTypes = [rank, rank + 1, rank + 2].map((value) => `${suitCode(tile)}${value}`);
-      if (rank <= 7 && sequenceTypes.every((type) => type === next || (counts.get(type) ?? 0) > 0) && sequenceTypes.every((type) => getTypeTile(type)?.group === sameSuit)) {
+      if (
+        rank <= 7 &&
+        sequenceTypes.every((type) => type === next || (counts.get(type) ?? 0) > 0) &&
+        sequenceTypes.every((type) => getTypeTile(type)?.group === sameSuit)
+      ) {
         for (const type of sequenceTypes) counts.set(type, (counts.get(type) ?? 0) - 1);
         walk([...sets, { kind: 'sequence', copyType: next, open: false, source: 'hand' }], pair);
         for (const type of sequenceTypes) counts.set(type, (counts.get(type) ?? 0) + 1);
@@ -140,11 +176,15 @@ function isKokushi(counts: Map<string, number>, meldCount: number) {
 function meldGroups(state: HandState): SetGroup[] {
   return state.melds.map((meld) => {
     const tiles = meld.tiles.map(({ tileId }) => getTile(tileId)!);
-    const representative = meld.type === 'chi'
-      ? [...tiles].sort((a, b) => tileRank(a) - tileRank(b))[0]!
-      : tiles[0]!;
+    const representative =
+      meld.type === 'chi' ? [...tiles].sort((a, b) => tileRank(a) - tileRank(b))[0]! : tiles[0]!;
     return {
-      kind: meld.type === 'chi' ? 'sequence' : meld.type === 'daiminkan' || meld.type === 'ankan' ? 'kan' : 'triplet',
+      kind:
+        meld.type === 'chi'
+          ? 'sequence'
+          : meld.type === 'daiminkan' || meld.type === 'ankan'
+            ? 'kan'
+            : 'triplet',
       copyType: representative.copyType,
       open: meld.type !== 'ankan',
       source: 'meld',
@@ -169,9 +209,18 @@ function waitFor(decomposition: Decomposition, winningType: string, setIndex?: n
 }
 
 function doraCount(state: HandState, indicatorIds: string[]) {
-  const physical = allTileIds(state).map((id) => getTile(id)).filter((tile): tile is TileDefinition => Boolean(tile));
-  const indicatorTypes = indicatorIds.map((id) => getTile(id)).filter((tile): tile is TileDefinition => Boolean(tile)).map((tile) => doraSuccessor(tile));
-  return physical.reduce((count, tile) => count + (tile.red ? 1 : 0) + indicatorTypes.filter((type) => type === tile.copyType).length, 0);
+  const physical = allTileIds(state)
+    .map((id) => getTile(id))
+    .filter((tile): tile is TileDefinition => Boolean(tile));
+  const indicatorTypes = indicatorIds
+    .map((id) => getTile(id))
+    .filter((tile): tile is TileDefinition => Boolean(tile))
+    .map((tile) => doraSuccessor(tile));
+  return physical.reduce(
+    (count, tile) =>
+      count + (tile.red ? 1 : 0) + indicatorTypes.filter((type) => type === tile.copyType).length,
+    0,
+  );
 }
 
 function doraSuccessor(tile: TileDefinition): string {
@@ -193,18 +242,36 @@ function valuePairFu(pair: string, context: ScoreContext) {
   return fu;
 }
 
-function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreContext, wait: WaitType, special: 'chiitoi' | 'kokushi' | null): YakuResult[] {
+function identifyYaku(
+  decomp: Decomposition,
+  state: HandState,
+  context: ScoreContext,
+  wait: WaitType,
+  special: 'chiitoi' | 'kokushi' | null,
+): YakuResult[] {
   const groups = [...decomp.sets, ...meldGroups(state)];
   const concealed = isClosedHand(state);
-  const physicalTiles = allTileIds(state).map((id) => getTile(id)).filter((tile): tile is TileDefinition => Boolean(tile));
+  const physicalTiles = allTileIds(state)
+    .map((id) => getTile(id))
+    .filter((tile): tile is TileDefinition => Boolean(tile));
   const tiles = physicalTiles;
   const yaku: YakuResult[] = [];
-  const add = (name: string, han: number, yakuman = false) => yaku.push({ name, han, ...(yakuman ? { yakuman: true } : {}) });
+  const add = (name: string, han: number, yakuman = false) =>
+    yaku.push({ name, han, ...(yakuman ? { yakuman: true } : {}) });
   const pairTile = getTypeTile(decomp.pair)!;
   const sequenceGroups = groups.filter((group) => group.kind === 'sequence');
   const tripletGroups = groups.filter((group) => group.kind !== 'sequence');
   const allGroups = groups;
-  const concealedTriplets = groups.filter((group, index) => group.kind !== 'sequence' && !group.open && !(context.method === 'ron' && group.source === 'hand' && waitFor(decomp, getTile(context.winningTileId)!.copyType, index) === 'shanpon')).length;
+  const concealedTriplets = groups.filter(
+    (group, index) =>
+      group.kind !== 'sequence' &&
+      !group.open &&
+      !(
+        context.method === 'ron' &&
+        group.source === 'hand' &&
+        waitFor(decomp, getTile(context.winningTileId)!.copyType, index) === 'shanpon'
+      ),
+  ).length;
 
   if (special === 'kokushi') return [{ name: 'Thirteen Orphans', han: 13, yakuman: true }];
 
@@ -223,17 +290,32 @@ function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreCon
   for (const honorId of [...dragonIds, ...windIds]) {
     const setCount = groups.filter((group) => group.kind !== 'sequence' && group.copyType === honorId).length;
     if (!setCount) continue;
-    const honorName = honorId === 'white' ? 'White Dragon' : honorId === 'green' ? 'Green Dragon' : honorId === 'red' ? 'Red Dragon' : `${honorId[0]!.toUpperCase()}${honorId.slice(1)} Wind`;
+    const honorName =
+      honorId === 'white'
+        ? 'White Dragon'
+        : honorId === 'green'
+          ? 'Green Dragon'
+          : honorId === 'red'
+            ? 'Red Dragon'
+            : `${honorId[0]!.toUpperCase()}${honorId.slice(1)} Wind`;
     if (dragonIds.includes(honorId)) add(honorName, 1);
     if (honorId === context.seatWind) add('Seat Wind', 1);
     if (honorId === context.roundWind) add('Round Wind', 1);
   }
 
   if (special === 'chiitoi') add('Seven Pairs', 2);
-  if (concealed && special === null && sequenceGroups.length === 4 && valuePairFu(decomp.pair, context) === 0 && wait === 'ryanmen') add('Pinfu', 1);
+  if (
+    concealed &&
+    special === null &&
+    sequenceGroups.length === 4 &&
+    valuePairFu(decomp.pair, context) === 0 &&
+    wait === 'ryanmen'
+  )
+    add('Pinfu', 1);
 
   const sequenceCounts = new Map<string, number>();
-  for (const group of sequenceGroups) sequenceCounts.set(group.copyType, (sequenceCounts.get(group.copyType) ?? 0) + 1);
+  for (const group of sequenceGroups)
+    sequenceCounts.set(group.copyType, (sequenceCounts.get(group.copyType) ?? 0) + 1);
   const duplicatePairs = [...sequenceCounts.values()].reduce((sum, count) => sum + Math.floor(count / 2), 0);
   if (concealed && special === null && duplicatePairs >= 2) add('Ryanpeikou', 3);
   else if (concealed && special === null && duplicatePairs === 1) add('Iipeikou', 1);
@@ -247,16 +329,26 @@ function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreCon
     ranks.add(rank);
     sequenceRanksBySuit.set(suit, ranks);
   }
-  const rankSets = Array.from({ length: 7 }, (_, index) => index + 1).map((start) => new Set(sequenceGroups.filter((group) => Number(group.copyType.slice(1)) === start).map((group) => group.copyType[0])));
-  if (rankSets.some((suits) => ['m', 'p', 's'].every((suit) => suits.has(suit)))) add('Sanshoku Doujun', concealed ? 2 : 1);
-  if (['m', 'p', 's'].some((suit) => [1, 4, 7].every((rank) => sequenceRanksBySuit.get(suit)?.has(rank)))) add('Ittsuu', concealed ? 2 : 1);
+  const rankSets = Array.from({ length: 7 }, (_, index) => index + 1).map(
+    (start) =>
+      new Set(
+        sequenceGroups
+          .filter((group) => Number(group.copyType.slice(1)) === start)
+          .map((group) => group.copyType[0]),
+      ),
+  );
+  if (rankSets.some((suits) => ['m', 'p', 's'].every((suit) => suits.has(suit))))
+    add('Sanshoku Doujun', concealed ? 2 : 1);
+  if (['m', 'p', 's'].some((suit) => [1, 4, 7].every((rank) => sequenceRanksBySuit.get(suit)?.has(rank))))
+    add('Ittsuu', concealed ? 2 : 1);
 
-  const allGroupAndPairTerminals = allGroups.every((group) => {
-    const tile = getTypeTile(group.copyType);
-    if (!tile) return false;
-    if (group.kind === 'sequence') return [1, 7].includes(tileRank(tile));
-    return isTerminalOrHonor(tile);
-  }) && isTerminalOrHonor(pairTile);
+  const allGroupAndPairTerminals =
+    allGroups.every((group) => {
+      const tile = getTypeTile(group.copyType);
+      if (!tile) return false;
+      if (group.kind === 'sequence') return [1, 7].includes(tileRank(tile));
+      return isTerminalOrHonor(tile);
+    }) && isTerminalOrHonor(pairTile);
   const hasSequence = sequenceGroups.length > 0;
   const hasHonor = tiles.some((tile) => tile.group === 'Honors');
   if (allGroupAndPairTerminals && hasSequence && hasHonor) add('Chanta', concealed ? 2 : 1);
@@ -266,7 +358,9 @@ function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreCon
   if (concealedTriplets >= 3 && special === null) add('Sanankou', 2);
   if (groups.filter((group) => group.kind === 'kan').length >= 3) add('Sankantsu', 2);
 
-  const dragonSets = groups.filter((group) => dragonIds.includes(group.copyType) && group.kind !== 'sequence').length;
+  const dragonSets = groups.filter(
+    (group) => dragonIds.includes(group.copyType) && group.kind !== 'sequence',
+  ).length;
   if (dragonSets === 2 && dragonIds.includes(decomp.pair)) add('Shousangen', 2);
 
   const suits = new Set(tiles.filter((tile) => tile.group !== 'Honors').map(suitCode));
@@ -282,42 +376,80 @@ function identifyYaku(decomp: Decomposition, state: HandState, context: ScoreCon
     suits.add(suitCode(tile));
     tripletRanksBySuit.set(rank, suits);
   }
-  if ([...tripletRanksBySuit.values()].some((suits) => ['m', 'p', 's'].every((suit) => suits.has(suit)))) add('Sanshoku Doukou', 2);
+  if ([...tripletRanksBySuit.values()].some((suits) => ['m', 'p', 's'].every((suit) => suits.has(suit))))
+    add('Sanshoku Doukou', 2);
 
   // Yakuman override ordinary yaku and dora.
   const yakuman: YakuResult[] = [];
   if (dragonSets === 3) yakuman.push({ name: 'Daisangen', han: 13, yakuman: true });
-  const windSets = groups.filter((group) => windIds.includes(group.copyType as Wind) && group.kind !== 'sequence').map((group) => group.copyType);
+  const windSets = groups
+    .filter((group) => windIds.includes(group.copyType as Wind) && group.kind !== 'sequence')
+    .map((group) => group.copyType);
   if (windSets.length === 4) yakuman.push({ name: 'Daisuushii', han: 13, yakuman: true });
-  else if (windSets.length === 3 && windIds.includes(decomp.pair as Wind)) yakuman.push({ name: 'Shousuushii', han: 13, yakuman: true });
-  if (tiles.every((tile) => tile.group === 'Honors')) yakuman.push({ name: 'Tsuuiisou', han: 13, yakuman: true });
-  if (tiles.every((tile) => tile.group !== 'Honors' && [1, 9].includes(tileRank(tile)))) yakuman.push({ name: 'Chinroutou', han: 13, yakuman: true });
-  if (tiles.every((tile) => tile.id === 'green' || (tile.group === 'Souzu' && [2, 3, 4, 6, 8].includes(tileRank(tile))))) yakuman.push({ name: 'Ryuuiisou', han: 13, yakuman: true });
-  if (concealedTriplets === 4 && (context.method === 'tsumo' || wait === 'pair')) yakuman.push({ name: 'Suuankou', han: 13, yakuman: true });
-  if (groups.filter((group) => group.kind === 'kan').length === 4) yakuman.push({ name: 'Suukantsu', han: 13, yakuman: true });
-  if (isNineGates(tiles, state.melds.length === 0)) yakuman.push({ name: 'Chuuren Poutou', han: 13, yakuman: true });
+  else if (windSets.length === 3 && windIds.includes(decomp.pair as Wind))
+    yakuman.push({ name: 'Shousuushii', han: 13, yakuman: true });
+  if (tiles.every((tile) => tile.group === 'Honors'))
+    yakuman.push({ name: 'Tsuuiisou', han: 13, yakuman: true });
+  if (tiles.every((tile) => tile.group !== 'Honors' && [1, 9].includes(tileRank(tile))))
+    yakuman.push({ name: 'Chinroutou', han: 13, yakuman: true });
+  if (
+    tiles.every(
+      (tile) => tile.id === 'green' || (tile.group === 'Souzu' && [2, 3, 4, 6, 8].includes(tileRank(tile))),
+    )
+  )
+    yakuman.push({ name: 'Ryuuiisou', han: 13, yakuman: true });
+  if (concealedTriplets === 4 && (context.method === 'tsumo' || wait === 'pair'))
+    yakuman.push({ name: 'Suuankou', han: 13, yakuman: true });
+  if (groups.filter((group) => group.kind === 'kan').length === 4)
+    yakuman.push({ name: 'Suukantsu', han: 13, yakuman: true });
+  if (isNineGates(tiles, state.melds.length === 0))
+    yakuman.push({ name: 'Chuuren Poutou', han: 13, yakuman: true });
   if (context.tenhou || context.chiihou) return yaku.filter((item) => item.yakuman);
   if (yakuman.length) return yakuman.slice(0, 1);
 
-  const doraHan = doraCount(state, [...context.doraIndicators, ...(context.riichi !== 'none' ? context.uraIndicators : [])]);
+  const doraHan = doraCount(state, [
+    ...context.doraIndicators,
+    ...(context.riichi !== 'none' ? context.uraIndicators : []),
+  ]);
   if (doraHan) add('Dora', doraHan);
   return yaku;
 }
 
-function fuFor(decomp: Decomposition, state: HandState, context: ScoreContext, wait: WaitType, special: 'chiitoi' | 'kokushi' | null, winningSetIndex?: number): { total: number; items: FuItem[] } {
+function fuFor(
+  decomp: Decomposition,
+  state: HandState,
+  context: ScoreContext,
+  wait: WaitType,
+  special: 'chiitoi' | 'kokushi' | null,
+  winningSetIndex?: number,
+): { total: number; items: FuItem[] } {
   if (special === 'chiitoi') return { total: 25, items: [{ name: 'Seven Pairs fixed value', fu: 25 }] };
   if (special === 'kokushi') return { total: 0, items: [] };
   const items: FuItem[] = [{ name: 'Base', fu: 20 }];
   const concealed = isClosedHand(state);
   if (context.method === 'ron' && concealed) items.push({ name: 'Concealed ron', fu: 10 });
-  if (context.method === 'tsumo' && !(concealed && decomp.sets.filter((set) => set.kind === 'sequence').length === 4 && valuePairFu(decomp.pair, context) === 0 && wait === 'ryanmen')) items.push({ name: 'Tsumo', fu: 2 });
+  if (
+    context.method === 'tsumo' &&
+    !(
+      concealed &&
+      decomp.sets.filter((set) => set.kind === 'sequence').length === 4 &&
+      valuePairFu(decomp.pair, context) === 0 &&
+      wait === 'ryanmen'
+    )
+  )
+    items.push({ name: 'Tsumo', fu: 2 });
 
   const pairFu = valuePairFu(decomp.pair, context);
   if (pairFu) items.push({ name: 'Value pair', fu: pairFu });
-  if (wait === 'pair' || wait === 'kanchan' || wait === 'penchan') items.push({ name: `${wait} wait`, fu: 2 });
+  if (wait === 'pair' || wait === 'kanchan' || wait === 'penchan')
+    items.push({ name: `${wait} wait`, fu: 2 });
 
   const groups: (SetGroup & { winningRonTriplet: boolean })[] = [
-    ...decomp.sets.map((set, index) => ({ ...set, winningRonTriplet: context.method === 'ron' && index === winningSetIndex && set.kind === 'triplet' && wait === 'shanpon' })),
+    ...decomp.sets.map((set, index) => ({
+      ...set,
+      winningRonTriplet:
+        context.method === 'ron' && index === winningSetIndex && set.kind === 'triplet' && wait === 'shanpon',
+    })),
     ...meldGroups(state).map((group) => ({ ...group, winningRonTriplet: false })),
   ];
   for (const group of groups) {
@@ -325,15 +457,24 @@ function fuFor(decomp: Decomposition, state: HandState, context: ScoreContext, w
     const tile = getTypeTile(group.copyType)!;
     const terminalOrHonor = isTerminalOrHonor(tile);
     const isOpen = group.open || group.winningRonTriplet;
-    const value = group.kind === 'kan'
-      ? (terminalOrHonor ? (isOpen ? 16 : 32) : (isOpen ? 8 : 16))
-      : (terminalOrHonor ? (isOpen ? 4 : 8) : (isOpen ? 2 : 4));
-    items.push({ name: `${isOpen ? 'Open' : 'Concealed'} ${group.kind === 'kan' ? 'kan' : 'triplet'}${terminalOrHonor ? ' (terminal/honor)' : ''}`, fu: value });
+    const baseSetFu = group.kind === 'kan' ? 8 : 2;
+    const terminalOrHonorMultiplier = terminalOrHonor ? 2 : 1;
+    const concealedMultiplier = isOpen ? 1 : 2;
+    items.push({
+      name: `${isOpen ? 'Open' : 'Concealed'} ${group.kind === 'kan' ? 'kan' : 'triplet'}${terminalOrHonor ? ' (terminal/honor)' : ''}`,
+      fu: baseSetFu * terminalOrHonorMultiplier * concealedMultiplier,
+    });
   }
   const subtotal = items.reduce((sum, item) => sum + item.fu, 0);
-  if (subtotal === 20 && !concealed && context.method === 'ron') items.push({ name: 'Open pinfu minimum', fu: 10 });
-  const rounded = roundFu(items.reduce((sum, item) => sum + item.fu, 0));
-  return { total: rounded, items: [...items, ...(rounded !== items.reduce((sum, item) => sum + item.fu, 0) ? [{ name: 'Round up', fu: rounded - items.reduce((sum, item) => sum + item.fu, 0) }] : [])] };
+  if (subtotal === 20 && !concealed && context.method === 'ron') {
+    items.push({ name: 'Open pinfu minimum', fu: 10 });
+  }
+  const unroundedFu = items.reduce((sum, item) => sum + item.fu, 0);
+  const roundedFu = roundFu(unroundedFu);
+  if (roundedFu > unroundedFu) {
+    items.push({ name: 'Round up', fu: roundedFu - unroundedFu });
+  }
+  return { total: roundedFu, items };
 }
 
 function handValue(han: number, fu: number, yakumanUnits: number) {
@@ -366,19 +507,28 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   const expected = expectedConcealedTileCount(state.melds.length);
   const allTiles = allTileIds(state);
   const tileCountComplete = state.concealed.length === expected;
-  const meldErrors = state.melds.flatMap((meld, index) => validateMeld(meld).map((error) => `Meld ${index + 1}: ${error}`));
+  const meldErrors = state.melds.flatMap((meld, index) =>
+    validateMeld(meld).map((error) => `Meld ${index + 1}: ${error}`),
+  );
   const copyErrors = new Set<string>();
   for (const tileId of allTiles) {
     const tile = getTile(tileId);
     if (!tile) copyErrors.add('The hand contains an unknown tile.');
-    else if (countByType(allTiles).get(tile.copyType)! > 4) copyErrors.add(`More than four copies of ${tile.label} are present across the hand and melds.`);
+    else if (countByType(allTiles).get(tile.copyType)! > 4)
+      copyErrors.add(`More than four copies of ${tile.label} are present across the hand and melds.`);
   }
-  for (const redFive of allTiles.map((id) => getTile(id)).filter((tile): tile is TileDefinition => Boolean(tile && tile.red))) {
-    if (allTiles.filter((id) => id === redFive.id).length > 1) copyErrors.add(`Only one red ${redFive.label.replace('Red ', '')} may be used.`);
+  for (const redFive of allTiles
+    .map((id) => getTile(id))
+    .filter((tile): tile is TileDefinition => Boolean(tile && tile.red))) {
+    if (allTiles.filter((id) => id === redFive.id).length > 1)
+      copyErrors.add(`Only one red ${redFive.label.replace('Red ', '')} may be used.`);
   }
   const structureErrors = [...meldErrors, ...copyErrors];
   if (state.melds.length > 4) structureErrors.push('A hand can contain at most four declared meld groups.');
-  if (!tileCountComplete) structureErrors.push(`A completed hand with ${state.melds.length} meld(s) needs ${expected} concealed tiles; this hand has ${state.concealed.length}.`);
+  if (!tileCountComplete)
+    structureErrors.push(
+      `A completed hand with ${state.melds.length} meld(s) needs ${expected} concealed tiles; this hand has ${state.concealed.length}.`,
+    );
   if (structureErrors.length) return emptyResult(context, structureErrors, tileCountComplete);
 
   const counts = countByType(state.concealed.map((tile) => tile.tileId));
@@ -387,31 +537,76 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   const sevenPairs = chiitoitsu(counts, meldSetCount);
   const thirteenOrphans = isKokushi(countByType(allTiles), meldSetCount);
   const structurallyComplete = decompositions.length > 0 || sevenPairs || thirteenOrphans;
-  if (!structurallyComplete) return emptyResult(context, ['The tile count is complete, but the tiles do not form four sets and a pair, seven pairs, or thirteen orphans.'], true);
+  if (!structurallyComplete)
+    return emptyResult(
+      context,
+      [
+        'The tile count is complete, but the tiles do not form four sets and a pair, seven pairs, or thirteen orphans.',
+      ],
+      true,
+    );
 
   const contextErrors: string[] = [];
   const winningTile = getTile(context.winningTileId);
-  if (!winningTile || !state.concealed.some((tile) => getTile(tile.tileId)?.copyType === winningTile.copyType)) contextErrors.push('Choose a winning tile that is present in the concealed hand.');
+  if (
+    !winningTile ||
+    !state.concealed.some((tile) => getTile(tile.tileId)?.copyType === winningTile.copyType)
+  )
+    contextErrors.push('Choose a winning tile that is present in the concealed hand.');
   if (context.riichi !== 'none' && !isClosedHand(state)) contextErrors.push('Riichi requires a closed hand.');
-  if (context.ippatsu && context.riichi === 'none') contextErrors.push('Ippatsu requires riichi or double riichi.');
-  if (context.tenhou && (context.seatWind !== 'east' || context.method !== 'tsumo' || state.melds.length > 0)) contextErrors.push('Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.');
-  if (context.chiihou && (context.seatWind === 'east' || context.method !== 'tsumo' || state.melds.length > 0)) contextErrors.push('Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand without a declared kan.');
+  if (context.ippatsu && context.riichi === 'none')
+    contextErrors.push('Ippatsu requires riichi or double riichi.');
+  if (context.tenhou && (context.seatWind !== 'east' || context.method !== 'tsumo' || state.melds.length > 0))
+    contextErrors.push(
+      'Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.',
+    );
+  if (
+    context.chiihou &&
+    (context.seatWind === 'east' || context.method !== 'tsumo' || state.melds.length > 0)
+  )
+    contextErrors.push(
+      'Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand without a declared kan.',
+    );
   if (context.tenhou && context.chiihou) contextErrors.push('Tenhou and Chiihou cannot both apply.');
-  if (context.rinshan && context.method !== 'tsumo') contextErrors.push('Rinshan Kaihou requires a tsumo win.');
+  if (context.rinshan && context.method !== 'tsumo')
+    contextErrors.push('Rinshan Kaihou requires a tsumo win.');
   if (context.chankan && context.method !== 'ron') contextErrors.push('Chankan requires a ron win.');
   if (context.haitei && context.method !== 'tsumo') contextErrors.push('Haitei requires a tsumo win.');
   if (context.houtei && context.method !== 'ron') contextErrors.push('Houtei requires a ron win.');
-  if ((context.haitei && context.rinshan) || (context.houtei && context.chankan)) contextErrors.push('These winning situations cannot be combined.');
+  if ((context.haitei && context.rinshan) || (context.houtei && context.chankan))
+    contextErrors.push('These winning situations cannot be combined.');
   const indicators = [...context.doraIndicators, ...context.uraIndicators];
-  if (context.doraIndicators.length > 5 || context.uraIndicators.length > 5) contextErrors.push('A hand can have at most five dora indicators in each indicator row.');
-  if (indicators.some((tileId) => !getTile(tileId))) contextErrors.push('Dora indicators must be selected from the tile set.');
-  if (contextErrors.length) return { ...emptyResult(context, contextErrors, true), structurallyComplete: true };
+  if (context.doraIndicators.length > 5 || context.uraIndicators.length > 5)
+    contextErrors.push('A hand can have at most five dora indicators in each indicator row.');
+  if (indicators.some((tileId) => !getTile(tileId)))
+    contextErrors.push('Dora indicators must be selected from the tile set.');
+  if (contextErrors.length)
+    return { ...emptyResult(context, contextErrors, true), structurallyComplete: true };
 
-  const variants: { yaku: YakuResult[]; fu: number; fuBreakdown: FuItem[]; wait: WaitType; shape: string; han: number; base: number; limit: string | null; payments: Payments }[] = [];
+  const variants: {
+    yaku: YakuResult[];
+    fu: number;
+    fuBreakdown: FuItem[];
+    wait: WaitType;
+    shape: string;
+    han: number;
+    base: number;
+    limit: string | null;
+    payments: Payments;
+  }[] = [];
   if (thirteenOrphans) {
     const yakuman = [{ name: 'Thirteen Orphans', han: 13, yakuman: true }];
     const value = handValue(13, 0, 1);
-    variants.push({ yaku: yakuman, fu: 0, fuBreakdown: [], wait: 'pair', shape: 'Thirteen Orphans', han: 13, ...value, payments: payments(value.base, context.method, context.seatWind === 'east') });
+    variants.push({
+      yaku: yakuman,
+      fu: 0,
+      fuBreakdown: [],
+      wait: 'pair',
+      shape: 'Thirteen Orphans',
+      han: 13,
+      ...value,
+      payments: payments(value.base, context.method, context.seatWind === 'east'),
+    });
   }
   if (sevenPairs) {
     const decomp: Decomposition = { sets: [], pair: [...counts.keys()][0]! };
@@ -421,7 +616,16 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
       const han = yaku.reduce((sum, item) => sum + item.han, 0);
       const fuInfo = fuFor(decomp, state, context, wait, 'chiitoi');
       const value = handValue(han, fuInfo.total, 0);
-      variants.push({ yaku, fu: fuInfo.total, fuBreakdown: fuInfo.items, wait, shape: 'Seven Pairs', han, ...value, payments: payments(value.base, context.method, context.seatWind === 'east') });
+      variants.push({
+        yaku,
+        fu: fuInfo.total,
+        fuBreakdown: fuInfo.items,
+        wait,
+        shape: 'Seven Pairs',
+        han,
+        ...value,
+        payments: payments(value.base, context.method, context.seatWind === 'east'),
+      });
     }
   }
   for (const decomp of decompositions) {
@@ -435,12 +639,31 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
       const han = yaku.reduce((sum, item) => sum + item.han, 0);
       const fuInfo = fuFor(decomp, state, context, wait, null, placement);
       const value = handValue(han, fuInfo.total, yakumanUnits);
-      variants.push({ yaku, fu: fuInfo.total, fuBreakdown: fuInfo.items, wait, shape: 'Four sets and a pair', han, ...value, payments: payments(value.base, context.method, context.seatWind === 'east') });
+      variants.push({
+        yaku,
+        fu: fuInfo.total,
+        fuBreakdown: fuInfo.items,
+        wait,
+        shape: 'Four sets and a pair',
+        han,
+        ...value,
+        payments: payments(value.base, context.method, context.seatWind === 'east'),
+      });
     }
   }
-  const legal = variants.filter((variant) => variant.yaku.some((item) => item.yakuman) || variant.yaku.some((item) => item.name !== 'Dora'));
+  const legal = variants.filter(
+    (variant) =>
+      variant.yaku.some((item) => item.yakuman) || variant.yaku.some((item) => item.name !== 'Dora'),
+  );
   if (!legal.length) {
-    return { ...emptyResult(context, ['This hand is structurally complete, but has no yaku. Dora alone does not make a legal win.'], true), structurallyComplete: true };
+    return {
+      ...emptyResult(
+        context,
+        ['This hand is structurally complete, but has no yaku. Dora alone does not make a legal win.'],
+        true,
+      ),
+      structurallyComplete: true,
+    };
   }
   legal.sort((a, b) => b.payments.total - a.payments.total || b.han - a.han || b.fu - a.fu);
   const best = legal[0]!;
@@ -462,7 +685,13 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
 }
 
 function isNineGates(tiles: TileDefinition[], concealed: boolean) {
-  if (!concealed || tiles.length !== 14 || tiles.some((tile) => tile.group === 'Honors') || new Set(tiles.map(suitCode)).size !== 1) return false;
+  if (
+    !concealed ||
+    tiles.length !== 14 ||
+    tiles.some((tile) => tile.group === 'Honors') ||
+    new Set(tiles.map(suitCode)).size !== 1
+  )
+    return false;
   const counts = Array.from({ length: 9 }, () => 0);
   for (const tile of tiles) counts[tileRank(tile) - 1]!++;
   const minimum = [3, 1, 1, 1, 1, 1, 1, 1, 3];
@@ -470,5 +699,18 @@ function isNineGates(tiles: TileDefinition[], concealed: boolean) {
 }
 
 function emptyResult(context: ScoreContext, messages: string[], tileCountComplete: boolean): ScoreResult {
-  return { tileCountComplete, structurallyComplete: false, legalWin: false, messages, yaku: [], han: 0, fu: null, fuBreakdown: [], limit: null, payments: null, method: context.method, dealer: context.seatWind === 'east' };
+  return {
+    tileCountComplete,
+    structurallyComplete: false,
+    legalWin: false,
+    messages,
+    yaku: [],
+    han: 0,
+    fu: null,
+    fuBreakdown: [],
+    limit: null,
+    payments: null,
+    method: context.method,
+    dealer: context.seatWind === 'east',
+  };
 }

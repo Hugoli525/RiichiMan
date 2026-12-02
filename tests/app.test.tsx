@@ -7,7 +7,9 @@ describe('tile builder interface', () => {
     render(<App />);
     const tileImages = Array.from(document.querySelectorAll('.palette-tile img')) as HTMLImageElement[];
     expect(tileImages).toHaveLength(37);
-    expect(tileImages.map((image) => image.getAttribute('src'))).toEqual(expect.arrayContaining(['/tiles/Man5-Dora.svg', '/tiles/Pin5-Dora.svg', '/tiles/Sou5-Dora.svg']));
+    expect(tileImages.map((image) => image.getAttribute('src'))).toEqual(
+      expect.arrayContaining(['/tiles/Man5-Dora.svg', '/tiles/Pin5-Dora.svg', '/tiles/Sou5-Dora.svg']),
+    );
   });
 
   it('adds tiles by tap, reports count, enforces four copies, removes, and clears', () => {
@@ -21,7 +23,9 @@ describe('tile builder interface', () => {
     fireEvent.click(regularFive);
     expect(document.querySelector('.hand-count strong')).toHaveTextContent('4');
     fireEvent.click(regularFive);
-    expect(screen.getByRole('status')).toHaveTextContent('You can use up to four copies of each tile across the hand and melds.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'You can use up to four copies of each tile across the hand and melds.',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Red 5 Man from concealed hand' }));
     expect(document.querySelector('.hand-count strong')).toHaveTextContent('3');
@@ -45,15 +49,20 @@ describe('tile builder interface', () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText('New meld type'), { target: { value: 'ankan' } });
     fireEvent.click(screen.getByRole('button', { name: /Add meld/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add Red 5 Man to the selected meld. Drag to place.' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Red 5 Man to the selected meld. Drag to place.' }),
+    );
     const normalFive = screen.getByRole('button', { name: 'Add 5 Man to the selected meld. Drag to place.' });
     fireEvent.click(normalFive);
     fireEvent.click(normalFive);
     fireEvent.click(normalFive);
 
     expect(screen.getByRole('heading', { name: 'Ankan' })).toBeInTheDocument();
-    expect(Array.from(document.querySelectorAll('.meld-slot.filled img')).map((image) => image.getAttribute('src')))
-      .toEqual(['/tiles/Back.svg', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', '/tiles/Back.svg']);
+    expect(
+      Array.from(document.querySelectorAll('.meld-slot.filled img')).map((image) =>
+        image.getAttribute('src'),
+      ),
+    ).toEqual(['/tiles/Back.svg', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', '/tiles/Back.svg']);
   });
 
   it('does not show a confirmed result until Confirm Hand is pressed', () => {

@@ -1,14 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import type { HandTile } from '../src/hand';
 import { expectedConcealedTileCount, meldSize, validateMeld, type Meld } from '../src/mahjong/melds';
-import { canAddTile, countAllCopies, emptyHandState, handReducer, type HandState } from '../src/mahjong/state';
+import {
+  canAddTile,
+  countAllCopies,
+  emptyHandState,
+  handReducer,
+  type HandState,
+} from '../src/mahjong/state';
 import { validateAndScore, type ScoreContext } from '../src/mahjong/scoring';
 
-const handTiles = (ids: string[]): HandTile[] => ids.map((tileId, index) => ({ instanceId: `${tileId}-${index}`, tileId }));
+const handTiles = (ids: string[]): HandTile[] =>
+  ids.map((tileId, index) => ({ instanceId: `${tileId}-${index}`, tileId }));
 const meld = (id: string, type: Meld['type'], ids: string[]): Meld => ({ id, type, tiles: handTiles(ids) });
 const baseContext = (winningTileId: string): ScoreContext => ({
-  winningTileId, method: 'ron', seatWind: 'south', roundWind: 'east', riichi: 'none', ippatsu: false,
-  tenhou: false, chiihou: false, rinshan: false, chankan: false, haitei: false, houtei: false, doraIndicators: [], uraIndicators: [],
+  winningTileId,
+  method: 'ron',
+  seatWind: 'south',
+  roundWind: 'east',
+  riichi: 'none',
+  ippatsu: false,
+  tenhou: false,
+  chiihou: false,
+  rinshan: false,
+  chankan: false,
+  haitei: false,
+  houtei: false,
+  doraIndicators: [],
+  uraIndicators: [],
 });
 
 describe('open melds', () => {
@@ -66,9 +85,24 @@ describe('open melds', () => {
   });
 
   it('reorders tiles only inside their current hand or meld group', () => {
-    let state: HandState = { ...emptyHandState(), concealed: handTiles(['m1', 'm2', 'm3']), melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])] };
-    state = handReducer(state, { type: 'reorder-concealed', instanceId: 'm1-0', targetInstanceId: 'm3-2', placement: 'after' });
-    state = handReducer(state, { type: 'reorder-meld-tile', meldId: 'p', instanceId: 'p4-0', targetInstanceId: 'p4-2', placement: 'after' });
+    let state: HandState = {
+      ...emptyHandState(),
+      concealed: handTiles(['m1', 'm2', 'm3']),
+      melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])],
+    };
+    state = handReducer(state, {
+      type: 'reorder-concealed',
+      instanceId: 'm1-0',
+      targetInstanceId: 'm3-2',
+      placement: 'after',
+    });
+    state = handReducer(state, {
+      type: 'reorder-meld-tile',
+      meldId: 'p',
+      instanceId: 'p4-0',
+      targetInstanceId: 'p4-2',
+      placement: 'after',
+    });
     expect(state.concealed.map((tile) => tile.tileId)).toEqual(['m2', 'm3', 'm1']);
     expect(state.melds[0]?.tiles.map((tile) => tile.instanceId)).toEqual(['p4-1', 'p4-2', 'p4-0']);
   });
@@ -76,14 +110,57 @@ describe('open melds', () => {
 
 describe('winning structure and scoring', () => {
   it('scores a closed pinfu hand by ron and exposes its fu and payment', () => {
-    const state: HandState = { concealed: handTiles(['m1','m2','m3','p2','p3','p4','s4','s5','s6','s6','s7','s8','p7','p7']), melds: [] };
+    const state: HandState = {
+      concealed: handTiles([
+        'm1',
+        'm2',
+        'm3',
+        'p2',
+        'p3',
+        'p4',
+        's4',
+        's5',
+        's6',
+        's6',
+        's7',
+        's8',
+        'p7',
+        'p7',
+      ]),
+      melds: [],
+    };
     const result = validateAndScore(state, baseContext('m1'));
-    expect(result).toMatchObject({ tileCountComplete: true, structurallyComplete: true, legalWin: true, han: 1, fu: 30, payments: { ron: 1000, total: 1000 } });
+    expect(result).toMatchObject({
+      tileCountComplete: true,
+      structurallyComplete: true,
+      legalWin: true,
+      han: 1,
+      fu: 30,
+      payments: { ron: 1000, total: 1000 },
+    });
     expect(result.yaku.map((yaku) => yaku.name)).toContain('Pinfu');
   });
 
   it('reports a complete shape separately when scoring inputs are missing', () => {
-    const state: HandState = { concealed: handTiles(['m1','m2','m3','p2','p3','p4','s4','s5','s6','s6','s7','s8','p7','p7']), melds: [] };
+    const state: HandState = {
+      concealed: handTiles([
+        'm1',
+        'm2',
+        'm3',
+        'p2',
+        'p3',
+        'p4',
+        's4',
+        's5',
+        's6',
+        's6',
+        's7',
+        's8',
+        'p7',
+        'p7',
+      ]),
+      melds: [],
+    };
     const result = validateAndScore(state, baseContext('missing-tile'));
     expect(result.structurallyComplete).toBe(true);
     expect(result.legalWin).toBe(false);
@@ -92,8 +169,8 @@ describe('winning structure and scoring', () => {
 
   it('scores open tanyao and open sanshoku at reduced han values', () => {
     const state: HandState = {
-      concealed: handTiles(['p2','p3','p4','s2','s3','s4','m6','m7','m8','p5','p5']),
-      melds: [meld('open', 'chi', ['m2','m3','m4'])],
+      concealed: handTiles(['p2', 'p3', 'p4', 's2', 's3', 's4', 'm6', 'm7', 'm8', 'p5', 'p5']),
+      melds: [meld('open', 'chi', ['m2', 'm3', 'm4'])],
     };
     const result = validateAndScore(state, baseContext('m8'));
     expect(result.structurallyComplete).toBe(true);
@@ -117,19 +194,64 @@ describe('winning structure and scoring', () => {
     expect(result.fuBreakdown).toContainEqual({ name: 'Concealed kan (terminal/honor)', fu: 32 });
   });
 
+  it.each([
+    ['pon', 'm5', 'Open triplet', 2],
+    ['pon', 'm1', 'Open triplet (terminal/honor)', 4],
+    ['daiminkan', 'm5', 'Open kan', 8],
+    ['daiminkan', 'm1', 'Open kan (terminal/honor)', 16],
+    ['ankan', 'm5', 'Concealed kan', 16],
+    ['ankan', 'm1', 'Concealed kan (terminal/honor)', 32],
+    [null, 'm5', 'Concealed triplet', 4],
+    [null, 'm1', 'Concealed triplet (terminal/honor)', 8],
+  ] as const)('scores set fu for %s of %s', (meldType, tileId, name, fu) => {
+    const concealedIds = ['p2', 'p3', 'p4', 's2', 's3', 's4', 'p5', 'p5', 'p5', 's6', 's6'];
+    const setTiles = Array<string>(meldType ? meldSize(meldType) : 3).fill(tileId);
+    const state: HandState = {
+      concealed: handTiles(meldType ? concealedIds : [...concealedIds, ...setTiles]),
+      melds: meldType ? [meld('set', meldType, setTiles)] : [],
+    };
+
+    const result = validateAndScore(state, { ...baseContext('s4'), houtei: true });
+
+    expect(result.legalWin).toBe(true);
+    expect(result.fuBreakdown).toContainEqual({ name, fu });
+  });
+
   it('rejects first-turn yakuman context when an ankan was declared', () => {
     const state: HandState = {
       concealed: handTiles(['p2', 'p3', 'p4', 's2', 's3', 's4', 'p5', 'p5', 'p5', 's6', 's6']),
       melds: [meld('closed-kan', 'ankan', ['m1', 'm1', 'm1', 'm1'])],
     };
-    const result = validateAndScore(state, { ...baseContext('s4'), method: 'tsumo', seatWind: 'east', tenhou: true });
+    const result = validateAndScore(state, {
+      ...baseContext('s4'),
+      method: 'tsumo',
+      seatWind: 'east',
+      tenhou: true,
+    });
     expect(result.legalWin).toBe(false);
-    expect(result.messages).toContain('Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.');
+    expect(result.messages).toContain(
+      'Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.',
+    );
   });
 
   it('distinguishes a complete shape with dora from a legal win with yaku', () => {
     const state: HandState = {
-      concealed: handTiles(['p4','p5r','p6','s3','s4','s5','m7','m8','m9','east','east','m1','m2','m3']),
+      concealed: handTiles([
+        'p4',
+        'p5r',
+        'p6',
+        's3',
+        's4',
+        's5',
+        'm7',
+        'm8',
+        'm9',
+        'east',
+        'east',
+        'm1',
+        'm2',
+        'm3',
+      ]),
       melds: [],
     };
     const result = validateAndScore(state, { ...baseContext('m3'), doraIndicators: ['m8'] });
@@ -139,7 +261,10 @@ describe('winning structure and scoring', () => {
   });
 
   it('rejects incomplete concealed counts and invalid melds before scoring', () => {
-    const state: HandState = { concealed: handTiles(['m1','m2']), melds: [meld('bad', 'chi', ['m1','p2','m3'])] };
+    const state: HandState = {
+      concealed: handTiles(['m1', 'm2']),
+      melds: [meld('bad', 'chi', ['m1', 'p2', 'm3'])],
+    };
     const result = validateAndScore(state, baseContext('m1'));
     expect(result.legalWin).toBe(false);
     expect(result.messages.join(' ')).toMatch(/same suit/i);
@@ -147,27 +272,120 @@ describe('winning structure and scoring', () => {
   });
 
   it('recognizes thirteen orphans as a yakuman', () => {
-    const state: HandState = { concealed: handTiles(['m1','m9','p1','p9','s1','s9','east','south','west','north','white','green','red','east']), melds: [] };
+    const state: HandState = {
+      concealed: handTiles([
+        'm1',
+        'm9',
+        'p1',
+        'p9',
+        's1',
+        's9',
+        'east',
+        'south',
+        'west',
+        'north',
+        'white',
+        'green',
+        'red',
+        'east',
+      ]),
+      melds: [],
+    };
     const result = validateAndScore(state, baseContext('east'));
     expect(result).toMatchObject({ structurallyComplete: true, legalWin: true, limit: 'Yakuman', han: 13 });
     expect(result.yaku.map((yaku) => yaku.name)).toContain('Thirteen Orphans');
   });
 
   it('uses the selected double-wind pair fu rule and rounds fu upward', () => {
-    const state: HandState = { concealed: handTiles(['m1','m2','m3','p2','p3','p4','s4','s5','s6','s6','s7','s8','east','east']), melds: [] };
-    const result = validateAndScore(state, { ...baseContext('m1'), seatWind: 'east', roundWind: 'east', riichi: 'riichi' });
+    const state: HandState = {
+      concealed: handTiles([
+        'm1',
+        'm2',
+        'm3',
+        'p2',
+        'p3',
+        'p4',
+        's4',
+        's5',
+        's6',
+        's6',
+        's7',
+        's8',
+        'east',
+        'east',
+      ]),
+      melds: [],
+    };
+    const result = validateAndScore(state, {
+      ...baseContext('m1'),
+      seatWind: 'east',
+      roundWind: 'east',
+      riichi: 'riichi',
+    });
     expect(result.legalWin).toBe(true);
     expect(result.fu).toBe(40);
     expect(result.fuBreakdown).toContainEqual({ name: 'Value pair', fu: 2 });
   });
 
   it('applies the Mangan thresholds at 4 han 30 fu and 3 han 60 fu', () => {
-    const fourHan: HandState = { concealed: handTiles(['m2','m3','m4','p3','p4','p5','s4','s5','s6','m6','m7','m8','p5','p5']), melds: [] };
-    const fourHanResult = validateAndScore(fourHan, { ...baseContext('m8'), riichi: 'riichi', doraIndicators: ['m7'] });
-    expect(fourHanResult).toMatchObject({ legalWin: true, han: 4, fu: 30, limit: 'Mangan', payments: { ron: 8000 } });
+    const fourHan: HandState = {
+      concealed: handTiles([
+        'm2',
+        'm3',
+        'm4',
+        'p3',
+        'p4',
+        'p5',
+        's4',
+        's5',
+        's6',
+        'm6',
+        'm7',
+        'm8',
+        'p5',
+        'p5',
+      ]),
+      melds: [],
+    };
+    const fourHanResult = validateAndScore(fourHan, {
+      ...baseContext('m8'),
+      riichi: 'riichi',
+      doraIndicators: ['m7'],
+    });
+    expect(fourHanResult).toMatchObject({
+      legalWin: true,
+      han: 4,
+      fu: 30,
+      limit: 'Mangan',
+      payments: { ron: 8000 },
+    });
 
-    const threeHan: HandState = { concealed: handTiles(['m1','m1','m1','east','east','east','white','white','white','s4','s5','s6','p5','p5']), melds: [] };
+    const threeHan: HandState = {
+      concealed: handTiles([
+        'm1',
+        'm1',
+        'm1',
+        'east',
+        'east',
+        'east',
+        'white',
+        'white',
+        'white',
+        's4',
+        's5',
+        's6',
+        'p5',
+        'p5',
+      ]),
+      melds: [],
+    };
     const threeHanResult = validateAndScore(threeHan, { ...baseContext('p5'), roundWind: 'south' });
-    expect(threeHanResult).toMatchObject({ legalWin: true, han: 3, fu: 60, limit: 'Mangan', payments: { ron: 8000 } });
+    expect(threeHanResult).toMatchObject({
+      legalWin: true,
+      han: 3,
+      fu: 60,
+      limit: 'Mangan',
+      payments: { ron: 8000 },
+    });
   });
 });

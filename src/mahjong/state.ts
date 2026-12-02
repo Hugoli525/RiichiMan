@@ -12,14 +12,22 @@ export const emptyHandState = (): HandState => ({ concealed: [], melds: [] });
 export function countAllCopies(state: HandState, tileId: string): number {
   const tile = getTile(tileId);
   if (!tile) return 0;
-  return [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)]
-    .filter((item) => getTile(item.tileId)?.copyType === tile.copyType).length;
+  return [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)].filter(
+    (item) => getTile(item.tileId)?.copyType === tile.copyType,
+  ).length;
 }
 
-export function canAddTile(state: HandState, tileId: string): 'ok' | 'unknown-tile' | 'copy-limit' | 'duplicate-red-five' {
+export function canAddTile(
+  state: HandState,
+  tileId: string,
+): 'ok' | 'unknown-tile' | 'copy-limit' | 'duplicate-red-five' {
   const tile = getTile(tileId);
   if (!tile) return 'unknown-tile';
-  if (tile.red && [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)].some((item) => item.tileId === tile.id)) return 'duplicate-red-five';
+  if (
+    tile.red &&
+    [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)].some((item) => item.tileId === tile.id)
+  )
+    return 'duplicate-red-five';
   if (countAllCopies(state, tileId) >= 4) return 'copy-limit';
   return 'ok';
 }
@@ -37,10 +45,21 @@ export type HandAction =
   | { type: 'add-meld-tile'; meldId: string; tileId: string }
   | { type: 'remove-meld-tile'; meldId: string; instanceId: string }
   | { type: 'reorder-concealed'; instanceId: string; targetInstanceId: string; placement: 'before' | 'after' }
-  | { type: 'reorder-meld-tile'; meldId: string; instanceId: string; targetInstanceId: string; placement: 'before' | 'after' }
+  | {
+      type: 'reorder-meld-tile';
+      meldId: string;
+      instanceId: string;
+      targetInstanceId: string;
+      placement: 'before' | 'after';
+    }
   | { type: 'clear-melds' };
 
-function reorderTiles(tiles: HandTile[], instanceId: string, targetInstanceId: string, placement: 'before' | 'after') {
+function reorderTiles(
+  tiles: HandTile[],
+  instanceId: string,
+  targetInstanceId: string,
+  placement: 'before' | 'after',
+) {
   if (instanceId === targetInstanceId) return tiles;
   const moving = tiles.find((tile) => tile.instanceId === instanceId);
   const target = tiles.find((tile) => tile.instanceId === targetInstanceId);
@@ -72,29 +91,63 @@ export function handReducer(state: HandState, action: HandAction): HandState {
     case 'clear-concealed':
       return { ...state, concealed: [] };
     case 'create-meld':
-      return { ...state, melds: [...state.melds, { id: action.id ?? `meld-${newInstanceId(action.meldType)}`, type: action.meldType, tiles: [] }] };
+      return {
+        ...state,
+        melds: [
+          ...state.melds,
+          { id: action.id ?? `meld-${newInstanceId(action.meldType)}`, type: action.meldType, tiles: [] },
+        ],
+      };
     case 'remove-meld':
       return { ...state, melds: state.melds.filter((meld) => meld.id !== action.meldId) };
     case 'add-meld-tile': {
       const meld = state.melds.find((item) => item.id === action.meldId);
-      if (!meld || meld.tiles.length >= meldSize(meld.type) || canAddTile(state, action.tileId) !== 'ok') return state;
+      if (!meld || meld.tiles.length >= meldSize(meld.type) || canAddTile(state, action.tileId) !== 'ok')
+        return state;
       return {
         ...state,
-        melds: state.melds.map((item) => item.id === meld.id
-          ? { ...item, tiles: placeRedFiveFaceUp(item.type, [...item.tiles, { instanceId: newInstanceId(action.tileId), tileId: action.tileId }]) }
-          : item),
+        melds: state.melds.map((item) =>
+          item.id === meld.id
+            ? {
+                ...item,
+                tiles: placeRedFiveFaceUp(item.type, [
+                  ...item.tiles,
+                  { instanceId: newInstanceId(action.tileId), tileId: action.tileId },
+                ]),
+              }
+            : item,
+        ),
       };
     }
     case 'remove-meld-tile':
-      return { ...state, melds: state.melds.map((item) => item.id === action.meldId
-        ? { ...item, tiles: removeTile(item.tiles, action.instanceId) }
-        : item) };
+      return {
+        ...state,
+        melds: state.melds.map((item) =>
+          item.id === action.meldId ? { ...item, tiles: removeTile(item.tiles, action.instanceId) } : item,
+        ),
+      };
     case 'reorder-concealed':
-      return { ...state, concealed: reorderTiles(state.concealed, action.instanceId, action.targetInstanceId, action.placement) };
+      return {
+        ...state,
+        concealed: reorderTiles(
+          state.concealed,
+          action.instanceId,
+          action.targetInstanceId,
+          action.placement,
+        ),
+      };
     case 'reorder-meld-tile':
-      return { ...state, melds: state.melds.map((item) => item.id === action.meldId
-        ? { ...item, tiles: reorderTiles(item.tiles, action.instanceId, action.targetInstanceId, action.placement) }
-        : item) };
+      return {
+        ...state,
+        melds: state.melds.map((item) =>
+          item.id === action.meldId
+            ? {
+                ...item,
+                tiles: reorderTiles(item.tiles, action.instanceId, action.targetInstanceId, action.placement),
+              }
+            : item,
+        ),
+      };
     case 'clear-melds':
       return { ...state, melds: [] };
   }
