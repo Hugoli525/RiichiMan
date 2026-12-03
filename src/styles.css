@@ -198,8 +198,6 @@ button {
   position: relative;
   display: grid;
   place-items: center;
-  width: 43px;
-  height: 61px;
   overflow: hidden;
   border: 1px solid #d5d3c9;
   border-radius: 3px;
@@ -237,6 +235,9 @@ button {
   color: var(--red);
 }
 .tile-face.compact {
+  border: 1px solid #282828;
+  border-radius: 4px;
+  background-color: #ffffff;
   width: 43px;
   height: 62px;
 }
@@ -342,20 +343,21 @@ button {
 }
 .tile-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(36px, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(5, minmax(0px, 1fr));
+  gap: 5px;
 }
 .honor-grid {
-  grid-template-columns: repeat(4, minmax(36px, 1fr));
+  grid-template-columns: repeat(5, minmax(0px, 1fr));
 }
 .palette-tile {
   display: grid;
   place-items: center;
   min-width: 0;
   padding: 3px;
-  border: 0;
+  border: 1px solid #282828;
   border-radius: 4px;
-  background: transparent;
+  /* background: transparent; */
+  background-color: #ffffff;
   cursor: grab;
   touch-action: pan-y;
   transition:
