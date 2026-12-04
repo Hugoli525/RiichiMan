@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import App from '../src/App';
 
@@ -88,6 +88,52 @@ describe('tile builder interface', () => {
     fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'ankan' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the selected meld. Drag to place.' }));
     expect(document.querySelectorAll('.meld-slot img[src="/tiles/Back.svg"]')).toHaveLength(2);
+  });
+
+  it('lists each concealed tile face once and defaults to the last concealed tile', () => {
+    render(<App />);
+    const winningTile = screen.getByRole('combobox', { name: 'Winning tile' });
+    for (const name of ['5 Pin', 'Red 5 Pin', '5 Pin', 'East wind']) {
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the hand area. Drag to place.` }));
+    }
+
+    expect(within(winningTile).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Use last concealed tile',
+      '5 Pin',
+      'Red 5 Pin',
+      'East wind',
+    ]);
+    expect(winningTile).toHaveDisplayValue('Use last concealed tile');
+  });
+
+  it('scores the selected tile face and keeps it selected while a copy remains concealed', () => {
+    render(<App />);
+    const addTile = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the hand area. Drag to place.` }));
+    for (const name of [
+      '3 Pin', '5 Pin', '2 Man', '3 Man', '4 Man', '2 Sou', '3 Sou',
+      '4 Sou', '6 Sou', '7 Sou', '8 Sou', '5 Pin', '5 Pin', '4 Pin',
+    ]) {
+      addTile(name);
+    }
+
+    const winningTile = screen.getByRole('combobox', { name: 'Winning tile' });
+    const confirmHand = screen.getByRole('button', { name: /Confirm Hand/ });
+    fireEvent.click(confirmHand);
+    expect(screen.getByText(`${(1300).toLocaleString()} points`)).toBeInTheDocument();
+
+    const fivePin = within(winningTile).getByRole<HTMLOptionElement>('option', { name: '5 Pin' });
+    fireEvent.change(winningTile, { target: { value: fivePin.value } });
+    fireEvent.click(confirmHand);
+    expect(screen.getByText(`${(2000).toLocaleString()} points`)).toBeInTheDocument();
+
+    const removeFivePin = () => screen.getAllByRole('button', { name: 'Remove 5 Pin from concealed hand' });
+    fireEvent.click(removeFivePin()[0]!);
+    expect(winningTile).toHaveDisplayValue('5 Pin');
+    for (const copy of removeFivePin()) fireEvent.click(copy);
+    expect(winningTile).toHaveDisplayValue('Use last concealed tile');
+    addTile('5 Pin');
+    expect(winningTile).toHaveDisplayValue('Use last concealed tile');
   });
 
   it('does not show a confirmed result until Confirm Hand is pressed', () => {

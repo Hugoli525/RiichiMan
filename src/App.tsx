@@ -508,25 +508,33 @@ const windOptions: { value: Wind; label: string }[] = [
   { value: 'west', label: 'West' },
   { value: 'north', label: 'North' },
 ];
+type HandSetupAction = HandAction | { type: 'select-winning-tile'; tileId: string };
+
 export default function App() {
-  const [state, dispatch] = useReducer(handReducer, undefined, emptyHandState);
+  const [{ hand: state, winningTileId }, dispatch] = useReducer(
+    (current, action: HandSetupAction) => {
+      if (action.type === 'select-winning-tile') return { ...current, winningTileId: action.tileId };
+
+      const hand = handReducer(current.hand, action);
+      const hasWinningTile = hand.concealed.some((tile) => tile.tileId === current.winningTileId);
+      return { hand, winningTileId: hasWinningTile ? current.winningTileId : '' };
+    },
+    undefined,
+    () => ({ hand: emptyHandState(), winningTileId: '' }),
+  );
   const [message, setMessage] = useState('');
   const [activeMeldId, setActiveMeldId] = useState<string | null>(null);
   const [newMeldType, setNewMeldType] = useState<MeldType>('chi');
-  const [winningInstanceId, setWinningInstanceId] = useState('');
   const [scoreContext, setScoreContext] = useState<ScoreContext>(emptyScoreContext);
   const [scoreResult, setScoreResult] = useState<ScoreResult | null>(null);
   const expectedCount = expectedConcealedTileCount(state.melds.length);
-  const dispatchHand = (action: HandAction) => {
+  const concealedTileIds = new Set(state.concealed.map((tile) => tile.tileId));
+  const winningTileOptions = Array.from(concealedTileIds).flatMap((tileId) => {
+    const tile = getTile(tileId);
+    return tile ? [{ value: tile.id, label: tile.label }] : [];
+  });
+  const dispatchHand = (action: HandSetupAction) => {
     dispatch(action);
-    if (
-      action.type === 'clear-concealed' ||
-      ((action.type === 'remove-concealed' ||
-        (action.type === 'move-tile' && action.from === null && action.to !== null)) &&
-        action.instanceId === winningInstanceId)
-    ) {
-      setWinningInstanceId('');
-    }
     setScoreResult(null);
   };
   const addTileToMeld = (meldId: string, tileId: string) => {
@@ -569,9 +577,10 @@ export default function App() {
     setScoreResult(null);
   };
   const confirmHand = () => {
-    const winning =
-      state.concealed.find((tile) => tile.instanceId === winningInstanceId) ?? state.concealed.at(-1);
-    const result = validateAndScore(state, { ...scoreContext, winningTileId: winning?.tileId ?? '' });
+    const result = validateAndScore(state, {
+      ...scoreContext,
+      winningTileId: winningTileId || (state.concealed.at(-1)?.tileId ?? ''),
+    });
     setScoreResult(result);
     setMessage(
       result.legalWin ? 'Hand confirmed: legal win.' : 'Hand checked. Review the validation details below.',
@@ -672,7 +681,6 @@ export default function App() {
               type="button"
               onClick={() => {
                 dispatchHand({ type: 'clear-concealed' });
-                setWinningInstanceId('');
                 setMessage('Concealed hand cleared.');
               }}
               disabled={!state.concealed.length}
@@ -749,23 +757,12 @@ export default function App() {
             <p>Results appear after you confirm.</p>
           </div>
           <div className="score-input-grid">
-            <label className="field-select">
-              Winning tile
-              <select
-                value={winningInstanceId}
-                onChange={(event) => {
-                  setWinningInstanceId(event.target.value);
-                  setScoreResult(null);
-                }}
-              >
-                <option value="">Use last concealed tile</option>
-                {state.concealed.map((tile) => (
-                  <option key={tile.instanceId} value={tile.instanceId}>
-                    {getTile(tile.tileId)?.label} / {tile.instanceId.slice(-5)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <FieldSelect
+              label="Winning tile"
+              value={winningTileId}
+              values={[{ value: '', label: 'Use last concealed tile' }, ...winningTileOptions]}
+              onChange={(tileId) => dispatchHand({ type: 'select-winning-tile', tileId })}
+            />
             <FieldSelect
               label="Winning method"
               value={scoreContext.method}
