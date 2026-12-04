@@ -93,7 +93,6 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
     <section className="palette" aria-labelledby="palette-heading">
       <div className="palette-heading">
         <div>
-          <p className="eyebrow">THE TILE WALL</p>
           <h2 id="palette-heading">Choose your tiles</h2>
         </div>
         <span className="palette-tip">Tap to add / Drag to place</span>
@@ -106,7 +105,7 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
               {name}
               <span className="group-count">{name === 'Honors' ? '07' : '09'}</span>
             </h3>
-            <div className={`tile-grid ${name === 'Honors' ? 'honor-grid' : ''}`}>
+            <div className={name === 'Honors' ? 'tile-grid honor-grid' : 'tile-grid'}>
               {tiles.map((tile) => (
                 <PaletteTile key={tile.id} tile={tile} add={add} activeMeld={activeMeld} />
               ))}
@@ -405,7 +404,6 @@ function ScorePanel({ result }: { result: ScoreResult }) {
     >
       <div className="result-heading">
         <div>
-          <p className="eyebrow">HAND CHECK</p>
           <h3 id="result-title">
             {result.legalWin
               ? 'Legal winning hand'
@@ -628,29 +626,28 @@ export default function App() {
     >
       <main className="page-shell">
         <header className="topbar">
-          <a className="brand" href="#top" aria-label="Riichi school home">
-            <span className="brand-mark">R</span>
-            <span>
-              RIICHI<span className="brand-light"> SCHOOL</span>
-            </span>
+          <a className="brand" href="#top">
+            <span className="brand-mark" aria-hidden="true">萬</span>
+            RiichiMan
           </a>
-          <div className="top-note">
-            <span className="status-dot" /> HAND BUILDER <span className="top-divider">/</span> STEP 01
-          </div>
+          <nav aria-label="Main navigation">
+            <a href="#top" aria-current="page">Score Calculator</a>
+          </nav>
         </header>
         <section className="intro" id="top">
-          <p className="eyebrow">YOUR TABLE IS READY</p>
-          <h1>
-            Build your <em>winning</em> hand.
-          </h1>
-          <p className="intro-copy">
-            Choose tiles from the wall below. We will help you read your hand, one tile at a time.
-          </p>
+          <div>
+            <h1>Score calculator</h1>
+            <p className="intro-copy">Build your winning hand, then check its yaku, fu, and payments.</p>
+          </div>
+          <div className="intro-tiles" aria-hidden="true">
+            {['Sou1', 'Pin5-Dora', 'Ton'].map(face => (
+              <img key={face} src={`/tiles/${face}.svg`} alt="" />
+            ))}
+          </div>
         </section>
         <section className="workbench" aria-labelledby="hand-heading">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">CONCEALED TILES</p>
               <h2 id="hand-heading">The hand</h2>
             </div>
             <div className="hand-heading-actions">
@@ -688,7 +685,6 @@ export default function App() {
         <section className="melds-section" aria-labelledby="melds-heading">
           <div className="melds-title-row">
             <div>
-              <p className="eyebrow">DECLARED GROUPS</p>
               <h2 id="melds-heading">Melds</h2>
             </div>
             <span className="meld-count">
@@ -748,7 +744,6 @@ export default function App() {
         <section className="score-setup" aria-labelledby="score-setup-heading">
           <div className="score-setup-heading">
             <div>
-              <p className="eyebrow">WIN DETAILS</p>
               <h2 id="score-setup-heading">Scoring inputs</h2>
             </div>
             <p>Results appear after you confirm.</p>
@@ -863,8 +858,8 @@ export default function App() {
           {scoreResult && <ScorePanel result={scoreResult} />}
         </section>
         <footer className="page-footer">
-          <span>RIICHI SCHOOL / LEARN AT YOUR OWN PACE</span>
-          <span>JAPANESE MAHJONG, MADE CLEAR.</span>
+          <span>RiichiMan</span>
+          <span>Japanese mahjong</span>
         </footer>
       </main>
       <p className="sr-only" role="status">
