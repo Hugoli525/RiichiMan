@@ -171,4 +171,47 @@ describe('tile builder interface', () => {
     fireEvent.click(confirmHand);
     expect(screen.getByText('Legal winning hand')).toBeInTheDocument();
   });
+
+  it('shows both achieved yakuman and the single-yakuman payment on confirmation', () => {
+    render(<App />);
+    for (const name of [
+      'White dragon', 'White dragon', 'White dragon', 'Green dragon', 'Green dragon', 'Green dragon',
+      'Red dragon', 'Red dragon', 'Red dragon', 'East wind', 'East wind', 'South wind', 'South wind', 'East wind',
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the hand area. Drag to place.` }));
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
+
+    const score = within(screen.getByRole('region', { name: 'Legal winning hand' }));
+    expect(score.getByText('Daisangen')).toBeInTheDocument();
+    expect(score.getByText('Tsuuiisou')).toBeInTheDocument();
+    expect(score.getByText('capped at yakuman')).toBeInTheDocument();
+    expect(score.getByText(`${(32000).toLocaleString()} points`)).toBeInTheDocument();
+  });
+
+  it.each([
+    { han: 12, five: '5 Man', riichi: 'none', capped: false },
+    { han: 13, five: 'Red 5 Man', riichi: 'none', capped: true },
+    { han: 14, five: 'Red 5 Man', riichi: 'riichi', capped: true },
+  ])('shows the Sanbaiman payment and correct cap message at $han han', ({ han, five, riichi, capped }) => {
+    render(<App />);
+    for (const name of [
+      '2 Man', '3 Man', '3 Man', '4 Man', '4 Man', '5 Man', five,
+      '6 Man', '6 Man', '7 Man', '7 Man', '8 Man', '8 Man', '2 Man',
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the hand area. Drag to place.` }));
+    }
+    fireEvent.change(screen.getByRole('combobox', { name: 'Winning method' }), { target: { value: 'tsumo' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Riichi' }), { target: { value: riichi } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
+
+    const score = within(screen.getByRole('region', { name: 'Legal winning hand' }));
+    expect(score.getByText(String(han))).toBeInTheDocument();
+    expect(score.getByText('Sanbaiman')).toBeInTheDocument();
+    expect(score.getByText(`${(24000).toLocaleString()} points`)).toBeInTheDocument();
+    if (capped) expect(score.getByText('capped at sanbaiman')).toBeInTheDocument();
+    else expect(score.queryByText('capped at sanbaiman')).toBeNull();
+  });
 });

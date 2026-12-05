@@ -22,13 +22,13 @@ The checker recognizes Riichi, Double Riichi, Ippatsu, Menzen Tsumo, Tenhou, Chi
 - Rinshan Kaihou requires Tsumo and at least one declared Ankan or Daiminkan. It is incompatible with Ippatsu, Tenhou, Chiihou, and Haitei. Houtei is incompatible with Chankan.
 - Tenhou and Chiihou are incompatible with Haitei, Houtei, Riichi, and Double Riichi.
 - One red five in each numbered suit is counted as one dora han. Dora indicators advance within their suit, East-South-West-North, and White-Green-Red cycles. Ura indicators are counted only with Riichi or Double Riichi.
-- Yakuman do not stack in this preset. Double-yakuman variants such as thirteen-sided Kokushi, tanki Suuankou, Junsei Chuuren, and four wind sets are not distinguished.
+- The checker lists every yakuman achieved together in the selected interpretation, including Tsuuiisou for Seven Pairs of all honors. If interpretations tie on payment, the checker prefers the one with the most yakuman. A hand with multiple yakuman displays “capped at yakuman” and receives the single-yakuman payment. Double-yakuman variants such as thirteen-sided Kokushi, tanki Suuankou, Junsei Chuuren, and four wind sets are not distinguished.
 
 ## Fu, limits, and payment
 
-- Fu uses a 20-fu base; closed Ron adds 10, Tsumo adds 2 except Pinfu Tsumo, and sets, value pairs, and waits add their usual fu. Ankan uses concealed-kan fu values. Seven Pairs is fixed at 25 fu. Fu rounds up to 10.
+- Fu uses a 20-fu base; closed Ron adds 10, Tsumo adds 2 except Pinfu Tsumo, and sets, value pairs, and waits add their usual fu. Ankan uses concealed-kan fu values. Seven Pairs scored by han is fixed at 25 fu. Fu rounds up to 10.
 - A double-wind pair is 2 fu under the selected EMA preset. Kiriage Mangan is enabled: 4 han 30 fu and 3 han 60 fu round to Mangan.
-- Limits are Mangan (5 han or limit base), Haneman (6–7), Baiman (8–10), Sanbaiman (11+), and Yakuman. Non-yakuman 13+ han remains Sanbaiman; there is no counted Yakuman.
+- Limits are Mangan (5 han or limit base), Haneman (6–7), Baiman (8–10), Sanbaiman (11+), and Yakuman. A legal hand with no yakuman and at least 13 total han, including dora, ura dora, and red fives, displays “capped at sanbaiman” and receives the Sanbaiman payment.
 - Payments use the standard basic-point formula, dealer/non-dealer multipliers, and round up to 100. The screen does not add honba counters or riichi sticks because their values are not inputs in this hand-builder task.
 
 ## Inputs and limits
