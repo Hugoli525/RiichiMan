@@ -1,6 +1,6 @@
 import { getTile, type TileDefinition } from '../tiles';
 import type { HandState } from './state';
-import { expectedConcealedTileCount, validateMeld } from './melds';
+import { expectedConcealedTileCount, meldSize, validateMeld } from './melds';
 
 export type Wind = 'east' | 'south' | 'west' | 'north';
 export type WinMethod = 'ron' | 'tsumo';
@@ -506,6 +506,7 @@ function payments(base: number, method: WinMethod, dealer: boolean): Payments {
 export function validateAndScore(state: HandState, context: ScoreContext): ScoreResult {
   const expected = expectedConcealedTileCount(state.melds.length);
   const allTiles = allTileIds(state);
+  const allTileCounts = countByType(allTiles);
   const tileCountComplete = state.concealed.length === expected;
   const meldErrors = state.melds.flatMap((meld, index) =>
     validateMeld(meld).map((error) => `Meld ${index + 1}: ${error}`),
@@ -514,7 +515,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   for (const tileId of allTiles) {
     const tile = getTile(tileId);
     if (!tile) copyErrors.add('The hand contains an unknown tile.');
-    else if (countByType(allTiles).get(tile.copyType)! > 4)
+    else if (allTileCounts.get(tile.copyType)! > 4)
       copyErrors.add(`More than four copies of ${tile.label} are present across the hand and melds.`);
   }
   for (const redFive of allTiles
@@ -535,7 +536,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   const meldSetCount = state.melds.length;
   const decompositions = enumerateDecompositions(counts, 4 - meldSetCount);
   const sevenPairs = chiitoitsu(counts, meldSetCount);
-  const thirteenOrphans = isKokushi(countByType(allTiles), meldSetCount);
+  const thirteenOrphans = isKokushi(allTileCounts, meldSetCount);
   const structurallyComplete = decompositions.length > 0 || sevenPairs || thirteenOrphans;
   if (!structurallyComplete)
     return emptyResult(
@@ -568,13 +569,32 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
       'Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand without a declared kan.',
     );
   if (context.tenhou && context.chiihou) contextErrors.push('Tenhou and Chiihou cannot both apply.');
+  const firstTurnYaku = [context.tenhou && 'Tenhou', context.chiihou && 'Chiihou'];
+  for (const yaku of firstTurnYaku) {
+    if (!yaku) continue;
+    if (context.rinshan) contextErrors.push(`${yaku} cannot be combined with Rinshan Kaihou.`);
+    if (context.haitei) contextErrors.push(`${yaku} cannot be combined with Haitei.`);
+    if (context.houtei) contextErrors.push(`${yaku} cannot be combined with Houtei.`);
+    if (context.riichi !== 'none') {
+      const declaration = context.riichi === 'double-riichi' ? 'Double Riichi' : 'Riichi';
+      contextErrors.push(`${yaku} cannot be combined with ${declaration}.`);
+    }
+  }
   if (context.rinshan && context.method !== 'tsumo')
     contextErrors.push('Rinshan Kaihou requires a tsumo win.');
+  if (context.rinshan && !state.melds.some((meld) => meldSize(meld.type) === 4))
+    contextErrors.push('Rinshan Kaihou requires a declared kan (Ankan or Daiminkan).');
+  if (context.rinshan && context.ippatsu)
+    contextErrors.push('Rinshan Kaihou cannot be combined with Ippatsu because declaring a kan ends Ippatsu.');
   if (context.chankan && context.method !== 'ron') contextErrors.push('Chankan requires a ron win.');
+  if (context.chankan && winningTile && (allTileCounts.get(winningTile.copyType) ?? 0) > 1)
+    contextErrors.push(
+      'Chankan requires the winning tile to be the only copy across the concealed hand and declared melds. Red and regular fives count together.',
+    );
   if (context.haitei && context.method !== 'tsumo') contextErrors.push('Haitei requires a tsumo win.');
   if (context.houtei && context.method !== 'ron') contextErrors.push('Houtei requires a ron win.');
-  if ((context.haitei && context.rinshan) || (context.houtei && context.chankan))
-    contextErrors.push('These winning situations cannot be combined.');
+  if (context.haitei && context.rinshan) contextErrors.push('Haitei cannot be combined with Rinshan Kaihou.');
+  if (context.houtei && context.chankan) contextErrors.push('Houtei cannot be combined with Chankan.');
   const indicators = [...context.doraIndicators, ...context.uraIndicators];
   if (context.doraIndicators.length > 5 || context.uraIndicators.length > 5)
     contextErrors.push('A hand can have at most five dora indicators in each indicator row.');

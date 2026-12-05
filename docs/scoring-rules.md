@@ -18,6 +18,9 @@ The checker recognizes Riichi, Double Riichi, Ippatsu, Menzen Tsumo, Tenhou, Chi
 
 - At least one non-dora yaku is required. Dora, ura dora, and red fives add han but cannot make a hand legal by themselves.
 - Open Tanyao is enabled. Riichi and other closed-only yaku are not awarded when an open meld is present; Ankan does not open the hand. Open han reductions are applied to Sanshoku Doujun, Ittsuu, Chanta, Junchan, Honitsu, and Chinitsu.
+- Chankan requires Ron and exactly one copy of the winning tile's identity across the winner's concealed hand and declared melds. The opponent holds the other three copies. Red and regular fives of the same suit count together. Chankan can combine with Ippatsu, and Thirteen Orphans can rob an Ankan to fill a missing orphan.
+- Rinshan Kaihou requires Tsumo and at least one declared Ankan or Daiminkan. It is incompatible with Ippatsu, Tenhou, Chiihou, and Haitei. Houtei is incompatible with Chankan.
+- Tenhou and Chiihou are incompatible with Haitei, Houtei, Riichi, and Double Riichi.
 - One red five in each numbered suit is counted as one dora han. Dora indicators advance within their suit, East-South-West-North, and White-Green-Red cycles. Ura indicators are counted only with Riichi or Double Riichi.
 - Yakuman do not stack in this preset. Double-yakuman variants such as thirteen-sided Kokushi, tanki Suuankou, Junsei Chuuren, and four wind sets are not distinguished.
 
@@ -30,4 +33,4 @@ The checker recognizes Riichi, Double Riichi, Ippatsu, Menzen Tsumo, Tenhou, Chi
 
 ## Inputs and limits
 
-Winning tile, win method, seat wind, round wind, Riichi state, situational yaku, and dora indicators are user supplied. Tenhou and Chiihou check only the selected dealer/closed/tsumo conditions; the editor cannot verify turn history or interruptions. It also has no discard river, so furiten cannot be checked. Liability payments (pao), multiple ron, nagashi mangan, and game-level counters are outside this hand-level score result. Only the yaku listed above are evaluated.
+Winning tile, win method, seat wind, round wind, Riichi state, situational yaku, and dora indicators are user supplied. Confirm Hand reports incompatible selections and leaves them visible for editing. The scorer checks Tenhou and Chiihou against the winner's seat, Tsumo, declared melds, and incompatible selections. First-turn timing and interruptions are supplied by the player's selection. The editor has no discard river, so furiten cannot be checked. Liability payments (pao), multiple ron, nagashi mangan, and game-level counters are outside this hand-level score result. Only the yaku listed above are evaluated.
