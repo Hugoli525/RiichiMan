@@ -35,6 +35,10 @@ const thirteenOrphansHand: HandState = {
   ]),
   melds: [],
 };
+const sevenHonorPairsHand: HandState = {
+  concealed: handTiles(['east', 'south', 'west', 'north', 'white', 'green', 'red'].flatMap((tileId) => [tileId, tileId])),
+  melds: [],
+};
 
 describe('open melds', () => {
   it('validates chi, pon, daiminkan, and ankan shapes', () => {
@@ -337,6 +341,125 @@ describe('winning structure and scoring', () => {
     const result = validateAndScore(thirteenOrphansHand, baseContext('east'));
     expect(result).toMatchObject({ structurallyComplete: true, legalWin: true, limit: 'Yakuman', han: 13 });
     expect(result.yaku.map((yaku) => yaku.name)).toContain('Thirteen Orphans');
+  });
+
+  it.each([
+    ['Tenhou', { seatWind: 'east', tenhou: true }, { dealer: 16000, total: 48000 }],
+    ['Chiihou', { seatWind: 'south', chiihou: true }, { dealer: 16000, nonDealer: 8000, total: 32000 }],
+  ] as const)('lists %s with Thirteen Orphans and pays one yakuman', (name, firstTurn, payments) => {
+    const result = validateAndScore(thirteenOrphansHand, {
+      ...baseContext('east'),
+      ...firstTurn,
+      method: 'tsumo',
+    });
+
+    expect(result).toMatchObject({ legalWin: true, han: 13, limit: 'Yakuman', payments });
+    expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual([name, 'Thirteen Orphans']);
+  });
+
+  it.each([
+    ['ron', { ron: 32000, total: 32000 }],
+    ['tsumo', { dealer: 16000, nonDealer: 8000, total: 32000 }],
+  ] as const)('scores Seven Pairs of all honors as Tsuuiisou by %s', (method, payments) => {
+    const result = validateAndScore(sevenHonorPairsHand, { ...baseContext('red'), method });
+
+    expect(result).toMatchObject({
+      legalWin: true,
+      selectedShape: 'Seven Pairs',
+      yaku: [{ name: 'Tsuuiisou', han: 13, yakuman: true }],
+      limit: 'Yakuman',
+      fu: null,
+      payments,
+    });
+    expect(result.cap).toBeUndefined();
+  });
+
+  it('scores Seven Pairs with ordinary yaku at 25 fu', () => {
+    const state: HandState = {
+      concealed: handTiles(['east', 'east', 'south', 'south', 'west', 'west', 'north', 'north',
+        'white', 'white', 'green', 'green', 'm1', 'm1']),
+      melds: [],
+    };
+
+    expect(validateAndScore(state, baseContext('m1'))).toMatchObject({
+      legalWin: true,
+      selectedShape: 'Seven Pairs',
+      han: 7,
+      fu: 25,
+      limit: 'Haneman',
+      payments: { ron: 12000, total: 12000 },
+    });
+  });
+
+  it('lists Tenhou with Tsuuiisou in Seven Pairs and pays one yakuman', () => {
+    const result = validateAndScore(sevenHonorPairsHand, {
+      ...baseContext('red'),
+      method: 'tsumo',
+      seatWind: 'east',
+      tenhou: true,
+    });
+
+    expect(result).toMatchObject({
+      legalWin: true,
+      selectedShape: 'Seven Pairs',
+      han: 13,
+      limit: 'Yakuman',
+      payments: { dealer: 16000, total: 48000 },
+    });
+    expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual(['Tenhou', 'Tsuuiisou']);
+  });
+
+  it('lists Daisangen and Tsuuiisou and pays one yakuman', () => {
+    const state: HandState = {
+      concealed: handTiles([
+        'white', 'white', 'white', 'green', 'green', 'green', 'red', 'red', 'red',
+        'east', 'east', 'east', 'south', 'south',
+      ]),
+      melds: [],
+    };
+
+    const result = validateAndScore(state, baseContext('east'));
+
+    expect(result).toMatchObject({
+      legalWin: true,
+      han: 13,
+      fu: null,
+      limit: 'Yakuman',
+      payments: { ron: 32000, total: 32000 },
+    });
+    expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual(['Daisangen', 'Tsuuiisou']);
+  });
+
+  it('chooses the interpretation with the most yakuman when payments tie', () => {
+    const state: HandState = {
+      // 222/333/444 or three 234 sequences, with a 666 triplet and an 88 pair.
+      concealed: handTiles(['s2', 's2', 's2', 's3', 's3', 's3', 's4', 's4', 's4', 's6', 's6', 's6', 's8', 's8']),
+      melds: [],
+    };
+
+    const result = validateAndScore(state, { ...baseContext('s8'), method: 'tsumo' });
+
+    expect(result.payments).toEqual({ dealer: 16000, nonDealer: 8000, total: 32000 });
+    expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual(['Ryuuiisou', 'Suuankou']);
+  });
+
+  it.each([
+    { bonus: 'dora', indicators: { doraIndicators: ['m1'] } },
+    { bonus: 'ura dora', indicators: { uraIndicators: ['m1'] } },
+  ])('counts $bonus toward the Sanbaiman cap at 13 or more han', ({ indicators }) => {
+    const state: HandState = {
+      concealed: handTiles(['m2', 'm2', 'm3', 'm3', 'm4', 'm4', 'm5', 'm5',
+        'm6', 'm6', 'm7', 'm7', 'm8', 'm8']),
+      melds: [],
+    };
+
+    expect(validateAndScore(state, { ...baseContext('m2'), riichi: 'riichi', ...indicators })).toMatchObject({
+      legalWin: true,
+      han: 14,
+      limit: 'Sanbaiman',
+      cap: 'sanbaiman',
+      payments: { ron: 24000, total: 24000 },
+    });
   });
 
   it('uses the selected double-wind pair fu rule and rounds fu upward', () => {

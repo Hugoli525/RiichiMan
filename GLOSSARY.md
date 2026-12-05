@@ -35,3 +35,14 @@ A declared **Meld** of four copies of the same **Tile identity**.
 **Meld**:
 A declared tile group that forms part of a winning hand, such as a chi, pon, daiminkan, or **Ankan**.
 _Avoid_: tile group, set
+
+## Scoring
+
+**Yakuman**:
+A yaku that earns the highest scoring tier, such as Daisangen or Tsuuiisou. Several yakuman can apply to one valid interpretation of a winning hand.
+
+**Yakuman limit**:
+The highest payment tier in RiichiMan's preset. One or more **Yakuman** earn the same total payment for a given win method and dealer status.
+
+**Sanbaiman**:
+The highest payment tier for a hand scored by han in RiichiMan's preset. It starts at 11 han.
