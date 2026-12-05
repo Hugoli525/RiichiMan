@@ -26,6 +26,21 @@
   height: 6px;
 }
 
+@media (min-width: 620px) {
+  .score-tables-tooltip {
+    inset-inline-start: calc(100% + 6px);
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+  .score-tables-tooltip::after {
+    inset-block: 0;
+    inset-inline: auto 100%;
+    width: 6px;
+    height: auto;
+  }
+}
+
 .score-tables-toggle {
   display: inline-flex;
   align-items: center;

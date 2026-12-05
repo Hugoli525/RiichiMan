@@ -96,7 +96,8 @@ it('organizes the fu reference by condition type and shows the general rules abo
   window.history.replaceState(null, '', '/scoring-tables');
   render(<App />);
 
-  const table = within(screen.getByRole('table', { name: 'Fu calculation' }));
+  const fuTable = screen.getByRole('table', { name: 'Fu calculation' });
+  const table = within(fuTable);
   const examples = [
     ['Winning method', 'Closed hand won by ron +10 fu'],
     ['Pair type', 'Double-wind pair +2 fu'],
@@ -108,5 +109,7 @@ it('organizes the fu reference by condition type and shows the general rules abo
     const group = table.getByRole('row', { name: category }).closest('tbody')!;
     expect(within(group).getByRole('row', { name: example })).toBeInTheDocument();
   }
-  expect(screen.getByText(/Start with 20 fu\. Sequences add 0 fu\. Round up to a multiple of 10/)).toBeVisible();
+  const generalRules = /Start with 20 fu\. Sequences add 0 fu\. Round up to a multiple of 10/;
+  expect(screen.getByText(generalRules)).toBeVisible();
+  expect(fuTable).toHaveAccessibleDescription(generalRules);
 });

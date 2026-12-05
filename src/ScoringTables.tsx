@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { lookupTablePayments, type TablePayments } from './mahjong/scoring-table';
 import './scoring-tables.css';
 
@@ -167,11 +167,11 @@ function FuTable() {
   return (
     <section className="score-tables-section">
       <h2 id="fu-calculation">Fu calculation</h2>
-      <p className="score-tables-fu-note">
+      <p id="fu-calculation-notes" className="score-tables-fu-note">
         Start with 20 fu. Sequences add 0 fu. Round up to a multiple of 10 unless the hand has a fixed fu total.
       </p>
       <div className="score-tables-fu">
-        <table className="score-tables-grid" aria-labelledby="fu-calculation">
+        <table className="score-tables-grid" aria-labelledby="fu-calculation" aria-describedby="fu-calculation-notes">
           <thead><tr><th scope="col">Condition</th><th scope="col">Fu</th></tr></thead>
           {fuGroups.map(({ heading, rules }) => (
             <tbody key={heading}>
@@ -188,6 +188,7 @@ function FuTable() {
 }
 
 function KiriageToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+  const tooltipId = useId();
   const [hovered, setHovered] = useState(false);
   const [keyboardFocused, setKeyboardFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -217,7 +218,7 @@ function KiriageToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () =
         className="score-tables-toggle"
         type="button"
         aria-pressed={enabled}
-        aria-describedby="kiriage-explanation"
+        aria-describedby={tooltipId}
         onClick={onToggle}
         onFocus={(event) => {
           if (!event.currentTarget.matches(':focus-visible')) return;
@@ -229,7 +230,7 @@ function KiriageToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () =
         <span className="score-tables-switch" aria-hidden="true" />
         Kiriage Mangan
       </button>
-      <span id="kiriage-explanation" className="score-tables-tooltip" role="tooltip" hidden={!showTooltip}>
+      <span id={tooltipId} className="score-tables-tooltip" role="tooltip" hidden={!showTooltip}>
         Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.
       </span>
     </div>
