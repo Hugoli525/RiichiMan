@@ -957,6 +957,11 @@ button {
     500 20px 'Playfair Display',
     serif;
 }
+.score-summary .score-cap {
+  color: #354b39;
+  font-size: 11px;
+  letter-spacing: normal;
+}
 .score-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

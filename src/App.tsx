@@ -436,7 +436,7 @@ function ScorePanel({ result }: { result: ScoreResult }) {
             <div>
               <span>LIMIT</span>
               <strong>{result.limit ?? '-'}</strong>
-              {result.cap && <span>capped at {result.cap}</span>}
+              {result.cap && <span className="score-cap">capped at {result.cap}</span>}
             </div>
           </div>
           <div className="score-details">

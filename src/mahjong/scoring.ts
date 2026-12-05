@@ -254,7 +254,7 @@ function identifyYaku(
   state: HandState,
   context: ScoreContext,
   wait: WaitType,
-  special: 'chiitoi' | 'kokushi' | null,
+  special: 'chiitoi' | null,
 ): YakuResult[] {
   const groups = [...decomp.sets, ...meldGroups(state)];
   const concealed = isClosedHand(state);
@@ -278,8 +278,6 @@ function identifyYaku(
         waitFor(decomp, getTile(context.winningTileId)!.copyType, index) === 'shanpon'
       ),
   ).length;
-
-  if (special === 'kokushi') return [{ name: 'Thirteen Orphans', han: 13, yakuman: true }];
 
   if (context.riichi === 'double-riichi') add('Double Riichi', 2);
   else if (context.riichi === 'riichi') add('Riichi', 1);
@@ -423,11 +421,10 @@ function fuFor(
   state: HandState,
   context: ScoreContext,
   wait: WaitType,
-  special: 'chiitoi' | 'kokushi' | null,
+  special: 'chiitoi' | null,
   winningSetIndex?: number,
 ): { total: number; items: FuItem[] } {
   if (special === 'chiitoi') return { total: 25, items: [{ name: 'Seven Pairs fixed value', fu: 25 }] };
-  if (special === 'kokushi') return { total: 0, items: [] };
   const items: FuItem[] = [{ name: 'Base', fu: 20 }];
   const concealed = isClosedHand(state);
   if (context.method === 'ron' && concealed) items.push({ name: 'Concealed ron', fu: 10 });
@@ -610,53 +607,47 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   if (contextErrors.length)
     return { ...emptyResult(context, contextErrors, true), structurallyComplete: true };
 
+  const dealer = context.seatWind === 'east';
   const variants: {
     yaku: YakuResult[];
     fu: number;
     fuBreakdown: FuItem[];
-    wait: WaitType;
     shape: string;
     han: number;
     yakumanCount: number;
-    base: number;
     limit: string | null;
     cap?: ScoreResult['cap'];
     payments: Payments;
   }[] = [];
+
+  const addVariant = (shape: string, yaku: YakuResult[], fuInfo: ReturnType<typeof fuFor>) => {
+    const yakumanCount = yaku.filter((item) => item.yakuman).length;
+    const han = yakumanCount > 0 ? 13 : yaku.reduce((sum, item) => sum + item.han, 0);
+    const fu = yakumanCount > 0 ? 0 : fuInfo.total;
+    const { base, limit, cap } = handValue(han, fu, yakumanCount);
+    variants.push({
+      shape,
+      yaku,
+      han,
+      fu,
+      fuBreakdown: yakumanCount > 0 ? [] : fuInfo.items,
+      yakumanCount,
+      limit,
+      cap,
+      payments: payments(base, context.method, dealer),
+    });
+  };
+
   if (thirteenOrphans) {
     const yakuman = [{ name: 'Thirteen Orphans', han: 13, yakuman: true }, ...firstTurnYakuman(context)];
-    const value = handValue(13, 0, yakuman.length);
-    variants.push({
-      yaku: yakuman,
-      fu: 0,
-      fuBreakdown: [],
-      wait: 'pair',
-      shape: 'Thirteen Orphans',
-      han: 13,
-      yakumanCount: yakuman.length,
-      ...value,
-      payments: payments(value.base, context.method, context.seatWind === 'east'),
-    });
+    addVariant('Thirteen Orphans', yakuman, { total: 0, items: [] });
   }
   if (sevenPairs) {
     const decomp: Decomposition = { sets: [], pair: [...counts.keys()][0]! };
     const wait = 'pair' as const;
     const yaku = identifyYaku(decomp, state, context, wait, 'chiitoi');
-    const yakumanCount = yaku.filter((item) => item.yakuman).length;
-    const han = yakumanCount > 0 ? 13 : yaku.reduce((sum, item) => sum + item.han, 0);
     const fuInfo = fuFor(decomp, state, context, wait, 'chiitoi');
-    const value = handValue(han, fuInfo.total, yakumanCount);
-    variants.push({
-      yaku,
-      fu: fuInfo.total,
-      fuBreakdown: fuInfo.items,
-      wait,
-      shape: 'Seven Pairs',
-      han,
-      yakumanCount,
-      ...value,
-      payments: payments(value.base, context.method, context.seatWind === 'east'),
-    });
+    addVariant('Seven Pairs', yaku, fuInfo);
   }
   for (const decomp of decompositions) {
     const winType = winningTile!.copyType;
@@ -665,21 +656,8 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
       const wait = waitFor(decomp, winType, placement);
       if (!wait) continue;
       const yaku = identifyYaku(decomp, state, context, wait, null);
-      const yakumanCount = yaku.filter((item) => item.yakuman).length;
-      const han = yakumanCount > 0 ? 13 : yaku.reduce((sum, item) => sum + item.han, 0);
       const fuInfo = fuFor(decomp, state, context, wait, null, placement);
-      const value = handValue(han, fuInfo.total, yakumanCount);
-      variants.push({
-        yaku,
-        fu: fuInfo.total,
-        fuBreakdown: fuInfo.items,
-        wait,
-        shape: 'Four sets and a pair',
-        han,
-        yakumanCount,
-        ...value,
-        payments: payments(value.base, context.method, context.seatWind === 'east'),
-      });
+      addVariant('Four sets and a pair', yaku, fuInfo);
     }
   }
   const legal = variants.filter(
@@ -708,12 +686,12 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     yaku: best.yaku,
     han: best.han,
     fu: best.yakumanCount > 0 ? null : best.fu,
-    fuBreakdown: best.yakumanCount > 0 ? [] : best.fuBreakdown,
+    fuBreakdown: best.fuBreakdown,
     limit: best.limit,
     cap: best.cap,
     payments: best.payments,
     method: context.method,
-    dealer: context.seatWind === 'east',
+    dealer,
     selectedShape: best.shape,
   };
 }

@@ -432,15 +432,15 @@ describe('winning structure and scoring', () => {
 
   it('chooses the interpretation with the most yakuman when payments tie', () => {
     const state: HandState = {
-      // 222/333/444 or three 234 sequences, with a 666 triplet and an 88 pair.
-      concealed: handTiles(['s2', 's2', 's2', 's3', 's3', 's3', 's4', 's4', 's4', 's6', 's6', 's6', 's8', 's8']),
+      // 234/345/345/666/22 earns Chiihou. 222/333/444/666/55 also earns Suuankou.
+      concealed: handTiles(['s2', 's2', 's2', 's3', 's3', 's3', 's4', 's4', 's4', 's5', 's5', 's6', 's6', 's6']),
       melds: [],
     };
 
-    const result = validateAndScore(state, { ...baseContext('s8'), method: 'tsumo' });
+    const result = validateAndScore(state, { ...baseContext('s5'), method: 'tsumo', chiihou: true });
 
     expect(result.payments).toEqual({ dealer: 16000, nonDealer: 8000, total: 32000 });
-    expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual(['Ryuuiisou', 'Suuankou']);
+    expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual(['Chiihou', 'Suuankou']);
   });
 
   it.each([
