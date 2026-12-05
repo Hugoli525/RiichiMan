@@ -8,6 +8,9 @@ Terms for the Japanese mahjong hand-building and scoring domain.
 The visible identity of a Japanese mahjong tile, represented by one of 34 standard faces or one of the three red-five variants.
 _Avoid_: tile image, tile asset
 
+**Tile identity**:
+A tile's suit and rank or its specific honour. A regular five and a **Red five** of the same suit share a tile identity and have distinct **Tile faces**.
+
 **Tile back**:
 The concealed-facing side of a mahjong tile, used to represent a tile whose **Tile face** is not displayed.
 _Avoid_: hidden tile, blank tile
@@ -19,12 +22,15 @@ _Avoid_: red tile, aka tile
 ## Melds
 
 **Ankan**:
-A declared, concealed meld of four identical tile copies; it is a concealed kan for scoring purposes.
+A concealed **Kan**.
 _Avoid_: concealed pon, closed daiminkan
 
 **Concealed hand**:
 The individually held tiles outside declared **Melds**; its tile order is user-controlled and it supplies the winning tile in this application.
 _Avoid_: closed hand, loose tiles
+
+**Kan**:
+A declared **Meld** of four copies of the same **Tile identity**.
 
 **Meld**:
 A declared tile group that forms part of a winning hand, such as a chi, pon, daiminkan, or **Ankan**.

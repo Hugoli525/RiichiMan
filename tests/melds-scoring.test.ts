@@ -29,6 +29,12 @@ const baseContext = (winningTileId: string): ScoreContext => ({
   doraIndicators: [],
   uraIndicators: [],
 });
+const thirteenOrphansHand: HandState = {
+  concealed: handTiles([
+    'm1', 'm9', 'p1', 'p9', 's1', 's9', 'east', 'south', 'west', 'north', 'white', 'green', 'red', 'east',
+  ]),
+  melds: [],
+};
 
 describe('open melds', () => {
   it('validates chi, pon, daiminkan, and ankan shapes', () => {
@@ -328,26 +334,7 @@ describe('winning structure and scoring', () => {
   });
 
   it('recognizes thirteen orphans as a yakuman', () => {
-    const state: HandState = {
-      concealed: handTiles([
-        'm1',
-        'm9',
-        'p1',
-        'p9',
-        's1',
-        's9',
-        'east',
-        'south',
-        'west',
-        'north',
-        'white',
-        'green',
-        'red',
-        'east',
-      ]),
-      melds: [],
-    };
-    const result = validateAndScore(state, baseContext('east'));
+    const result = validateAndScore(thirteenOrphansHand, baseContext('east'));
     expect(result).toMatchObject({ structurallyComplete: true, legalWin: true, limit: 'Yakuman', han: 13 });
     expect(result.yaku.map((yaku) => yaku.name)).toContain('Thirteen Orphans');
   });
@@ -442,6 +429,168 @@ describe('winning structure and scoring', () => {
       fu: 60,
       limit: 'Mangan',
       payments: { ron: 8000 },
+    });
+  });
+});
+
+describe('situational yaku validation', () => {
+  const concealedIds = ['p3', 'p4', 'p5r', 's2', 's3', 's4', 'm6', 'm7', 'm8', 'p7', 'p7'];
+  const closedHand: HandState = {
+    concealed: handTiles([...concealedIds, 'm2', 'm3', 'm4']),
+    melds: [],
+  };
+  const context = baseContext('p5r');
+  const chankanCopyError = /Chankan requires the winning tile to be the only copy/;
+  const kanRequired = 'Rinshan Kaihou requires a declared kan (Ankan or Daiminkan).';
+  const withKan = (type: 'ankan' | 'daiminkan'): HandState => ({
+    concealed: handTiles(concealedIds),
+    melds: [meld('kan', type, ['m1', 'm1', 'm1', 'm1'])],
+  });
+
+  it('allows Chankan with a single winning tile copy and Ippatsu', () => {
+    const result = validateAndScore(closedHand, {
+      ...context,
+      chankan: true,
+      riichi: 'riichi',
+      ippatsu: true,
+    });
+
+    expect(result.legalWin).toBe(true);
+    expect(result.yaku).toContainEqual({ name: 'Chankan', han: 1 });
+    expect(result.yaku).toContainEqual({ name: 'Ippatsu', han: 1 });
+  });
+
+  it.each([
+    {
+      location: 'concealed hand',
+      state: { concealed: handTiles([...concealedIds, 'p5', 'p6', 'p7']), melds: [] },
+    },
+    {
+      location: 'declared Chi',
+      state: { concealed: handTiles(concealedIds), melds: [meld('chi', 'chi', ['p5', 'p6', 'p7'])] },
+    },
+  ])('rejects Chankan with a regular copy of a red winning five in the $location', ({ state }) => {
+    expect(validateAndScore(state, { ...context, chankan: true })).toMatchObject({
+      structurallyComplete: true,
+      legalWin: false,
+      messages: expect.arrayContaining([expect.stringMatching(chankanCopyError)]),
+    });
+  });
+
+  it('allows the robbed tile to fill a missing orphan in Thirteen Orphans', () => {
+    expect(validateAndScore(thirteenOrphansHand, { ...baseContext('red'), chankan: true })).toMatchObject({
+      legalWin: true,
+      limit: 'Yakuman',
+      yaku: [{ name: 'Thirteen Orphans', han: 13, yakuman: true }],
+    });
+  });
+
+  it('rejects Chankan when the robbed tile would form the pair in Thirteen Orphans', () => {
+    expect(validateAndScore(thirteenOrphansHand, { ...baseContext('east'), chankan: true })).toMatchObject({
+      structurallyComplete: true,
+      legalWin: false,
+      messages: expect.arrayContaining([expect.stringMatching(chankanCopyError)]),
+    });
+  });
+
+  it.each([
+    { label: 'no melds', state: closedHand },
+    {
+      label: 'four copies of a tile identity in the concealed hand',
+      state: { concealed: handTiles([...concealedIds, 'p5', 'p5', 'p5']), melds: [] },
+    },
+    {
+      label: 'a declared Pon',
+      state: { concealed: handTiles(concealedIds), melds: [meld('pon', 'pon', ['m1', 'm1', 'm1'])] },
+    },
+  ])('rejects Rinshan Kaihou with $label', ({ state }) => {
+    expect(validateAndScore(state, { ...context, method: 'tsumo', rinshan: true })).toMatchObject({
+      structurallyComplete: true,
+      legalWin: false,
+      messages: expect.arrayContaining([kanRequired]),
+    });
+  });
+
+  it.each(['ankan', 'daiminkan'] as const)('awards Rinshan Kaihou with a declared %s', (type) => {
+    const result = validateAndScore(withKan(type), { ...context, method: 'tsumo', rinshan: true });
+
+    expect(result.legalWin).toBe(true);
+    expect(result.yaku).toContainEqual({ name: 'Rinshan Kaihou', han: 1 });
+  });
+
+  it.each([
+    { name: 'Riichi', riichi: 'riichi', han: 1 },
+    { name: 'Double Riichi', riichi: 'double-riichi', han: 2 },
+  ] as const)('allows $name with Rinshan Kaihou after an Ankan', ({ name, riichi, han }) => {
+    const result = validateAndScore(withKan('ankan'), {
+      ...context,
+      method: 'tsumo',
+      rinshan: true,
+      riichi,
+    });
+
+    expect(result.legalWin).toBe(true);
+    expect(result.yaku).toContainEqual({ name, han });
+    expect(result.yaku).toContainEqual({ name: 'Rinshan Kaihou', han: 1 });
+  });
+
+  it('rejects Ippatsu when Rinshan Kaihou follows an Ankan after Riichi', () => {
+    const result = validateAndScore(withKan('ankan'), {
+      ...context,
+      method: 'tsumo',
+      rinshan: true,
+      riichi: 'riichi',
+      ippatsu: true,
+    });
+
+    expect(result).toMatchObject({
+      legalWin: false,
+      messages: expect.arrayContaining([
+        'Rinshan Kaihou cannot be combined with Ippatsu because declaring a kan ends Ippatsu.',
+      ]),
+    });
+  });
+
+  describe.each([
+    ['Tenhou', { seatWind: 'east', tenhou: true }],
+    ['Chiihou', { seatWind: 'south', chiihou: true }],
+  ] as const)('%s', (yaku, firstTurn) => {
+    const firstTurnContext = { ...context, method: 'tsumo', ...firstTurn } as const;
+
+    it('scores an eligible first-turn win as yakuman', () => {
+      const result = validateAndScore(closedHand, firstTurnContext);
+
+      expect(result.legalWin).toBe(true);
+      expect(result.yaku).toContainEqual({ name: yaku, han: 13, yakuman: true });
+    });
+
+    it.each([
+      ['Rinshan Kaihou', { rinshan: true }],
+      ['Haitei', { haitei: true }],
+      ['Houtei', { houtei: true }],
+      ['Riichi', { riichi: 'riichi' }],
+      ['Double Riichi', { riichi: 'double-riichi' }],
+    ] as const)('rejects the %s combination and names both yaku', (conflict, selection) => {
+      expect(validateAndScore(closedHand, { ...firstTurnContext, ...selection })).toMatchObject({
+        structurallyComplete: true,
+        legalWin: false,
+        messages: expect.arrayContaining([`${yaku} cannot be combined with ${conflict}.`]),
+      });
+    });
+  });
+
+  it('names Haitei and Rinshan Kaihou when both are selected', () => {
+    const result = validateAndScore(withKan('ankan'), { ...context, method: 'tsumo', haitei: true, rinshan: true });
+    expect(result).toMatchObject({
+      legalWin: false,
+      messages: expect.arrayContaining(['Haitei cannot be combined with Rinshan Kaihou.']),
+    });
+  });
+
+  it('names Houtei and Chankan when both are selected', () => {
+    expect(validateAndScore(closedHand, { ...context, houtei: true, chankan: true })).toMatchObject({
+      legalWin: false,
+      messages: expect.arrayContaining(['Houtei cannot be combined with Chankan.']),
     });
   });
 });

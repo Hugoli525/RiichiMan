@@ -142,4 +142,33 @@ describe('tile builder interface', () => {
     fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
     expect(screen.getByText('Hand needs attention')).toBeInTheDocument();
   });
+
+  it('shows named yaku conflicts on confirmation and keeps the selections available to correct', () => {
+    render(<App />);
+    for (const name of [
+      '2 Man', '3 Man', '4 Man', '3 Pin', '4 Pin', '5 Pin', '2 Sou', '3 Sou',
+      '4 Sou', '6 Sou', '7 Sou', '8 Sou', '7 Pin', '7 Pin',
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the hand area. Drag to place.` }));
+    }
+    fireEvent.change(screen.getByRole('combobox', { name: 'Winning method' }), { target: { value: 'tsumo' } });
+    const riichi = screen.getByRole('combobox', { name: 'Riichi' });
+    fireEvent.change(riichi, { target: { value: 'double-riichi' } });
+    const chiihou = screen.getByRole('checkbox', { name: 'Chiihou' });
+    const haitei = screen.getByRole('checkbox', { name: 'Haitei' });
+    fireEvent.click(chiihou);
+    fireEvent.click(haitei);
+
+    const confirmHand = screen.getByRole('button', { name: /Confirm Hand/ });
+    fireEvent.click(confirmHand);
+    expect(screen.getByText('Chiihou cannot be combined with Haitei.')).toBeInTheDocument();
+    expect(screen.getByText('Chiihou cannot be combined with Double Riichi.')).toBeInTheDocument();
+    expect(chiihou).toBeChecked();
+    expect(haitei).toBeChecked();
+    expect(riichi).toHaveValue('double-riichi');
+
+    fireEvent.click(chiihou);
+    fireEvent.click(confirmHand);
+    expect(screen.getByText('Legal winning hand')).toBeInTheDocument();
+  });
 });
