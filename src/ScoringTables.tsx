@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { lookupTablePayments, type TablePayments } from './mahjong/scoring-table';
 import './scoring-tables.css';
 
@@ -121,40 +121,118 @@ function PaymentTable({ dealer, kiriageMangan }: { dealer: boolean; kiriageManga
   );
 }
 
-const fuRules = [
-  ['Base for a win', '20 fu'],
-  ['Closed hand won by ron', '+10 fu'],
-  ['Tsumo, except pinfu', '+2 fu'],
-  ['Dragon, seat wind, or round wind pair', '+2 fu'],
-  ['Double-wind pair', '+2 fu'],
-  ['Edge, closed, or pair wait', '+2 fu'],
-  ['Sequence, two-sided wait, or shanpon wait', '0 fu'],
-  ['Triplet of simples', '+2 open / +4 concealed'],
-  ['Triplet of terminals or honors', '+4 open / +8 concealed'],
-  ['Kan of simples', '+8 open / +16 concealed'],
-  ['Kan of terminals or honors', '+16 open / +32 concealed'],
-  ['Triplet completed by ron on a shanpon wait', 'Use open triplet fu'],
-  ['Pinfu tsumo', '20 fu total'],
-  ['Open ron with no other fu', '+2 before rounding (30 fu total)'],
-  ['Seven Pairs', '25 fu fixed'],
-  ['Rounding', 'Round up to a multiple of 10, except for Seven Pairs'],
+const fuGroups = [
+  {
+    heading: 'Winning method',
+    rules: [
+      ['Closed hand won by ron', '+10 fu'],
+      ['Tsumo, except pinfu', '+2 fu'],
+    ],
+  },
+  {
+    heading: 'Pair type',
+    rules: [
+      ['Dragon, seat wind, or round wind pair', '+2 fu'],
+      ['Double-wind pair', '+2 fu'],
+    ],
+  },
+  {
+    heading: 'Wait type',
+    rules: [
+      ['Edge, closed, or pair wait', '+2 fu'],
+      ['Two-sided or shanpon wait', '0 fu'],
+    ],
+  },
+  {
+    heading: 'Triplet / quad type',
+    rules: [
+      ['Triplet of simples', '+2 open / +4 concealed'],
+      ['Triplet of terminals or honors', '+4 open / +8 concealed'],
+      ['Kan of simples', '+8 open / +16 concealed'],
+      ['Kan of terminals or honors', '+16 open / +32 concealed'],
+      ['Triplet completed by ron on a shanpon wait', 'Use open triplet fu'],
+    ],
+  },
+  {
+    heading: 'Special cases',
+    rules: [
+      ['Pinfu tsumo', '20 fu total'],
+      ['Open ron with no other fu', '+2 before rounding (30 fu total)'],
+      ['Seven Pairs', '25 fu fixed'],
+    ],
+  },
 ];
 
 function FuTable() {
   return (
     <section className="score-tables-section">
       <h2 id="fu-calculation">Fu calculation</h2>
+      <p className="score-tables-fu-note">
+        Start with 20 fu. Sequences add 0 fu. Round up to a multiple of 10 unless the hand has a fixed fu total.
+      </p>
       <div className="score-tables-fu">
         <table className="score-tables-grid" aria-labelledby="fu-calculation">
           <thead><tr><th scope="col">Condition</th><th scope="col">Fu</th></tr></thead>
-          <tbody>
-            {fuRules.map(([condition, fu]) => (
-              <tr key={condition}><th scope="row">{condition}</th><td>{fu}</td></tr>
-            ))}
-          </tbody>
+          {fuGroups.map(({ heading, rules }) => (
+            <tbody key={heading}>
+              <tr><th className="score-tables-fu-category" scope="rowgroup" colSpan={2}>{heading}</th></tr>
+              {rules.map(([condition, fu]) => (
+                <tr key={condition}><th scope="row">{condition}</th><td>{fu}</td></tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       </div>
     </section>
+  );
+}
+
+function KiriageToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocused, setKeyboardFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const showTooltip = (hovered || keyboardFocused) && !dismissed;
+
+  useEffect(() => {
+    if (!showTooltip) return;
+
+    function dismissTooltip(event: KeyboardEvent) {
+      if (event.key === 'Escape') setDismissed(true);
+    }
+
+    document.addEventListener('keydown', dismissTooltip);
+    return () => document.removeEventListener('keydown', dismissTooltip);
+  }, [showTooltip]);
+
+  return (
+    <div
+      className="score-tables-options"
+      onMouseEnter={() => {
+        setHovered(true);
+        setDismissed(false);
+      }}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <button
+        className="score-tables-toggle"
+        type="button"
+        aria-pressed={enabled}
+        aria-describedby="kiriage-explanation"
+        onClick={onToggle}
+        onFocus={(event) => {
+          if (!event.currentTarget.matches(':focus-visible')) return;
+          setKeyboardFocused(true);
+          setDismissed(false);
+        }}
+        onBlur={() => setKeyboardFocused(false)}
+      >
+        <span className="score-tables-switch" aria-hidden="true" />
+        Kiriage Mangan
+      </button>
+      <span id="kiriage-explanation" className="score-tables-tooltip" role="tooltip" hidden={!showTooltip}>
+        Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.
+      </span>
+    </div>
   );
 }
 
@@ -163,7 +241,7 @@ export default function ScoringTables() {
 
   return (
     <>
-      <section className="intro score-tables-intro">
+      <section className="intro">
         <div>
           <h1>Scoring Tables</h1>
           <p className="intro-copy">
@@ -171,20 +249,8 @@ export default function ScoringTables() {
             when payments differ. A dash marks an unavailable payment. Fu does not affect the 5 han and higher tiers.
           </p>
         </div>
-        <div className="score-tables-options">
-          <button
-            className="score-tables-toggle"
-            type="button"
-            aria-pressed={kiriageMangan}
-            aria-describedby="kiriage-explanation"
-            onClick={() => setKiriageMangan((enabled) => !enabled)}
-          >
-            <span className="score-tables-switch" aria-hidden="true" />
-            Kiriage Mangan
-          </button>
-          <p id="kiriage-explanation">Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.</p>
-        </div>
       </section>
+      <KiriageToggle enabled={kiriageMangan} onToggle={() => setKiriageMangan((enabled) => !enabled)} />
       <PaymentTable dealer kiriageMangan={kiriageMangan} />
       <PaymentTable dealer={false} kiriageMangan={kiriageMangan} />
       <FuTable />

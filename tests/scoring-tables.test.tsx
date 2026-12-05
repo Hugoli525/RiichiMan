@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it } from 'vitest';
 import App from '../src/App';
 
@@ -61,4 +62,51 @@ it('loads the tables directly and distinguishes unavailable payments and limit t
   fireEvent.click(screen.getByRole('link', { name: 'Score Calculator' }));
   expect(window.location.pathname).toBe('/');
   expect(screen.getByRole('heading', { name: 'Score calculator' })).toBeInTheDocument();
+});
+
+it('shows the Kiriage explanation on hover and keyboard focus and dismisses it with Escape', async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, '', '/scoring-tables');
+  render(<App />);
+
+  const toggle = screen.getByRole('button', { name: 'Kiriage Mangan' });
+  const description = 'Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.';
+  expect(toggle).toHaveAccessibleDescription(description);
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+  await user.hover(toggle);
+  const tooltip = screen.getByRole('tooltip');
+  expect(tooltip).toHaveTextContent(description);
+  await user.hover(tooltip);
+  expect(tooltip).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(tooltip).not.toBeVisible();
+  await user.unhover(tooltip);
+
+  for (let index = 0; index < 4; index++) await user.tab();
+  expect(toggle).toHaveFocus();
+  expect(tooltip).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(tooltip).not.toBeVisible();
+  expect(toggle).toHaveFocus();
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('organizes the fu reference by condition type and shows the general rules above it', () => {
+  window.history.replaceState(null, '', '/scoring-tables');
+  render(<App />);
+
+  const table = within(screen.getByRole('table', { name: 'Fu calculation' }));
+  const examples = [
+    ['Winning method', 'Closed hand won by ron +10 fu'],
+    ['Pair type', 'Double-wind pair +2 fu'],
+    ['Wait type', 'Two-sided or shanpon wait 0 fu'],
+    ['Triplet / quad type', 'Triplet completed by ron on a shanpon wait Use open triplet fu'],
+    ['Special cases', 'Seven Pairs 25 fu fixed'],
+  ];
+  for (const [category, example] of examples) {
+    const group = table.getByRole('row', { name: category }).closest('tbody')!;
+    expect(within(group).getByRole('row', { name: example })).toBeInTheDocument();
+  }
+  expect(screen.getByText(/Start with 20 fu\. Sequences add 0 fu\. Round up to a multiple of 10/)).toBeVisible();
 });

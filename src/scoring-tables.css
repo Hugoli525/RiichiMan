@@ -1,16 +1,29 @@
-.intro.score-tables-intro {
-  align-items: flex-end;
-  gap: 22px;
-}
-
 .score-tables-options {
-  flex: 0 0 auto;
+  position: relative;
+  width: fit-content;
+  margin-bottom: 14px;
 }
 
-.score-tables-options p {
-  margin: 7px 0 0;
-  color: #476561;
+.score-tables-tooltip {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: min(17rem, calc(100vw - 38px));
+  padding: 8px 11px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
   font-size: 13px;
+  line-height: 1.4;
+}
+
+.score-tables-tooltip::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 6px;
 }
 
 .score-tables-toggle {
@@ -167,6 +180,14 @@
   overflow: hidden;
 }
 
+.score-tables-fu-note {
+  max-width: 740px;
+  margin: 0 0 14px;
+  color: #476561;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
 .score-tables-fu .score-tables-grid {
   text-align: left;
   font-size: 14px;
@@ -187,9 +208,7 @@
   border-left: 1px solid var(--line);
 }
 
-@media (max-width: 680px) {
-  .intro.score-tables-intro {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+.score-tables-fu tbody .score-tables-fu-category {
+  background: #deebe6;
+  font-weight: 750;
 }
