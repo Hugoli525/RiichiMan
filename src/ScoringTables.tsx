@@ -9,8 +9,8 @@ const hanColumns = [
   { han: 3, label: '3' },
   { han: 4, label: '4' },
   { han: 5, label: '5' },
-  { han: 6, label: '6–7' },
-  { han: 8, label: '8–10' },
+  { han: 6, label: '6-7' },
+  { han: 8, label: '8-10' },
   { han: 11, label: '11+' },
   { han: 13, label: 'Yakuman', yakumanCount: 1 },
 ];
