@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculatePayments } from '../src/mahjong/scoring';
+import { lookupTablePayments } from '../src/mahjong/scoring-table';
 
 describe('score payments', () => {
   it.each([{ han: 4, fu: 30 }, { han: 3, fu: 60 }])(
@@ -39,5 +40,16 @@ describe('score payments', () => {
     expect(calculatePayments({ ...ron, han: 13, fu: 0, yakumanCount: 1 })).toMatchObject({
       limit: 'Yakuman', payments: { ron: 32000 },
     });
+  });
+
+  it('looks up only the available payments for low-fu hands and leaves 1 han 110 fu blank', () => {
+    const input = { dealer: true, kiriageMangan: true };
+    expect(lookupTablePayments({ ...input, han: 2, fu: 20 })).toMatchObject({
+      ron: undefined, tsumoDealer: 700,
+    });
+    expect(lookupTablePayments({ ...input, han: 2, fu: 25 })).toMatchObject({
+      ron: 2400, tsumoDealer: undefined,
+    });
+    expect(lookupTablePayments({ ...input, han: 1, fu: 110 })).toEqual({ limit: null });
   });
 });

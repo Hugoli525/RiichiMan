@@ -1,4 +1,4 @@
-.score-tables-intro {
+.intro.score-tables-intro {
   align-items: flex-end;
   gap: 22px;
 }
@@ -187,7 +187,7 @@
 }
 
 @media (max-width: 680px) {
-  .score-tables-intro {
+  .intro.score-tables-intro {
     align-items: flex-start;
     flex-direction: column;
   }

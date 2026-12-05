@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { calculatePayments } from './mahjong/scoring';
+import { lookupTablePayments, type TablePayments } from './mahjong/scoring-table';
 import './scoring-tables.css';
 
 const fuValues = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
@@ -16,31 +16,7 @@ const hanColumns = [
 ];
 const points = new Intl.NumberFormat('en-US');
 
-type HanColumn = (typeof hanColumns)[number];
-
-interface ScoreCell {
-  limit: string | null;
-  ron?: number;
-  tsumoDealer?: number;
-  tsumoNonDealer?: number;
-}
-
-function scoreCell(column: HanColumn, fu: number, dealer: boolean, kiriageMangan: boolean): ScoreCell {
-  const { han, yakumanCount } = column;
-  if (han === 1 && (fu === 20 || fu === 25 || fu === 110)) return { limit: null };
-
-  const input = { han, yakumanCount, fu, dealer, kiriageMangan };
-  const ron = fu !== 20 || han >= 5 ? calculatePayments({ ...input, method: 'ron' }) : undefined;
-  const tsumo = fu !== 25 || han !== 2 ? calculatePayments({ ...input, method: 'tsumo' }) : undefined;
-  return {
-    limit: ron?.limit ?? tsumo?.limit ?? null,
-    ron: ron?.payments.ron,
-    tsumoDealer: tsumo?.payments.dealer,
-    tsumoNonDealer: tsumo?.payments.nonDealer,
-  };
-}
-
-function samePayments(cell: ScoreCell, other: ScoreCell) {
+function samePayments(cell: TablePayments, other: TablePayments) {
   return (
     cell.limit === other.limit &&
     cell.ron === other.ron &&
@@ -49,19 +25,40 @@ function samePayments(cell: ScoreCell, other: ScoreCell) {
   );
 }
 
-function ScoreCellContents({ cell }: { cell: ScoreCell }) {
-  if (cell.ron === undefined && cell.tsumoDealer === undefined) return <span className="score-tables-dash">—</span>;
+function PaymentAmount({ amount }: { amount?: number }) {
+  if (amount !== undefined) return points.format(amount);
+  return (
+    <>
+      <span className="score-tables-dash" aria-hidden="true">—</span>
+      <span className="sr-only">unavailable</span>
+    </>
+  );
+}
+
+function ScoreCellContents({ cell }: { cell: TablePayments }) {
+  if (cell.ron === undefined && cell.tsumoDealer === undefined) return <PaymentAmount />;
 
   return (
     <>
       {cell.limit && <span className="score-tables-limit">{cell.limit}</span>}
-      <span className="score-tables-ron">{cell.ron === undefined ? '—' : points.format(cell.ron)}</span>
+      <span className="score-tables-ron">
+        <span className="sr-only">Ron </span><PaymentAmount amount={cell.ron} />
+      </span>
       <span className="score-tables-tsumo">
+        <span className="sr-only">Tsumo </span>
         {cell.tsumoNonDealer !== undefined && (
-          <><span className="score-tables-non-dealer">{points.format(cell.tsumoNonDealer)}</span>{' / '}</>
+          <>
+            <span className="score-tables-non-dealer">
+              <span className="sr-only">each non-dealer pays </span>{points.format(cell.tsumoNonDealer)}
+            </span>
+            {' / '}
+          </>
         )}
         <span className="score-tables-dealer">
-          {cell.tsumoDealer === undefined ? '—' : points.format(cell.tsumoDealer)}
+          {cell.tsumoDealer !== undefined && (
+            <span className="sr-only">{cell.tsumoNonDealer === undefined ? 'each opponent pays ' : 'dealer pays '}</span>
+          )}
+          <PaymentAmount amount={cell.tsumoDealer} />
         </span>
       </span>
     </>
@@ -74,7 +71,9 @@ function PaymentTable({ dealer, kiriageMangan }: { dealer: boolean; kiriageManga
   const heading = `${seat}-payments`;
   const rowId = (fu: number) => `${seat}-fu-${fu}`;
   const columnId = (han: number) => `${seat}-han-${han}`;
-  const scores = fuValues.map((fu) => hanColumns.map((column) => scoreCell(column, fu, dealer, kiriageMangan)));
+  const scores = fuValues.map((fu) =>
+    hanColumns.map(({ han, yakumanCount }) => lookupTablePayments({ han, yakumanCount, fu, dealer, kiriageMangan })),
+  );
 
   return (
     <section className="score-tables-section">
@@ -136,7 +135,7 @@ const fuRules = [
   ['Kan of terminals or honors', '+16 open / +32 concealed'],
   ['Triplet completed by ron on a shanpon wait', 'Use open triplet fu'],
   ['Pinfu tsumo', '20 fu total'],
-  ['Open ron with no other fu', '30 fu minimum'],
+  ['Open ron with no other fu', '+2 before rounding (30 fu total)'],
   ['Seven Pairs', '25 fu fixed'],
   ['Rounding', 'Round up to a multiple of 10, except for Seven Pairs'],
 ];
@@ -169,7 +168,7 @@ export default function ScoringTables() {
           <h1>Scoring Tables</h1>
           <p className="intro-copy">
             Large numbers show ron. Smaller numbers show tsumo per opponent, in non-dealer / dealer order
-            when payments differ. A dash marks an unavailable win.
+            when payments differ. A dash marks an unavailable payment. Fu does not affect the 5 han and higher tiers.
           </p>
         </div>
         <div className="score-tables-options">
