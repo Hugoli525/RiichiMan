@@ -67,17 +67,36 @@ button {
   align-self: stretch;
   display: flex;
   align-items: stretch;
-  overflow-x: auto;
+  gap: clamp(14px, 3vw, 32px);
 }
 .topbar nav a {
   display: flex;
   align-items: center;
-  color: var(--green);
+  color: #476561;
   text-decoration: none;
   white-space: nowrap;
   font: 650 14px 'DM Sans', system-ui, sans-serif;
   letter-spacing: 0;
-  border-bottom: 3px solid var(--green);
+  border-bottom: 3px solid transparent;
+}
+.topbar nav a:hover,
+.topbar nav a[aria-current='page'] {
+  color: var(--green);
+}
+.topbar nav a[aria-current='page'] {
+  border-bottom-color: var(--green);
+}
+@media (max-width: 480px) {
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+    height: auto;
+    padding-top: 12px;
+  }
+  .topbar nav a {
+    min-height: 42px;
+  }
 }
 .intro {
   display: flex;

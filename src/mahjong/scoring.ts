@@ -481,6 +481,7 @@ function handValue(
   han: number,
   fu: number,
   yakumanCount: number,
+  kiriageMangan: boolean,
 ): { base: number; limit: string | null; cap?: ScoreResult['cap'] } {
   if (yakumanCount > 0) return { base: 8000, limit: 'Yakuman', cap: yakumanCount > 1 ? 'yakuman' : undefined };
   if (han >= 13) return { base: 6000, limit: 'Sanbaiman', cap: 'sanbaiman' };
@@ -488,7 +489,7 @@ function handValue(
   if (han >= 8) return { base: 4000, limit: 'Baiman' };
   if (han >= 6) return { base: 3000, limit: 'Haneman' };
   const raw = fu * 2 ** (han + 2);
-  if (han >= 5 || raw >= 1900) return { base: 2000, limit: 'Mangan' };
+  if (han >= 5 || raw >= (kiriageMangan ? 1900 : 2000)) return { base: 2000, limit: 'Mangan' };
   return { base: raw, limit: null };
 }
 
@@ -505,6 +506,27 @@ function payments(base: number, method: WinMethod, dealer: boolean): Payments {
   const dealerPayment = ceil100(base * 2);
   const nonDealerPayment = ceil100(base);
   return { dealer: dealerPayment, nonDealer: nonDealerPayment, total: dealerPayment + nonDealerPayment * 2 };
+}
+
+interface PaymentInput {
+  han: number;
+  fu: number;
+  dealer: boolean;
+  method: WinMethod;
+  yakumanCount?: number;
+  kiriageMangan?: boolean;
+}
+
+export function calculatePayments({
+  han,
+  fu,
+  dealer,
+  method,
+  yakumanCount = 0,
+  kiriageMangan = true,
+}: PaymentInput) {
+  const { base, limit, cap } = handValue(han, fu, yakumanCount, kiriageMangan);
+  return { limit, cap, payments: payments(base, method, dealer) };
 }
 
 export function validateAndScore(state: HandState, context: ScoreContext): ScoreResult {
@@ -624,7 +646,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     const yakumanCount = yaku.filter((item) => item.yakuman).length;
     const han = yakumanCount > 0 ? 13 : yaku.reduce((sum, item) => sum + item.han, 0);
     const fu = yakumanCount > 0 ? 0 : fuInfo.total;
-    const { base, limit, cap } = handValue(han, fu, yakumanCount);
+    const payment = calculatePayments({ han, fu, yakumanCount, method: context.method, dealer });
     variants.push({
       shape,
       yaku,
@@ -632,9 +654,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
       fu,
       fuBreakdown: yakumanCount > 0 ? [] : fuInfo.items,
       yakumanCount,
-      limit,
-      cap,
-      payments: payments(base, context.method, dealer),
+      ...payment,
     });
   };
 

@@ -30,6 +30,7 @@ The checker recognizes Riichi, Double Riichi, Ippatsu, Menzen Tsumo, Tenhou, Chi
 - A double-wind pair is 2 fu under the selected EMA preset. Kiriage Mangan is enabled: 4 han 30 fu and 3 han 60 fu round to Mangan.
 - Limits are Mangan (5 han or limit base), Haneman (6–7), Baiman (8–10), Sanbaiman (11+), and Yakuman. A legal hand with no yakuman and at least 13 total han, including dora, ura dora, and red fives, displays “capped at sanbaiman” and receives the Sanbaiman payment.
 - Payments use the standard basic-point formula, dealer/non-dealer multipliers, and round up to 100. The screen does not add honba counters or riichi sticks because their values are not inputs in this hand-builder task.
+- Scoring Tables uses the same preset and enables Kiriage Mangan by default. Its toggle lets players compare payments for 4 han 30 fu and 3 han 60 fu without the upgrade. The Score Calculator always applies the preset's upgrade.
 
 ## Inputs and limits
 
