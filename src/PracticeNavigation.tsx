@@ -63,7 +63,16 @@ export default function PracticeNavigation({
       <ul id={listId} hidden={!openedBy}>
         {tools.map(({ path, label }) => (
           <li key={path}>
-            <NavLink to={path} end onClick={() => setOpenedBy(null)}>{label}</NavLink>
+            <NavLink
+              to={path}
+              end
+              onClick={(event) => {
+                if (event.currentTarget.getAttribute('aria-current') === 'page') trigger.current?.focus();
+                setOpenedBy(null);
+              }}
+            >
+              {label}
+            </NavLink>
           </li>
         ))}
       </ul>

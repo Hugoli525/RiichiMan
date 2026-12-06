@@ -33,6 +33,12 @@ it('opens the second navigation item on hover or keyboard activation', async () 
   await user.keyboard('{Enter}{Tab}{Enter}');
   expect(window.location.pathname).toBe('/practice/chinitsu');
   expect(screen.getByRole('heading', { name: 'Chinitsu Practice' })).toBeVisible();
+
+  const currentPractice = navigation.getByRole('button', { name: 'Practice' });
+  currentPractice.focus();
+  await user.keyboard('{Enter}{Tab}{Enter}');
+  expect(currentPractice).toHaveFocus();
+  expect(currentPractice).toHaveAttribute('aria-expanded', 'false');
 });
 
 it('lets the player skip, reveals all nine ranks after a discard, and preserves the answer across suits', async () => {
