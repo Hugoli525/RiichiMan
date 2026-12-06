@@ -13,7 +13,7 @@
   --line: #cbdad6;
   --paper: #fff;
   --page-background: #eff5f3;
-  --nav-hover: #e4f0ed;
+  --nav-highlight: #e4f0ed;
   --tile-fan-edge: #e4b75c;
   --topbar-height: 69px;
   color: var(--ink);
@@ -40,7 +40,8 @@ button {
 .page-shell > main,
 .page-footer {
   width: min(1072px, calc(100% - 2 * var(--page-gutter)));
-  margin-inline: auto;
+  margin-inline-start: max(var(--page-gutter), calc((100vw - 1072px) / 2));
+  margin-inline-end: auto;
 }
 .page-shell > main {
   flex: 1;
@@ -110,7 +111,7 @@ button {
 }
 .desktop-navigation > a:hover,
 .practice-navigation > button:hover {
-  background: var(--nav-hover);
+  background: var(--nav-highlight);
 }
 .desktop-navigation > a:focus-visible,
 .practice-navigation > button:focus-visible {
@@ -164,7 +165,7 @@ button {
 }
 .practice-navigation a:hover,
 .practice-navigation a[aria-current='page'] {
-  background: #e4f0ed;
+  background: var(--nav-highlight);
   color: var(--green);
 }
 .mobile-topbar .topbar-inner {
@@ -184,7 +185,7 @@ button {
 }
 .mobile-menu-toggle:hover,
 .mobile-menu-toggle[aria-expanded='true'] {
-  background: #e4f0ed;
+  background: var(--nav-highlight);
 }
 .mobile-menu-toggle span {
   width: 18px;
@@ -245,7 +246,7 @@ button {
 }
 .mobile-sidebar a[aria-current='page'],
 .mobile-sidebar button[data-active='true'] {
-  background: var(--nav-hover);
+  background: var(--nav-highlight);
   color: var(--green);
 }
 .intro {

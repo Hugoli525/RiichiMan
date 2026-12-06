@@ -60,8 +60,10 @@ describe('tile builder interface', () => {
 
     expect(screen.getByRole('heading', { name: 'Ankan' })).toBeInTheDocument();
     const tiles = within(screen.getByLabelText('Ankan tiles')).getAllByRole('button');
-    expect(tiles.map((tile) => tile.querySelector('img')?.getAttribute('src') ?? 'tile back'))
-      .toEqual(['tile back', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', 'tile back']);
+    const surfaces = tiles.map((tile) =>
+      tile.querySelector('.tile-back') ? 'tile back' : tile.querySelector('img')?.getAttribute('src'),
+    );
+    expect(surfaces).toEqual(['tile back', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', 'tile back']);
   });
 
   it('keeps invalid Ankan tiles face-up and retains an extra tile after changing meld type', () => {
