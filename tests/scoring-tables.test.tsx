@@ -83,7 +83,7 @@ it('shows the Kiriage explanation on hover and keyboard focus and dismisses it w
   expect(tooltip).not.toBeVisible();
   await user.unhover(tooltip);
 
-  for (let index = 0; index < 4; index++) await user.tab();
+  for (let index = 0; index < 5; index++) await user.tab();
   expect(toggle).toHaveFocus();
   expect(tooltip).toBeVisible();
   await user.keyboard('{Escape}');

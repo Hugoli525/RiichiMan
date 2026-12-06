@@ -1,4 +1,5 @@
 import { getTile, type TileDefinition } from '../tiles';
+import { enumerateDecompositions, getTypeTile, isSevenPairs, suitCode, tileRank, type Decomposition, type SetGroup } from './handShapes';
 import type { HandState } from './state';
 import { expectedConcealedTileCount, meldSize, validateMeld } from './melds';
 
@@ -55,16 +56,6 @@ export interface ScoreResult {
   selectedShape?: string;
 }
 
-type SetGroup = {
-  kind: 'sequence' | 'triplet' | 'kan';
-  copyType: string;
-  open: boolean;
-  source: 'hand' | 'meld';
-};
-interface Decomposition {
-  sets: SetGroup[];
-  pair: string;
-}
 type WaitType = 'pair' | 'shanpon' | 'ryanmen' | 'kanchan' | 'penchan';
 
 const windIds: Wind[] = ['east', 'south', 'west', 'north'];
@@ -74,8 +65,6 @@ const isTerminalOrHonor = (tile: TileDefinition) =>
   tile.group === 'Honors' || [1, 9].includes(Number(tile.face));
 const isSimple = (tile: TileDefinition) =>
   tile.group !== 'Honors' && Number(tile.face) > 1 && Number(tile.face) < 9;
-const suitCode = (tile: TileDefinition) => tile.id[0];
-const tileRank = (tile: TileDefinition) => Number(tile.face);
 
 function allTileIds(state: HandState) {
   return [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)].map((tile) => tile.tileId);
@@ -92,73 +81,6 @@ function countByType(tileIds: string[]): Map<string, number> {
     if (tile) counts.set(tile.copyType, (counts.get(tile.copyType) ?? 0) + 1);
   }
   return counts;
-}
-
-function typeSortKey(copyType: string) {
-  if (copyType[0] === 'm' || copyType[0] === 'p' || copyType[0] === 's')
-    return `${copyType[0]}${String(Number(copyType.slice(1))).padStart(2, '0')}`;
-  return `z${copyType}`;
-}
-
-function getTypeTile(copyType: string) {
-  return (
-    getTile(copyType) ??
-    (copyType === 'm5'
-      ? getTile('m5r')
-      : copyType === 'p5'
-        ? getTile('p5r')
-        : copyType === 's5'
-          ? getTile('s5r')
-          : undefined)
-  );
-}
-
-function enumerateDecompositions(counts: Map<string, number>, neededSets: number): Decomposition[] {
-  const results: Decomposition[] = [];
-  const types = [...counts.keys()].sort((a, b) => typeSortKey(a).localeCompare(typeSortKey(b)));
-
-  const walk = (sets: SetGroup[], pair: string | null) => {
-    const next = types.find((type) => (counts.get(type) ?? 0) > 0);
-    if (!next) {
-      if (sets.length === neededSets && pair) results.push({ sets, pair });
-      return;
-    }
-
-    const count = counts.get(next)!;
-    if (!pair && count >= 2) {
-      counts.set(next, count - 2);
-      walk(sets, next);
-      counts.set(next, count);
-    }
-    if (sets.length < neededSets && count >= 3) {
-      counts.set(next, count - 3);
-      walk([...sets, { kind: 'triplet', copyType: next, open: false, source: 'hand' }], pair);
-      counts.set(next, count);
-    }
-
-    const tile = getTypeTile(next);
-    if (sets.length < neededSets && tile && tile.group !== 'Honors') {
-      const rank = tileRank(tile);
-      const sameSuit = tile.group;
-      const sequenceTypes = [rank, rank + 1, rank + 2].map((value) => `${suitCode(tile)}${value}`);
-      if (
-        rank <= 7 &&
-        sequenceTypes.every((type) => type === next || (counts.get(type) ?? 0) > 0) &&
-        sequenceTypes.every((type) => getTypeTile(type)?.group === sameSuit)
-      ) {
-        for (const type of sequenceTypes) counts.set(type, (counts.get(type) ?? 0) - 1);
-        walk([...sets, { kind: 'sequence', copyType: next, open: false, source: 'hand' }], pair);
-        for (const type of sequenceTypes) counts.set(type, (counts.get(type) ?? 0) + 1);
-      }
-    }
-  };
-
-  walk([], null);
-  return results;
-}
-
-function chiitoitsu(counts: Map<string, number>, meldCount: number) {
-  return meldCount === 0 && counts.size === 7 && [...counts.values()].every((count) => count === 2);
 }
 
 function isKokushi(counts: Map<string, number>, meldCount: number) {
@@ -561,7 +483,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
   const counts = countByType(state.concealed.map((tile) => tile.tileId));
   const meldSetCount = state.melds.length;
   const decompositions = enumerateDecompositions(counts, 4 - meldSetCount);
-  const sevenPairs = chiitoitsu(counts, meldSetCount);
+  const sevenPairs = isSevenPairs(counts, meldSetCount);
   const thirteenOrphans = isKokushi(allTileCounts, meldSetCount);
   const structurallyComplete = decompositions.length > 0 || sevenPairs || thirteenOrphans;
   if (!structurallyComplete)

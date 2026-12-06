@@ -1,12 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { BrowserRouter, Link, matchPath, NavLink, Route, Routes, useLocation } from 'react-router';
+import ChinitsuPractice from './ChinitsuPractice';
+import PracticeNavigation from './PracticeNavigation';
 import ScoreCalculator from './ScoreCalculator';
 import ScoringTables from './ScoringTables';
 
-const tools = [
-  { path: '/', label: 'Score Calculator', screen: <ScoreCalculator /> },
-  { path: '/scoring-tables', label: 'Scoring Tables', screen: <ScoringTables /> },
+const scoreCalculator = { path: '/', label: 'Score Calculator', screen: <ScoreCalculator /> };
+const scoringTables = { path: '/scoring-tables', label: 'Scoring Tables', screen: <ScoringTables /> };
+const practiceTools = [
+  { path: '/practice/chinitsu', label: 'Chinitsu Practice', screen: <ChinitsuPractice /> },
 ];
+const tools = [scoreCalculator, ...practiceTools, scoringTables];
 
 function SiteLayout() {
   const { pathname } = useLocation();
@@ -31,7 +35,13 @@ function SiteLayout() {
           RiichiMan
         </Link>
         <nav aria-label="Main navigation">
-          {tools.map(({ path, label }) => <NavLink key={path} to={path} end>{label}</NavLink>)}
+          <NavLink to={scoreCalculator.path} end>{scoreCalculator.label}</NavLink>
+          <PracticeNavigation
+            key={pathname}
+            tools={practiceTools}
+            active={practiceTools.some(({ path }) => Boolean(matchPath(path, pathname)))}
+          />
+          <NavLink to={scoringTables.path} end>{scoringTables.label}</NavLink>
         </nav>
       </header>
       <main ref={main} tabIndex={-1}>

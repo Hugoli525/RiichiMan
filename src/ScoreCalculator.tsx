@@ -2,6 +2,7 @@ import { useReducer, useState, type Dispatch } from 'react';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { getTile, TILE_BACK_IMAGE_SRC, TILE_GROUPS, type TileDefinition } from './tiles';
+import TileFace from './TileFace';
 import {
   expectedConcealedTileCount,
   meldLabel,
@@ -44,13 +45,6 @@ const meldTypeOptions = [
   { value: 'ankan', label: 'Ankan - concealed kan' },
 ];
 
-function TileFace({ tile, compact = false }: { tile: TileDefinition; compact?: boolean }) {
-  return (
-    <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
-      <img src={tile.imageSrc} alt="" />
-    </span>
-  );
-}
 function TileBack({ compact = false }: { compact?: boolean }) {
   return (
     <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
