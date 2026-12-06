@@ -1,0 +1,862 @@
+import { useReducer, useState, type Dispatch } from 'react';
+import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
+import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
+import { getTile, TILE_BACK_IMAGE_SRC, TILE_GROUPS, type TileDefinition } from './tiles';
+import {
+  expectedConcealedTileCount,
+  meldLabel,
+  meldSize,
+  validateMeld,
+  type Meld,
+  type MeldType,
+} from './mahjong/melds';
+import {
+  canAddTile,
+  emptyHandState,
+  handReducer,
+  tileGroupIsFull,
+  type HandAction,
+  type HandState,
+} from './mahjong/state';
+import { readTileDrop, useTileDropTarget } from './tileDrag';
+import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from './mahjong/scoring';
+
+const emptyScoreContext: ScoreContext = {
+  winningTileId: '',
+  method: 'ron',
+  seatWind: 'south',
+  roundWind: 'east',
+  riichi: 'none',
+  ippatsu: false,
+  tenhou: false,
+  chiihou: false,
+  rinshan: false,
+  chankan: false,
+  haitei: false,
+  houtei: false,
+  doraIndicators: [],
+  uraIndicators: [],
+};
+const meldTypeOptions = [
+  { value: 'chi', label: 'Chi - sequence' },
+  { value: 'pon', label: 'Pon - triplet' },
+  { value: 'daiminkan', label: 'Daiminkan - open kan' },
+  { value: 'ankan', label: 'Ankan - concealed kan' },
+];
+
+function TileFace({ tile, compact = false }: { tile: TileDefinition; compact?: boolean }) {
+  return (
+    <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
+      <img src={tile.imageSrc} alt="" />
+    </span>
+  );
+}
+function TileBack({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
+      <img src={TILE_BACK_IMAGE_SRC} alt="" />
+    </span>
+  );
+}
+
+function PaletteTile({
+  tile,
+  add,
+  activeMeld,
+}: {
+  tile: TileDefinition;
+  add: (tileId: string) => void;
+  activeMeld: boolean;
+}) {
+  const { ref, isDragging } = useDraggable({
+    id: `palette-${tile.id}`,
+    type: 'palette-tile',
+    data: { kind: 'palette-tile', tileId: tile.id },
+  });
+  const destination = activeMeld ? 'the selected meld' : 'the hand area';
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`palette-tile${isDragging ? ' is-dragging' : ''}`}
+      aria-label={`Add ${tile.label} to ${destination}. Drag to place.`}
+      title={`Tap to add ${tile.label}; drag to ${destination}`}
+      onClick={() => add(tile.id)}
+    >
+      <TileFace tile={tile} />
+    </button>
+  );
+}
+
+function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMeld: boolean }) {
+  return (
+    <section className="palette" aria-labelledby="palette-heading">
+      <div className="palette-heading">
+        <div>
+          <h2 id="palette-heading">Choose your tiles</h2>
+        </div>
+        <span className="palette-tip">Tap to add / Drag to place</span>
+      </div>
+      <div className="tile-groups">
+        {TILE_GROUPS.map(({ name, tiles }, groupIndex) => (
+          <section className="tile-group" key={name} aria-labelledby={`group-${groupIndex}`}>
+            <h3 id={`group-${groupIndex}`}>
+              <span className={`group-dot ${name.toLowerCase()}`} />
+              {name}
+              <span className="group-count">{name === 'Honors' ? '07' : '09'}</span>
+            </h3>
+            <div className={name === 'Honors' ? 'tile-grid honor-grid' : 'tile-grid'}>
+              {tiles.map((tile) => (
+                <PaletteTile key={tile.id} tile={tile} add={add} activeMeld={activeMeld} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function HandTile({
+  item,
+  index,
+  remove,
+}: {
+  item: { instanceId: string; definition: TileDefinition };
+  index: number;
+  remove: () => void;
+}) {
+  const drag = useDraggable({
+    id: `hand-source-${item.instanceId}`,
+    type: 'selected-tile',
+    data: { kind: 'selected-tile', group: null, instanceId: item.instanceId },
+  });
+  const drop = useTileDropTarget(null, item.instanceId);
+  return (
+    <li
+      {...drop.attributes}
+      ref={(element) => {
+        drag.ref(element);
+        drop.ref(element);
+      }}
+      className={`hand-tile${drag.isDragging ? ' is-dragging' : ''}`}
+      title="Drag to rearrange or move this tile"
+    >
+      <TileFace tile={item.definition} compact />
+      <span className="sr-only">
+        {item.definition.label}, position {index + 1}
+      </span>
+      <button
+        type="button"
+        className="remove-tile"
+        aria-label={`Remove ${item.definition.label} from concealed hand`}
+        onClick={remove}
+      >
+        x
+      </button>
+    </li>
+  );
+}
+
+function HandArea({
+  state,
+  dispatch,
+  activeMeldId,
+}: {
+  state: HandState;
+  dispatch: Dispatch<HandAction>;
+  activeMeldId: string | null;
+}) {
+  const { ref, isDropTarget, attributes } = useTileDropTarget(null);
+  const active = state.melds.some((meld) => meld.id === activeMeldId);
+  return (
+    <section
+      {...attributes}
+      ref={ref}
+      className={`hand-area${isDropTarget ? ' is-drop-target' : ''}${state.concealed.length ? ' has-tiles' : ''}`}
+      aria-label="Concealed hand area"
+      aria-describedby="hand-hint"
+    >
+      {state.concealed.length === 0 ? (
+        <div className="empty-hand">
+          <span>{active ? 'Select tiles to fill the selected meld' : 'Tap a tile or drag it here'}</span>
+        </div>
+      ) : (
+        <ol className="hand-tiles" aria-label="Concealed tiles">
+          {state.concealed.map((item, index) => {
+            const definition = getTile(item.tileId);
+            return definition ? (
+              <HandTile
+                key={item.instanceId}
+                item={{ instanceId: item.instanceId, definition }}
+                index={index}
+                remove={() => dispatch({ type: 'remove-concealed', instanceId: item.instanceId })}
+              />
+            ) : null;
+          })}
+        </ol>
+      )}
+      <span id="hand-hint" className="sr-only">
+        Drag tiles between the concealed hand and melds, or drop a placed tile outside all groups to remove it.
+      </span>
+    </section>
+  );
+}
+
+function MeldTile({
+  meld,
+  item,
+  hidden,
+  remove,
+}: {
+  meld: Meld;
+  item: Meld['tiles'][number];
+  hidden: boolean;
+  remove: () => void;
+}) {
+  const tile = getTile(item.tileId)!;
+  const drag = useDraggable({
+    id: `meld-source-${meld.id}-${item.instanceId}`,
+    type: 'selected-tile',
+    data: { kind: 'selected-tile', group: meld.id, instanceId: item.instanceId },
+  });
+  const drop = useTileDropTarget(meld.id, item.instanceId);
+  return (
+    <button
+      {...drop.attributes}
+      ref={(element) => {
+        drag.ref(element);
+        drop.ref(element);
+      }}
+      type="button"
+      className={`meld-slot filled${drag.isDragging ? ' is-dragging' : ''}`}
+      aria-label={`Remove ${hidden ? 'concealed ' : ''}${tile.label} from meld`}
+      title="Drag to rearrange or move; click to remove"
+      onClick={remove}
+    >
+      {hidden ? <TileBack compact /> : <TileFace tile={tile} compact />}
+    </button>
+  );
+}
+
+function MeldCard({
+  meld,
+  index,
+  active,
+  setActive,
+  remove,
+  removeTile,
+  changeType,
+}: {
+  meld: Meld;
+  index: number;
+  active: boolean;
+  setActive: () => void;
+  remove: () => void;
+  removeTile: (instanceId: string) => void;
+  changeType: (type: MeldType) => void;
+}) {
+  const { ref, isDropTarget, attributes } = useTileDropTarget(meld.id);
+  const errors = validateMeld(meld);
+  const size = meldSize(meld.type);
+  const title = meldLabel(meld.type);
+  const showTileBacks = meld.type === 'ankan' && errors.length === 0;
+  return (
+    <article
+      {...attributes}
+      ref={ref}
+      className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
+    >
+      <div className="meld-card-heading">
+        <div>
+          <p className="eyebrow">MELD {String(index + 1).padStart(2, '0')}</p>
+          <h3>{title}</h3>
+        </div>
+        <div className="meld-actions">
+          <button type="button" className="edit-meld" aria-pressed={active} onClick={setActive}>
+            {active ? 'Editing' : 'Edit tiles'}
+          </button>
+          <button
+            type="button"
+            className="remove-meld"
+            aria-label={`Remove ${title} meld ${index + 1}`}
+            onClick={remove}
+          >
+            x
+          </button>
+        </div>
+      </div>
+      <label className="field-select meld-type-field">
+        Meld type
+        <select
+          aria-label={`Meld ${index + 1} type`}
+          value={meld.type}
+          onChange={(event) => changeType(event.target.value as MeldType)}
+        >
+          {meldTypeOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="meld-slots" aria-label={`${title} tiles`}>
+        {Array.from({ length: Math.max(size, meld.tiles.length) }, (_, slotIndex) => {
+          const item = meld.tiles[slotIndex];
+          return item ? (
+            <MeldTile
+              key={item.instanceId}
+              meld={meld}
+              item={item}
+              hidden={showTileBacks && (slotIndex === 0 || slotIndex === size - 1)}
+              remove={() => removeTile(item.instanceId)}
+            />
+          ) : (
+            <span
+              className="meld-slot empty"
+              key={`empty-${slotIndex}`}
+              aria-label={`Empty tile slot ${slotIndex + 1}`}
+            />
+          );
+        })}
+      </div>
+      {errors.length > 0 && (
+        <p className={`meld-validation${meld.tiles.length < size ? ' is-incomplete' : ''}`} role="status">
+          {errors[0]}
+        </p>
+      )}
+      {active && (
+        <p className="meld-hint">
+          Tap a Tile Wall tile to add it here. Drag a placed tile to move it, or click it to remove it.
+        </p>
+      )}
+    </article>
+  );
+}
+
+function IndicatorPicker({
+  label,
+  values,
+  options,
+  onAdd,
+  onRemove,
+}: {
+  label: string;
+  values: string[];
+  options: string[];
+  onAdd: (value: string) => void;
+  onRemove: (index: number) => void;
+}) {
+  const [selected, setSelected] = useState('');
+  return (
+    <div className="indicator-picker">
+      <label>
+        {label}
+        <div className="indicator-control">
+          <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+            <option value="">Choose a tile</option>
+            {options.map((id) => (
+              <option value={id} key={id}>
+                {getTile(id)?.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              if (selected && values.length < 5) {
+                onAdd(selected);
+                setSelected('');
+              }
+            }}
+            disabled={!selected || values.length >= 5}
+          >
+            Add
+          </button>
+        </div>
+      </label>
+      {values.length > 0 && (
+        <ul className="indicator-list">
+          {values.map((id, index) => (
+            <li key={`${id}-${index}`}>
+              {getTile(id)?.label}
+              <button
+                type="button"
+                aria-label={`Remove ${label} ${index + 1}`}
+                onClick={() => onRemove(index)}
+              >
+                x
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ScorePanel({ result }: { result: ScoreResult }) {
+  return (
+    <section
+      className={`score-result${result.legalWin ? ' is-legal' : ' is-invalid'}`}
+      aria-live="polite"
+      aria-labelledby="result-title"
+    >
+      <div className="result-heading">
+        <div>
+          <h3 id="result-title">
+            {result.legalWin
+              ? 'Legal winning hand'
+              : result.structurallyComplete
+                ? 'Complete shape, no legal win'
+                : 'Hand needs attention'}
+          </h3>
+        </div>
+        <span className={`result-badge${result.legalWin ? ' success' : ''}`}>
+          {result.structurallyComplete ? 'STRUCTURE COMPLETE' : 'INCOMPLETE'}
+        </span>
+      </div>
+      {!result.legalWin ? (
+        <ul className="validation-messages">
+          {result.messages.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <div className="score-summary">
+            <div>
+              <span>HAN</span>
+              <strong>{result.han}</strong>
+            </div>
+            <div>
+              <span>FU</span>
+              <strong>{result.fu ?? '-'}</strong>
+            </div>
+            <div>
+              <span>LIMIT</span>
+              <strong>{result.limit ?? '-'}</strong>
+              {result.cap && <span className="score-cap">capped at {result.cap}</span>}
+            </div>
+          </div>
+          <div className="score-details">
+            <section>
+              <h4>Yaku</h4>
+              <ul className="yaku-list">
+                {result.yaku.map((yaku, index) => (
+                  <li key={`${yaku.name}-${index}`}>
+                    <span>{yaku.name}</span>
+                    <strong>{yaku.yakuman ? 'Yakuman' : `${yaku.han} han`}</strong>
+                  </li>
+                ))}
+              </ul>
+            </section>
+            {result.fu !== null && (
+              <section>
+                <h4>Fu breakdown</h4>
+                <ul className="fu-list">
+                  {result.fuBreakdown.map((item, index) => (
+                    <li key={`${item.name}-${index}`}>
+                      <span>{item.name}</span>
+                      <strong>{item.fu} fu</strong>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+          <div className="payment-line">
+            <strong>{result.payments?.total.toLocaleString()} points</strong>
+            <span>
+              {result.method === 'ron'
+                ? `ron / ${result.dealer ? 'dealer' : 'non-dealer'}`
+                : `tsumo / ${result.dealer ? 'dealer' : 'non-dealer'}`}
+            </span>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function FieldSelect<T extends string>({
+  label,
+  value,
+  values,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  values: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <label className="field-select">
+      {label}
+      <select value={value} onChange={(event) => onChange(event.target.value as T)}>
+        {values.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+const windOptions: { value: Wind; label: string }[] = [
+  { value: 'east', label: 'East' },
+  { value: 'south', label: 'South' },
+  { value: 'west', label: 'West' },
+  { value: 'north', label: 'North' },
+];
+type HandSetupAction = HandAction | { type: 'select-winning-tile'; tileId: string };
+
+export default function ScoreCalculator() {
+  const [{ hand: state, winningTileId }, dispatch] = useReducer(
+    (current, action: HandSetupAction) => {
+      if (action.type === 'select-winning-tile') return { ...current, winningTileId: action.tileId };
+
+      const hand = handReducer(current.hand, action);
+      const hasWinningTile = hand.concealed.some((tile) => tile.tileId === current.winningTileId);
+      return { hand, winningTileId: hasWinningTile ? current.winningTileId : '' };
+    },
+    undefined,
+    () => ({ hand: emptyHandState(), winningTileId: '' }),
+  );
+  const [message, setMessage] = useState('');
+  const [activeMeldId, setActiveMeldId] = useState<string | null>(null);
+  const [newMeldType, setNewMeldType] = useState<MeldType>('chi');
+  const [scoreContext, setScoreContext] = useState<ScoreContext>(emptyScoreContext);
+  const [scoreResult, setScoreResult] = useState<ScoreResult | null>(null);
+  const expectedCount = expectedConcealedTileCount(state.melds.length);
+  const concealedTileIds = new Set(state.concealed.map((tile) => tile.tileId));
+  const winningTileOptions = Array.from(concealedTileIds).flatMap((tileId) => {
+    const tile = getTile(tileId);
+    return tile ? [{ value: tile.id, label: tile.label }] : [];
+  });
+  const dispatchHand = (action: HandSetupAction) => {
+    dispatch(action);
+    setScoreResult(null);
+  };
+  const addTileToMeld = (meldId: string, tileId: string) => {
+    const admission = canAddTile(state, tileId);
+    if (admission !== 'ok') {
+      setMessage(admissionMessage(admission));
+      return;
+    }
+    const meld = state.melds.find((item) => item.id === meldId);
+    if (!meld || tileGroupIsFull(state, meldId)) {
+      setMessage('That meld has no empty tile slots.');
+      return;
+    }
+    dispatchHand({ type: 'add-meld-tile', meldId, tileId });
+    if (activeMeldId === meldId && meld.tiles.length + 1 >= meldSize(meld.type)) setActiveMeldId(null);
+    setMessage(`${getTile(tileId)?.label ?? 'Tile'} added to meld.`);
+  };
+  const addTileToHand = (tileId: string) => {
+    const admission = canAddTile(state, tileId);
+    if (admission !== 'ok') {
+      setMessage(admissionMessage(admission));
+      return;
+    }
+    dispatchHand({ type: 'add-concealed', tileId });
+    setMessage(`${getTile(tileId)?.label ?? 'Tile'} added to the concealed hand.`);
+  };
+  const addTile = (tileId: string) => {
+    if (activeMeldId === null) addTileToHand(tileId);
+    else addTileToMeld(activeMeldId, tileId);
+  };
+  const addMeld = () => {
+    if (state.melds.length >= 4) return;
+    const id = `meld-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`;
+    dispatchHand({ type: 'create-meld', meldType: newMeldType, id });
+    setActiveMeldId(id);
+    setMessage(`New ${meldLabel(newMeldType)} group created. Choose its tiles from the wall.`);
+  };
+  const setOption = <K extends keyof ScoreContext>(key: K, value: ScoreContext[K]) => {
+    setScoreContext((current) => ({ ...current, [key]: value }));
+    setScoreResult(null);
+  };
+  const confirmHand = () => {
+    const result = validateAndScore(state, {
+      ...scoreContext,
+      winningTileId: winningTileId || (state.concealed.at(-1)?.tileId ?? ''),
+    });
+    setScoreResult(result);
+    setMessage(
+      result.legalWin ? 'Hand confirmed: legal win.' : 'Hand checked. Review the validation details below.',
+    );
+  };
+
+  const handleDragEnd: DragEndEvent = (event) => {
+    const drop = readTileDrop(event);
+    if (!drop) return;
+    const { source, destination } = drop;
+
+    if (source.kind === 'palette-tile') {
+      if (!destination) return;
+      if (destination.group === null) addTileToHand(source.tileId);
+      else addTileToMeld(destination.group, source.tileId);
+      return;
+    }
+
+    if (!destination) {
+      dispatchHand(
+        source.group === null
+          ? { type: 'remove-concealed', instanceId: source.instanceId }
+          : { type: 'remove-meld-tile', meldId: source.group, instanceId: source.instanceId },
+      );
+      setMessage('Tile removed after being dropped outside all tile groups.');
+      return;
+    }
+
+    const { group, insertion } = destination;
+    if (source.group !== group && tileGroupIsFull(state, group)) {
+      setMessage('That meld has no empty tile slots.');
+      return;
+    }
+    if (source.group === group && (!insertion || insertion.targetInstanceId === source.instanceId)) return;
+    dispatchHand({ type: 'move-tile', instanceId: source.instanceId, from: source.group, to: group, insertion });
+  };
+
+  return (
+    <DragDropProvider
+      sensors={(defaults) => [
+        ...defaults.filter((sensor) => sensor !== PointerSensor),
+        PointerSensor.configure({
+          activationConstraints(event) {
+            return event.pointerType === 'touch'
+              ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 8 })]
+              : [new PointerActivationConstraints.Distance({ value: 5 })];
+          },
+          preventActivation: () => false,
+        }),
+      ]}
+      onDragEnd={handleDragEnd}
+    >
+      <>
+        <section className="intro" id="top">
+          <div>
+            <h1>Score calculator</h1>
+            <p className="intro-copy">Build your winning hand, then check its yaku, fu, and payments.</p>
+          </div>
+          <div className="intro-tiles" aria-hidden="true">
+            {['Sou1', 'Pin5-Dora', 'Ton'].map(face => (
+              <img key={face} src={`/tiles/${face}.svg`} alt="" />
+            ))}
+          </div>
+        </section>
+        <section className="workbench" aria-labelledby="hand-heading">
+          <div className="section-heading">
+            <div>
+              <h2 id="hand-heading">The hand</h2>
+            </div>
+            <div className="hand-heading-actions">
+              {activeMeldId && (
+                <button type="button" className="edit-meld" onClick={() => setActiveMeldId(null)}>
+                  Select concealed hand
+                </button>
+              )}
+              <div className="hand-count" aria-live="polite">
+                <strong>{state.concealed.length}</strong>
+                <span>
+                  / {expectedCount} <small>TILES</small>
+                </span>
+              </div>
+            </div>
+          </div>
+          <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} />
+          <div className="hand-footer">
+            <p>{message || 'The concealed section includes your winning tile.'}</p>
+            <button
+              className="clear-button"
+              type="button"
+              onClick={() => {
+                dispatchHand({ type: 'clear-concealed' });
+                setMessage('Concealed hand cleared.');
+              }}
+              disabled={!state.concealed.length}
+            >
+              Clear hand
+            </button>
+          </div>
+        </section>
+        <TileWall add={addTile} activeMeld={Boolean(activeMeldId)} />
+        <section className="melds-section" aria-labelledby="melds-heading">
+          <div className="melds-title-row">
+            <div>
+              <h2 id="melds-heading">Melds</h2>
+            </div>
+            <span className="meld-count">
+              <strong>{state.melds.length}</strong> declared {state.melds.length === 1 ? 'meld' : 'melds'}
+            </span>
+          </div>
+          <p className="melds-description">
+            Chi, pon, daiminkan, and ankan groups stay separate from your concealed tiles.
+          </p>
+          {state.melds.length > 0 && (
+            <div className="meld-list">
+              {state.melds.map((meld, index) => (
+                <MeldCard
+                  key={meld.id}
+                  meld={meld}
+                  index={index}
+                  active={activeMeldId === meld.id}
+                  setActive={() => setActiveMeldId(activeMeldId === meld.id ? null : meld.id)}
+                  remove={() => {
+                    dispatchHand({ type: 'remove-meld', meldId: meld.id });
+                    if (activeMeldId === meld.id) setActiveMeldId(null);
+                  }}
+                  removeTile={(instanceId) =>
+                    dispatchHand({ type: 'remove-meld-tile', meldId: meld.id, instanceId })
+                  }
+                  changeType={(meldType) =>
+                    dispatchHand({ type: 'change-meld-type', meldId: meld.id, meldType })
+                  }
+                />
+              ))}
+            </div>
+          )}
+          <div className="add-meld-row">
+            <label htmlFor="new-meld-type">New meld type</label>
+            <select
+              id="new-meld-type"
+              value={newMeldType}
+              onChange={(event) => setNewMeldType(event.target.value as MeldType)}
+            >
+              {meldTypeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={addMeld} disabled={state.melds.length >= 4}>
+              Add meld
+            </button>
+          </div>
+          {activeMeldId && (
+            <p className="active-meld-note">
+              A meld is selected. Tap a wall tile to place it there; select the concealed area to return to
+              hand building.
+            </p>
+          )}
+        </section>
+        <section className="score-setup" aria-labelledby="score-setup-heading">
+          <div className="score-setup-heading">
+            <div>
+              <h2 id="score-setup-heading">Scoring inputs</h2>
+            </div>
+            <p>Results appear after you confirm.</p>
+          </div>
+          <div className="score-input-grid">
+            <FieldSelect
+              label="Winning tile"
+              value={winningTileId}
+              values={[{ value: '', label: 'Use last concealed tile' }, ...winningTileOptions]}
+              onChange={(tileId) => dispatchHand({ type: 'select-winning-tile', tileId })}
+            />
+            <FieldSelect
+              label="Winning method"
+              value={scoreContext.method}
+              values={[
+                { value: 'ron', label: 'Ron - discard' },
+                { value: 'tsumo', label: 'Tsumo - self-draw' },
+              ]}
+              onChange={(value) => setOption('method', value)}
+            />
+            <FieldSelect
+              label="Your seat wind"
+              value={scoreContext.seatWind}
+              values={windOptions}
+              onChange={(value) => setOption('seatWind', value)}
+            />
+            <FieldSelect
+              label="Round wind"
+              value={scoreContext.roundWind}
+              values={windOptions.slice(0, 2)}
+              onChange={(value) => setOption('roundWind', value)}
+            />
+            <FieldSelect
+              label="Riichi"
+              value={scoreContext.riichi}
+              values={[
+                { value: 'none', label: 'Not declared' },
+                { value: 'riichi', label: 'Riichi - 1 han' },
+                { value: 'double-riichi', label: 'Double riichi - 2 han' },
+              ]}
+              onChange={(value) => setOption('riichi', value)}
+            />
+          </div>
+          <div className="situation-options" aria-label="Situational yaku">
+            <span>Situational yaku</span>
+            {(
+              [
+                ['ippatsu', 'Ippatsu'],
+                ['tenhou', 'Tenhou'],
+                ['chiihou', 'Chiihou'],
+                ['rinshan', 'Rinshan Kaihou'],
+                ['chankan', 'Chankan'],
+                ['haitei', 'Haitei'],
+                ['houtei', 'Houtei'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={scoreContext[key]}
+                  onChange={(event) => setOption(key, event.target.checked)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="indicator-grid">
+            <IndicatorPicker
+              label="Dora indicators"
+              values={scoreContext.doraIndicators}
+              options={TILE_GROUPS.flatMap((group) => group.tiles.map((tile) => tile.id))}
+              onAdd={(id) => setOption('doraIndicators', [...scoreContext.doraIndicators, id])}
+              onRemove={(index) =>
+                setOption(
+                  'doraIndicators',
+                  scoreContext.doraIndicators.filter((_, itemIndex) => itemIndex !== index),
+                )
+              }
+            />
+            {scoreContext.riichi !== 'none' && (
+              <IndicatorPicker
+                label="Ura dora indicators - riichi only"
+                values={scoreContext.uraIndicators}
+                options={TILE_GROUPS.flatMap((group) => group.tiles.map((tile) => tile.id))}
+                onAdd={(id) => setOption('uraIndicators', [...scoreContext.uraIndicators, id])}
+                onRemove={(index) =>
+                  setOption(
+                    'uraIndicators',
+                    scoreContext.uraIndicators.filter((_, itemIndex) => itemIndex !== index),
+                  )
+                }
+              />
+            )}
+          </div>
+          <div className="confirm-row">
+            <button type="button" className="confirm-button" onClick={confirmHand}>
+              Confirm Hand
+            </button>
+            <p>Validation uses the concealed count shown above and treats each kan as one meld group.</p>
+          </div>
+          {scoreResult && <ScorePanel result={scoreResult} />}
+        </section>
+        <p className="sr-only" role="status">
+          {message}
+        </p>
+      </>
+    </DragDropProvider>
+  );
+}
+
+function admissionMessage(admission: ReturnType<typeof canAddTile>) {
+  if (admission === 'duplicate-red-five') return 'A hand can contain only one red five of each suit.';
+  if (admission === 'copy-limit')
+    return 'You can use up to four copies of each tile across the hand and melds.';
+  return 'That tile is unavailable.';
+}

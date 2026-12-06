@@ -38,6 +38,9 @@ _Avoid_: tile group, set
 
 ## Scoring
 
+**Kiriage Mangan**:
+The rule that awards Mangan payments to 4 han 30 fu and 3 han 60 fu hands.
+
 **Yakuman**:
 A yaku that earns the highest scoring tier, such as Daisangen or Tsuuiisou. Several yakuman can apply to one valid interpretation of a winning hand.
 
