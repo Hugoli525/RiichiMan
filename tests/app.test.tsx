@@ -59,11 +59,9 @@ describe('tile builder interface', () => {
     fireEvent.click(normalFive);
 
     expect(screen.getByRole('heading', { name: 'Ankan' })).toBeInTheDocument();
-    expect(
-      Array.from(document.querySelectorAll('.meld-slot.filled img')).map((image) =>
-        image.getAttribute('src'),
-      ),
-    ).toEqual(['/tiles/Back.svg', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', '/tiles/Back.svg']);
+    const tiles = within(screen.getByLabelText('Ankan tiles')).getAllByRole('button');
+    expect(tiles.map((tile) => tile.querySelector('img')?.getAttribute('src') ?? 'tile back'))
+      .toEqual(['tile back', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', 'tile back']);
   });
 
   it('keeps invalid Ankan tiles face-up and retains an extra tile after changing meld type', () => {
@@ -74,7 +72,7 @@ describe('tile builder interface', () => {
       fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the selected meld. Drag to place.` }));
     }
     expect(screen.getByText('Ankan must contain identical tiles.')).toBeInTheDocument();
-    expect(document.querySelector('.meld-slot img[src="/tiles/Back.svg"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove concealed .* from meld$/ })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'pon' } });
     expect(screen.getByText('This meld has one extra tile.')).toBeInTheDocument();
@@ -87,7 +85,7 @@ describe('tile builder interface', () => {
 
     fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'ankan' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the selected meld. Drag to place.' }));
-    expect(document.querySelectorAll('.meld-slot img[src="/tiles/Back.svg"]')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Remove concealed .* from meld$/ })).toHaveLength(2);
   });
 
   it('lists each concealed tile face once and defaults to the last concealed tile', () => {

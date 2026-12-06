@@ -1,7 +1,7 @@
 import { useReducer, useState, type Dispatch } from 'react';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
-import { getTile, TILE_BACK_IMAGE_SRC, TILE_GROUPS, type TileDefinition } from './tiles';
+import { getTile, TILE_GROUPS, type TileDefinition } from './tiles';
 import TileFace from './TileFace';
 import YakuName from './YakuName';
 import {
@@ -45,14 +45,6 @@ const meldTypeOptions = [
   { value: 'daiminkan', label: 'Daiminkan - open kan' },
   { value: 'ankan', label: 'Ankan - concealed kan' },
 ];
-
-function TileBack({ compact = false }: { compact?: boolean }) {
-  return (
-    <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
-      <img src={TILE_BACK_IMAGE_SRC} alt="" />
-    </span>
-  );
-}
 
 function PaletteTile({
   tile,
@@ -229,7 +221,9 @@ function MeldTile({
       title="Drag to rearrange or move; click to remove"
       onClick={remove}
     >
-      {hidden ? <TileBack compact /> : <TileFace tile={tile} compact />}
+      {hidden
+        ? <span className="tile-face compact tile-back" aria-hidden="true" />
+        : <TileFace tile={tile} compact />}
     </button>
   );
 }

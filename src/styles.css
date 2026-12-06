@@ -1,5 +1,4 @@
 :root {
-  scrollbar-gutter: stable;
   font-family: 'DM Sans', sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -14,6 +13,7 @@
   --line: #cbdad6;
   --paper: #fff;
   --page-background: #eff5f3;
+  --nav-hover: #e4f0ed;
   --tile-fan-edge: #e4b75c;
   --topbar-height: 69px;
   color: var(--ink);
@@ -30,13 +30,17 @@ button {
   font: inherit;
 }
 .page-shell {
+  --page-gutter: 54px;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  max-width: 1180px;
-  margin: auto;
-  padding: 0 54px;
+}
+.topbar-inner,
+.page-shell > main,
+.page-footer {
+  width: min(1072px, calc(100% - 2 * var(--page-gutter)));
+  margin-inline: auto;
 }
 .page-shell > main {
   flex: 1;
@@ -45,16 +49,18 @@ button {
   position: sticky;
   top: 0;
   z-index: 20;
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
-  background: var(--page-background);
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
+  height: var(--topbar-height);
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
   font: 500 10px var(--mono);
   letter-spacing: 0.12em;
-  justify-content: flex-start;
-  gap: clamp(22px, 6vw, 80px);
-  height: var(--topbar-height);
+  gap: clamp(14px, 4vw, 56px);
+  height: 100%;
 }
 .brand {
   display: flex;
@@ -81,12 +87,13 @@ button {
   align-self: stretch;
   display: flex;
   align-items: stretch;
-  gap: clamp(14px, 3vw, 32px);
+  gap: clamp(2px, 1.2vw, 14px);
 }
 .desktop-navigation > a,
 .practice-navigation > button {
   display: flex;
   align-items: center;
+  padding: 0 clamp(8px, 1.45vw, 16px);
   color: #476561;
   text-decoration: none;
   white-space: nowrap;
@@ -101,6 +108,14 @@ button {
 .practice-navigation > button[data-active='true'] {
   color: var(--green);
 }
+.desktop-navigation > a:hover,
+.practice-navigation > button:hover {
+  background: var(--nav-hover);
+}
+.desktop-navigation > a:focus-visible,
+.practice-navigation > button:focus-visible {
+  outline-offset: -3px;
+}
 .desktop-navigation > a[aria-current='page'],
 .practice-navigation > button[data-active='true'] {
   border-bottom-color: var(--green);
@@ -111,7 +126,6 @@ button {
 }
 .practice-navigation > button {
   gap: 5px;
-  padding: 0;
   border: 0;
   border-bottom: 3px solid transparent;
   background: none;
@@ -153,7 +167,7 @@ button {
   background: #e4f0ed;
   color: var(--green);
 }
-.mobile-topbar {
+.mobile-topbar .topbar-inner {
   gap: 12px;
 }
 .mobile-menu-toggle {
@@ -197,22 +211,41 @@ button {
   background: var(--paper);
   box-shadow: 5px 0 18px #183b3920;
 }
-.mobile-sidebar a {
+.mobile-sidebar a,
+.mobile-sidebar button {
   display: flex;
   align-items: center;
+  width: 100%;
   min-height: 44px;
   padding: 9px 12px;
+  border: 0;
   border-radius: 5px;
   color: var(--ink);
   font: 650 15px 'DM Sans', system-ui, sans-serif;
   letter-spacing: 0;
   text-decoration: none;
 }
-.mobile-sidebar a:hover {
+.mobile-sidebar button {
+  justify-content: space-between;
+  background: transparent;
+  cursor: pointer;
+}
+.mobile-sidebar button .practice-nav-chevron {
+  margin-top: 0;
+  transform: rotate(-45deg);
+}
+.sidebar-practice-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mobile-sidebar a:hover,
+.mobile-sidebar button:hover {
   background: #f3f8f7;
 }
-.mobile-sidebar a[aria-current='page'] {
-  background: #e4f0ed;
+.mobile-sidebar a[aria-current='page'],
+.mobile-sidebar button[data-active='true'] {
+  background: var(--nav-hover);
   color: var(--green);
 }
 .intro {
@@ -585,7 +618,7 @@ button {
 }
 @media (max-width: 780px) {
   .page-shell {
-    padding: 0 28px;
+    --page-gutter: 28px;
   }
   .tile-groups {
     row-gap: 25px;
@@ -599,7 +632,7 @@ button {
 }
 @media (max-width: 480px) {
   .page-shell {
-    padding: 0 17px;
+    --page-gutter: 17px;
   }
   .workbench {
     padding: 18px 13px 10px;
@@ -703,6 +736,12 @@ button {
   border-bottom: 4px solid var(--tile-edge, #b6cdc6);
   border-radius: 4px;
   background: #fffefa;
+}
+.meld-slot.filled .tile-back {
+  background: var(--tile-edge);
+  box-shadow:
+    inset 1px 1px 2px #fff8,
+    inset -1px -1px 2px #5c3b1838;
 }
 .hand-tile,
 .meld-slot.filled {

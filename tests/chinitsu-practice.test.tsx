@@ -80,6 +80,28 @@ it('toggles navigation on narrow screens and closes it on Escape or selection', 
   expect(menu()).toHaveFocus();
 
   await user.keyboard('{Enter}');
+  expect(within(navigation()!).queryByRole('link', { name: 'Chinitsu Practice' })).not.toBeInTheDocument();
+  const practice = () => within(navigation()!).getByRole('button', { name: 'Practice' });
+  await user.tab();
+  await user.tab();
+  expect(practice()).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(window.location.pathname).toBe('/');
+  expect(within(navigation()!).getByRole('button', { name: '< Back' })).toHaveFocus();
+  expect(within(navigation()!).queryByRole('link', { name: 'Score Calculator' })).not.toBeInTheDocument();
+  await user.tab();
+  expect(within(navigation()!).getByRole('link', { name: 'Chinitsu Practice' })).toHaveFocus();
+  await user.tab({ shift: true });
+  await user.keyboard('{Enter}');
+  expect(practice()).toHaveFocus();
+  expect(within(navigation()!).queryByRole('button', { name: '< Back' })).not.toBeInTheDocument();
+
+  await user.keyboard('{Enter}{Escape}');
+  expect(navigation()).not.toBeInTheDocument();
+  expect(menu()).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(practice()).toBeVisible();
+  await user.click(practice());
   await user.click(within(navigation()!).getByRole('link', { name: 'Chinitsu Practice' }));
   expect(screen.getByRole('heading', { name: 'Chinitsu Practice' })).toBeVisible();
   expect(navigation()).not.toBeInTheDocument();
@@ -103,6 +125,7 @@ it('keeps focus in navigation across the breakpoint and recognizes a route with 
   const menu = screen.getByRole('button', { name: 'Menu' });
   expect(menu).toHaveFocus();
   await user.keyboard('{Enter}');
+  await user.click(practice());
   expect(screen.getByRole('link', { name: 'Chinitsu Practice' })).toHaveAttribute('aria-current', 'page');
 
   act(() => {
