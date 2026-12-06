@@ -1,4 +1,14 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEventHandler } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEventHandler,
+  type RefObject,
+} from 'react';
 import { BrowserRouter, Link, matchPath, NavLink, Route, Routes, useLocation } from 'react-router';
 import ChinitsuPractice from './ChinitsuPractice';
 import PracticeNavigation from './PracticeNavigation';
@@ -13,12 +23,6 @@ const practiceTools = [
 const tools = [scoreCalculator, ...practiceTools, scoringTables];
 const narrowNavigation = '(max-width: 560px)';
 
-function subscribeToNavigationWidth(onChange: () => void) {
-  const media = window.matchMedia?.(narrowNavigation);
-  media?.addEventListener('change', onChange);
-  return () => media?.removeEventListener('change', onChange);
-}
-
 function usesSidebar() {
   return window.matchMedia?.(narrowNavigation).matches ?? false;
 }
@@ -32,7 +36,7 @@ function Brand({ onClick }: { onClick?: MouseEventHandler<HTMLAnchorElement> }) 
   );
 }
 
-function MobileHeader({ pathname }: { pathname: string }) {
+function MobileHeader({ pathname, header }: { pathname: string; header: RefObject<HTMLElement | null> }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -51,7 +55,11 @@ function MobileHeader({ pathname }: { pathname: string }) {
 
   return (
     <header
+      ref={header}
       className="topbar mobile-topbar"
+      onClick={(event) => {
+        if (open && event.target === event.currentTarget) dismiss();
+      }}
       onKeyDown={(event) => {
         if (open && event.key === 'Escape') dismiss();
       }}
@@ -78,7 +86,14 @@ function MobileHeader({ pathname }: { pathname: string }) {
       {open && <div className="navigation-backdrop" aria-hidden="true" onClick={dismiss} />}
       <nav id={menuId} className="mobile-sidebar" aria-label="Main navigation" hidden={!open}>
         {tools.map(({ path, label }) => (
-          <NavLink key={path} to={path} end onClick={dismissOnCurrentLink}>{label}</NavLink>
+          <Link
+            key={path}
+            to={path}
+            aria-current={matchPath(path, pathname) ? 'page' : undefined}
+            onClick={dismissOnCurrentLink}
+          >
+            {label}
+          </Link>
         ))}
       </nav>
       <Brand onClick={dismissOnCurrentLink} />
@@ -87,11 +102,41 @@ function MobileHeader({ pathname }: { pathname: string }) {
 }
 
 function SiteHeader({ pathname }: { pathname: string }) {
-  const compact = useSyncExternalStore(subscribeToNavigationWidth, usesSidebar);
-  if (compact) return <MobileHeader key={pathname} pathname={pathname} />;
+  const header = useRef<HTMLElement>(null);
+  const focusAfterResize = useRef<'brand' | 'navigation' | null>(null);
+  const subscribeToWidth = useCallback((onChange: () => void) => {
+    const media = window.matchMedia?.(narrowNavigation);
+    function onWidthChange() {
+      const focused = document.activeElement;
+      if (focused && header.current?.contains(focused)) {
+        focusAfterResize.current = focused.matches('.brand') ? 'brand' : 'navigation';
+      }
+      onChange();
+    }
+    media?.addEventListener('change', onWidthChange);
+    return () => media?.removeEventListener('change', onWidthChange);
+  }, []);
+  const compact = useSyncExternalStore(subscribeToWidth, usesSidebar);
+
+  useLayoutEffect(() => {
+    const previousFocus = focusAfterResize.current;
+    focusAfterResize.current = null;
+    if (!previousFocus) return;
+
+    const brand = header.current?.querySelector<HTMLElement>('.brand');
+    const navigationSelector = compact
+      ? '.mobile-menu-toggle'
+      : '.desktop-navigation > [aria-current="page"], .practice-navigation > [data-active="true"]';
+    const nextFocus = previousFocus === 'brand'
+      ? brand
+      : header.current?.querySelector<HTMLElement>(navigationSelector) ?? brand;
+    nextFocus?.focus({ preventScroll: true });
+  }, [compact]);
+
+  if (compact) return <MobileHeader key={pathname} pathname={pathname} header={header} />;
 
   return (
-    <header className="topbar">
+    <header ref={header} className="topbar">
       <Brand />
       <nav className="desktop-navigation" aria-label="Main navigation">
         <NavLink to={scoreCalculator.path} end>{scoreCalculator.label}</NavLink>

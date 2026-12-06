@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -70,6 +70,11 @@ it('toggles navigation on narrow screens and closes it on Escape or selection', 
   await user.click(menu());
   expect(navigation()).not.toBeInTheDocument();
 
+  await user.click(menu());
+  fireEvent.click(screen.getByRole('banner'));
+  expect(navigation()).not.toBeInTheDocument();
+  expect(menu()).toHaveFocus();
+
   await user.keyboard('{Enter}{Escape}');
   expect(navigation()).not.toBeInTheDocument();
   expect(menu()).toHaveFocus();
@@ -79,6 +84,32 @@ it('toggles navigation on narrow screens and closes it on Escape or selection', 
   expect(screen.getByRole('heading', { name: 'Chinitsu Practice' })).toBeVisible();
   expect(navigation()).not.toBeInTheDocument();
   expect(screen.getByRole('main')).toHaveFocus();
+});
+
+it('keeps focus in navigation across the breakpoint and recognizes a route with a trailing slash', async () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal('matchMedia', () => media);
+  window.history.replaceState(null, '', '/practice/chinitsu/');
+  const user = userEvent.setup();
+  render(<App />);
+
+  const practice = () => screen.getByRole('button', { name: 'Practice' });
+  practice().focus();
+  act(() => {
+    media.matches = true;
+    media.dispatchEvent(new Event('change'));
+  });
+
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  expect(menu).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('link', { name: 'Chinitsu Practice' })).toHaveAttribute('aria-current', 'page');
+
+  act(() => {
+    media.matches = false;
+    media.dispatchEvent(new Event('change'));
+  });
+  expect(practice()).toHaveFocus();
 });
 
 it('lets the player skip, reveals all nine ranks after a discard, and preserves the answer across suits', async () => {
