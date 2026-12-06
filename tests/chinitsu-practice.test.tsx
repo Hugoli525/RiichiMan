@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
 
-afterEach(() => window.history.replaceState(null, '', '/'));
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+});
 
 it('opens the second navigation item on hover or keyboard activation', async () => {
   const user = userEvent.setup();
@@ -43,6 +46,39 @@ it('opens the second navigation item on hover or keyboard activation', async () 
   await user.keyboard('{Enter}{Tab}{Enter}');
   expect(currentPractice).toHaveFocus();
   expect(currentPractice).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('toggles navigation on narrow screens and closes it on Escape or selection', async () => {
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: true,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const user = userEvent.setup();
+  render(<App />);
+
+  const menu = () => screen.getByRole('button', { name: 'Menu' });
+  const navigation = () => screen.queryByRole('navigation', { name: 'Main navigation' });
+  expect(menu()).toHaveAttribute('aria-expanded', 'false');
+  expect(navigation()).not.toBeInTheDocument();
+
+  await user.click(menu());
+  expect(menu()).toHaveAttribute('aria-expanded', 'true');
+  expect(within(navigation()!).getByRole('link', { name: 'Score Calculator' }))
+    .toHaveAttribute('aria-current', 'page');
+  await user.click(menu());
+  expect(navigation()).not.toBeInTheDocument();
+
+  await user.keyboard('{Enter}{Escape}');
+  expect(navigation()).not.toBeInTheDocument();
+  expect(menu()).toHaveFocus();
+
+  await user.keyboard('{Enter}');
+  await user.click(within(navigation()!).getByRole('link', { name: 'Chinitsu Practice' }));
+  expect(screen.getByRole('heading', { name: 'Chinitsu Practice' })).toBeVisible();
+  expect(navigation()).not.toBeInTheDocument();
+  expect(screen.getByRole('main')).toHaveFocus();
 });
 
 it('lets the player skip, reveals all nine ranks after a discard, and preserves the answer across suits', async () => {

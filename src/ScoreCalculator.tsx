@@ -3,6 +3,7 @@ import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/reac
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { getTile, TILE_BACK_IMAGE_SRC, TILE_GROUPS, type TileDefinition } from './tiles';
 import TileFace from './TileFace';
+import YakuName from './YakuName';
 import {
   expectedConcealedTileCount,
   meldLabel,
@@ -439,7 +440,7 @@ function ScorePanel({ result }: { result: ScoreResult }) {
               <ul className="yaku-list">
                 {result.yaku.map((yaku, index) => (
                   <li key={`${yaku.name}-${index}`}>
-                    <span>{yaku.name}</span>
+                    <YakuName name={yaku.name} />{' '}
                     <strong>{yaku.yakuman ? 'Yakuman' : `${yaku.han} han`}</strong>
                   </li>
                 ))}

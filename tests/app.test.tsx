@@ -184,8 +184,8 @@ describe('tile builder interface', () => {
     fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
 
     const score = within(screen.getByRole('region', { name: 'Legal winning hand' }));
-    expect(score.getByText('Daisangen')).toBeInTheDocument();
-    expect(score.getByText('Tsuuiisou')).toBeInTheDocument();
+    expect(score.getByText('Daisangen').closest('li')).toHaveTextContent(/Big Three Dragons\s+Daisangen/);
+    expect(score.getByText('Tsuuiisou').closest('li')).toHaveTextContent(/All Honours\s+Tsuuiisou/);
     expect(score.getByText('capped at yakuman')).toBeInTheDocument();
     expect(score.getByText(`${(32000).toLocaleString()} points`)).toBeInTheDocument();
   });
@@ -211,6 +211,10 @@ describe('tile builder interface', () => {
     expect(score.getByText(String(han))).toBeInTheDocument();
     expect(score.getByText('Sanbaiman')).toBeInTheDocument();
     expect(score.getByText(`${(24000).toLocaleString()} points`)).toBeInTheDocument();
+    expect(score.getByText('Chinitsu').closest('li')).toHaveTextContent(/Full Flush\s+Chinitsu/);
+    if (riichi === 'riichi') {
+      expect(score.getByText('Riichi').closest('li')).toHaveTextContent(/^Riichi\s+1 han$/);
+    }
     if (capped) expect(score.getByText('capped at sanbaiman')).toBeInTheDocument();
     else expect(score.queryByText('capped at sanbaiman')).toBeNull();
   });

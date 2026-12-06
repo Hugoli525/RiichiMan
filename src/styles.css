@@ -13,35 +13,48 @@
   --green: #125951;
   --line: #cbdad6;
   --paper: #fff;
+  --page-background: #eff5f3;
+  --tile-fan-edge: #e4b75c;
+  --topbar-height: 69px;
   color: var(--ink);
-  background: #eff5f3;
+  background: var(--page-background);
+  scroll-padding-top: calc(var(--topbar-height) + 8px);
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background: #eff5f3;
 }
 button {
   font: inherit;
 }
 .page-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
   max-width: 1180px;
   margin: auto;
   padding: 0 54px;
 }
+.page-shell > main {
+  flex: 1;
+}
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
+  background: var(--page-background);
   border-bottom: 1px solid var(--line);
   font: 500 10px var(--mono);
   letter-spacing: 0.12em;
   justify-content: flex-start;
   gap: clamp(22px, 6vw, 80px);
-  height: 69px;
+  height: var(--topbar-height);
 }
 .brand {
   display: flex;
@@ -64,13 +77,13 @@ button {
   border-radius: 5px;
   font: bold 20px/1 serif;
 }
-.topbar nav {
+.desktop-navigation {
   align-self: stretch;
   display: flex;
   align-items: stretch;
   gap: clamp(14px, 3vw, 32px);
 }
-.topbar nav > a,
+.desktop-navigation > a,
 .practice-navigation > button {
   display: flex;
   align-items: center;
@@ -81,14 +94,14 @@ button {
   letter-spacing: 0;
   border-bottom: 3px solid transparent;
 }
-.topbar nav > a:hover,
-.topbar nav > a[aria-current='page'],
+.desktop-navigation > a:hover,
+.desktop-navigation > a[aria-current='page'],
 .practice-navigation > button:hover,
 .practice-navigation > button[aria-expanded='true'],
 .practice-navigation > button[data-active='true'] {
   color: var(--green);
 }
-.topbar nav > a[aria-current='page'],
+.desktop-navigation > a[aria-current='page'],
 .practice-navigation > button[data-active='true'] {
   border-bottom-color: var(--green);
 }
@@ -140,21 +153,65 @@ button {
   background: #e4f0ed;
   color: var(--green);
 }
-@media (max-width: 560px) {
-  .topbar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 6px;
-    height: auto;
-    padding-top: 12px;
-  }
-  .topbar nav {
-    gap: clamp(8px, 3vw, 16px);
-  }
-  .topbar nav > a,
-  .practice-navigation > button {
-    min-height: 42px;
-  }
+.mobile-topbar {
+  gap: 12px;
+}
+.mobile-menu-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--green);
+  background: var(--paper);
+  cursor: pointer;
+}
+.mobile-menu-toggle:hover,
+.mobile-menu-toggle[aria-expanded='true'] {
+  background: #e4f0ed;
+}
+.mobile-menu-toggle span {
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 0 -5px currentColor, 0 5px currentColor;
+}
+.navigation-backdrop,
+.mobile-sidebar {
+  position: fixed;
+  inset-block: var(--topbar-height) 0;
+  inset-inline-start: 0;
+}
+.navigation-backdrop {
+  inset-inline-end: 0;
+  background: #183b3959;
+}
+.mobile-sidebar {
+  width: min(280px, 85vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 5px 0 18px #183b3920;
+}
+.mobile-sidebar a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 5px;
+  color: var(--ink);
+  font: 650 15px 'DM Sans', system-ui, sans-serif;
+  letter-spacing: 0;
+  text-decoration: none;
+}
+.mobile-sidebar a:hover,
+.mobile-sidebar a[aria-current='page'] {
+  background: #e4f0ed;
+  color: var(--green);
 }
 .intro {
   display: flex;
@@ -192,7 +249,7 @@ button {
   padding: 5px;
   border-radius: 8%;
   border: 1px solid #adc2bd;
-  border-bottom: 5px solid #e4b75c;
+  border-bottom: 5px solid var(--tile-fan-edge);
   box-shadow: 0 4px 6px #183b391a;
 }
 .intro-tiles img:first-child {
@@ -636,8 +693,18 @@ button {
   height: 100%;
   object-fit: contain;
 }
+.practice-tile .tile-face,
+.hand-tile .tile-face,
+.meld-slot.filled .tile-face {
+  padding: 4px 3px;
+  border: 0;
+  border-bottom: 4px solid var(--tile-edge, #b6cdc6);
+  border-radius: 4px;
+  background: #fffefa;
+}
 .hand-tile,
 .meld-slot.filled {
+  --tile-edge: var(--tile-fan-edge);
   cursor: grab;
   touch-action: none;
 }
@@ -928,6 +995,23 @@ button {
   border-bottom: 1px solid #e5e1d7;
   color: #62675d;
   font-size: 11px;
+}
+.yaku-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+.yaku-romaji {
+  color: #476561;
+  font-size: 11px;
+  font-weight: 500;
+}
+.yaku-list li > strong {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .indicator-list button {
   border: 0;
