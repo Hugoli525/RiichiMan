@@ -1,0 +1,74 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it } from 'vitest';
+import App from '../src/App';
+
+afterEach(() => window.history.replaceState(null, '', '/'));
+
+it('opens the second navigation item on hover or keyboard activation', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  const practice = navigation.getByRole('button', { name: 'Practice' });
+  expect(practice).toHaveAttribute('aria-expanded', 'false');
+  await user.hover(practice);
+  const link = navigation.getByRole('link', { name: 'Chinitsu Practice' });
+  await user.hover(link);
+  expect(link).toBeVisible();
+  await user.unhover(link);
+  expect(practice).toHaveAttribute('aria-expanded', 'false');
+
+  await user.tab();
+  await user.tab();
+  expect(navigation.getByRole('link', { name: 'Score Calculator' })).toHaveFocus();
+  await user.tab();
+  expect(practice).toHaveFocus();
+  await user.keyboard('{Enter}{Tab}');
+  expect(link).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(practice).toHaveFocus();
+  expect(practice).toHaveAttribute('aria-expanded', 'false');
+
+  await user.keyboard('{Enter}{Tab}{Enter}');
+  expect(window.location.pathname).toBe('/practice/chinitsu');
+  expect(screen.getByRole('heading', { name: 'Chinitsu Practice' })).toBeVisible();
+});
+
+it('lets the player skip, reveals all nine ranks after a discard, and preserves the answer across suits', async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, '', '/practice/chinitsu');
+  render(<App />);
+
+  const hand = within(screen.getByRole('region', { name: 'Your hand' }));
+  const tiles = () => hand.getAllByRole('button', { name: /^Discard / });
+  const ranks = () => tiles().map((tile) => tile.getAttribute('aria-label')!.split(' ')[1]);
+  const next = hand.getByRole('button', { name: 'Next Hand' });
+  const startingRanks = ranks();
+  expect(startingRanks).toHaveLength(14);
+  expect(hand.getByRole('radio', { name: 'Manzu' })).toBeChecked();
+  await user.click(hand.getByRole('radio', { name: 'Souzu' }));
+  expect(ranks()).toEqual(startingRanks);
+  await user.click(next);
+  const currentRanks = ranks();
+  expect(currentRanks).not.toEqual(startingRanks);
+  expect(hand.getByRole('radio', { name: 'Souzu' })).toBeChecked();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+  await user.click(tiles()[0]!);
+  const results = within(screen.getByRole('table', { name: 'Discard results' }));
+  expect(results.getAllByRole('rowheader')).toHaveLength(9);
+  const selectedRow = results.getByText('Your discard').closest('tr')!;
+  expect(within(selectedRow).getByRole('img', { name: `${currentRanks[0]} Sou` })).toBeVisible();
+  expect(selectedRow).toHaveAttribute('data-result', within(selectedRow).queryByText('Best') ? 'best' : 'incorrect');
+  const bestCount = results.getAllByText('Best').length;
+  await user.click(hand.getByRole('radio', { name: 'Pinzu' }));
+  expect(ranks()).toEqual(currentRanks);
+  expect(results.getByText('Your discard')).toBeVisible();
+  expect(results.getAllByText('Best')).toHaveLength(bestCount);
+  expect(results.getByRole('rowheader', { name: /^1 Pin\b/ })).toBeVisible();
+  await user.click(next);
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(ranks()).not.toEqual(currentRanks);
+  expect(hand.getByRole('radio', { name: 'Pinzu' })).toBeChecked();
+});

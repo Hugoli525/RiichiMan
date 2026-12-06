@@ -69,7 +69,8 @@ button {
   align-items: stretch;
   gap: clamp(14px, 3vw, 32px);
 }
-.topbar nav a {
+.topbar nav > a,
+.practice-navigation > button {
   display: flex;
   align-items: center;
   color: #476561;
@@ -79,14 +80,66 @@ button {
   letter-spacing: 0;
   border-bottom: 3px solid transparent;
 }
-.topbar nav a:hover,
-.topbar nav a[aria-current='page'] {
+.topbar nav > a:hover,
+.topbar nav > a[aria-current='page'],
+.practice-navigation > button:hover,
+.practice-navigation > button[aria-expanded='true'],
+.practice-navigation > button[data-active='true'] {
   color: var(--green);
 }
-.topbar nav a[aria-current='page'] {
+.topbar nav > a[aria-current='page'],
+.practice-navigation > button[data-active='true'] {
   border-bottom-color: var(--green);
 }
-@media (max-width: 480px) {
+.practice-navigation {
+  position: relative;
+  display: flex;
+}
+.practice-navigation > button {
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  cursor: pointer;
+}
+.practice-nav-chevron {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.practice-navigation ul {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  min-width: max-content;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 5px 18px #183b3920;
+  list-style: none;
+}
+.practice-navigation a {
+  display: block;
+  padding: 11px 13px;
+  border-radius: 5px;
+  color: var(--ink);
+  font: 650 14px 'DM Sans', system-ui, sans-serif;
+  letter-spacing: 0;
+  text-decoration: none;
+}
+.practice-navigation a:hover,
+.practice-navigation a[aria-current='page'] {
+  background: #e4f0ed;
+  color: var(--green);
+}
+@media (max-width: 560px) {
   .topbar {
     align-items: flex-start;
     flex-direction: column;
@@ -94,7 +147,11 @@ button {
     height: auto;
     padding-top: 12px;
   }
-  .topbar nav a {
+  .topbar nav {
+    gap: clamp(8px, 3vw, 16px);
+  }
+  .topbar nav > a,
+  .practice-navigation > button {
     min-height: 42px;
   }
 }

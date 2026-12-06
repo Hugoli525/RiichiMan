@@ -1,6 +1,6 @@
 # RiichiMan
 
-Terms for the Japanese mahjong hand-building and scoring domain.
+Terms for Japanese mahjong hand-building, scoring, and practice.
 
 ## Tiles
 
@@ -38,6 +38,9 @@ _Avoid_: tile group, set
 
 ## Scoring
 
+**Chinitsu**:
+A yaku for a winning hand made entirely of tiles from a single numbered suit.
+
 **Kiriage Mangan**:
 The rule that awards Mangan payments to 4 han 30 fu and 3 han 60 fu hands.
 
@@ -49,3 +52,17 @@ The highest payment tier in RiichiMan's preset. One or more **Yakuman** earn the
 
 **Sanbaiman**:
 The highest payment tier for a hand scored by han in RiichiMan's preset. It starts at 11 han.
+
+## Practice
+
+**Tenpai**:
+The state of a hand that is one tile away from a winning shape.
+
+**Wait**:
+A **Tile identity** that completes the winning shape of a hand in **Tenpai**.
+
+**Remaining copies**:
+Copies of a **Tile identity** that are unaccounted for among the tiles a player can see, including their hand and any discards.
+
+**Best discard**:
+A discard that leaves a hand in **Tenpai** with the highest total of **Remaining copies** across its **Waits**. Multiple discards can share the highest total.

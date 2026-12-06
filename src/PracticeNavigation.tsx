@@ -1,0 +1,72 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { NavLink } from 'react-router';
+
+export default function PracticeNavigation({
+  tools,
+  active,
+}: {
+  tools: readonly { path: string; label: string }[];
+  active: boolean;
+}) {
+  const [openedBy, setOpenedBy] = useState<'hover' | 'activation' | null>(null);
+  const disclosure = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+
+  useEffect(() => {
+    if (!openedBy) return;
+
+    function dismissOutside(event: PointerEvent) {
+      if (!disclosure.current?.contains(event.target as Node)) setOpenedBy(null);
+    }
+
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (disclosure.current?.contains(document.activeElement)) trigger.current?.focus();
+      setOpenedBy(null);
+    }
+
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [openedBy]);
+
+  return (
+    <div
+      className="practice-navigation"
+      ref={disclosure}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== 'touch') setOpenedBy((current) => current ?? 'hover');
+      }}
+      onPointerLeave={() => {
+        if (disclosure.current?.contains(document.activeElement)) return;
+        setOpenedBy((current) => current === 'hover' ? null : current);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpenedBy(null);
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        data-active={active}
+        aria-expanded={openedBy !== null}
+        aria-controls={listId}
+        onClick={() => setOpenedBy((current) => current === 'activation' ? null : 'activation')}
+      >
+        Practice
+        <span className="practice-nav-chevron" aria-hidden="true" />
+      </button>
+      <ul id={listId} hidden={!openedBy}>
+        {tools.map(({ path, label }) => (
+          <li key={path}>
+            <NavLink to={path} end onClick={() => setOpenedBy(null)}>{label}</NavLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
