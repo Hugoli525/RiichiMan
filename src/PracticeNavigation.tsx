@@ -67,7 +67,8 @@ export default function PracticeNavigation({
               to={path}
               end
               onClick={(event) => {
-                if (event.currentTarget.getAttribute('aria-current') === 'page') trigger.current?.focus();
+                if (event.currentTarget.getAttribute('aria-current') !== 'page') return;
+                trigger.current?.focus();
                 setOpenedBy(null);
               }}
             >

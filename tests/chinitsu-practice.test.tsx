@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it } from 'vitest';
 import App from '../src/App';
@@ -16,6 +16,10 @@ it('opens the second navigation item on hover or keyboard activation', async () 
   const link = navigation.getByRole('link', { name: 'Chinitsu Practice' });
   await user.hover(link);
   expect(link).toBeVisible();
+  // Prevent jsdom's native navigation while checking that the source menu stays open.
+  window.addEventListener('click', (event) => event.preventDefault(), { once: true });
+  fireEvent.click(link, { ctrlKey: true });
+  expect(practice).toHaveAttribute('aria-expanded', 'true');
   await user.unhover(link);
   expect(practice).toHaveAttribute('aria-expanded', 'false');
 
