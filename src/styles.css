@@ -537,11 +537,6 @@ button {
 .group-dot.honors {
   background: #a1967b;
 }
-.group-count {
-  margin-left: auto;
-  color: #9b9c91;
-  font-size: 9px;
-}
 .tile-grid {
   display: flex;
   flex-wrap: wrap;
@@ -734,6 +729,9 @@ button {
 .meld-slot.filled .tile-face {
   padding: 4px 3px;
   border: 0;
+  box-shadow:
+    inset 1px 1px 2px #fff8,
+    inset -1px -1px 2px #5c3b1838;
   border-bottom: 4px solid var(--tile-edge, #b6cdc6);
   border-radius: 4px;
   background: #fffefa;

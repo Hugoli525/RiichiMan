@@ -90,7 +90,6 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
             <h3 id={`group-${groupIndex}`}>
               <span className={`group-dot ${name.toLowerCase()}`} />
               {name}
-              <span className="group-count">{name === 'Honors' ? '07' : '09'}</span>
             </h3>
             <div className={name === 'Honors' ? 'tile-grid honor-grid' : 'tile-grid'}>
               {tiles.map((tile) => (
@@ -257,7 +256,7 @@ function MeldCard({
       className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
     >
       <div className="meld-card-heading">
-        <h3><span className="sr-only">Meld </span>{String(index + 1).padStart(2, '0')}</h3>
+        <h3>Meld {index + 1}</h3>
         <select
           className="meld-type-select"
           aria-label={`Meld ${index + 1} type`}
@@ -826,7 +825,6 @@ export default function ScoreCalculator() {
             <button type="button" className="confirm-button" onClick={confirmHand}>
               Confirm Hand
             </button>
-            <p>Validation uses the concealed count shown above and treats each kan as one meld group.</p>
           </div>
           {scoreResult && <ScorePanel result={scoreResult} />}
         </section>
