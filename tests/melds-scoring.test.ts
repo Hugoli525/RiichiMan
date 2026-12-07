@@ -207,6 +207,46 @@ describe('winning structure and scoring', () => {
     expect(result.yaku.map((yaku) => yaku.name)).toContain('Pinfu');
   });
 
+  it('chooses the sequence placement when it preserves Sanankou on ron', () => {
+    const state: HandState = {
+      concealed: handTiles([
+        'm2', 'm2', 'm2', 'm2', 'm3', 'm4', 'p5', 'p5', 'p5', 's7', 's7', 's7', 'east', 'east',
+      ]),
+      melds: [],
+    };
+
+    const result = validateAndScore(state, { ...baseContext('m2'), riichi: 'riichi' });
+
+    expect(result).toMatchObject({
+      yaku: [{ name: 'Riichi', han: 1 }, { name: 'Sanankou', han: 2 }],
+      fu: 50,
+      payments: { ron: 6400, total: 6400 },
+    });
+    expect(result.fuBreakdown.filter((item) => item.name.endsWith('triplet'))).toEqual([
+      { name: 'Concealed triplet', fu: 4 },
+      { name: 'Concealed triplet', fu: 4 },
+      { name: 'Concealed triplet', fu: 4 },
+    ]);
+  });
+
+  it('awards open-triplet fu when ron must complete the triplet', () => {
+    const state: HandState = {
+      concealed: handTiles([
+        'm2', 'm2', 'm2', 'm3', 'm4', 'm5', 'p5', 'p5', 'p5', 's7', 's7', 's7', 'east', 'east',
+      ]),
+      melds: [],
+    };
+
+    const result = validateAndScore(state, { ...baseContext('m2'), riichi: 'riichi' });
+
+    expect(result).toMatchObject({
+      yaku: [{ name: 'Riichi', han: 1 }],
+      fu: 50,
+      payments: { ron: 1600, total: 1600 },
+    });
+    expect(result.fuBreakdown).toContainEqual({ name: 'Open triplet', fu: 2 });
+  });
+
   it('reports a complete shape separately when scoring inputs are missing', () => {
     const state: HandState = {
       concealed: handTiles([
@@ -388,6 +428,22 @@ describe('winning structure and scoring', () => {
       fu: 25,
       limit: 'Haneman',
       payments: { ron: 12000, total: 12000 },
+    });
+  });
+
+  it('chooses the higher-paying Ryanpeikou shape when Seven Pairs also fits', () => {
+    const state: HandState = {
+      concealed: handTiles([
+        'm1', 'm1', 'm2', 'm2', 'm3', 'm3', 'p4', 'p4', 'p5', 'p5', 'p6', 'p6', 's7', 's7',
+      ]),
+      melds: [],
+    };
+
+    expect(validateAndScore(state, baseContext('m1'))).toMatchObject({
+      selectedShape: 'Four sets and a pair',
+      yaku: [{ name: 'Pinfu', han: 1 }, { name: 'Ryanpeikou', han: 3 }],
+      fu: 30,
+      payments: { ron: 8000, total: 8000 },
     });
   });
 
