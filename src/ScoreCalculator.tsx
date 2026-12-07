@@ -2,6 +2,7 @@ import { useReducer, useState, type Dispatch } from 'react';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { getTile, TILE_GROUPS, type TileDefinition } from './tiles';
+import { createHandTile, newInstanceId } from './hand';
 import TileFace from './TileFace';
 import YakuName from './YakuName';
 import {
@@ -497,13 +498,7 @@ type CalculatorAction = HandEdit
 
 function calculatorReducer(current: CalculatorState, action: CalculatorAction): CalculatorState {
   if (action.type === 'confirm-hand') {
-    return {
-      ...current,
-      scoreResult: action.result,
-      message: action.result.legalWin
-        ? 'Hand confirmed: legal win.'
-        : 'Hand checked. Review the validation details below.',
-    };
+    return { ...current, scoreResult: action.result, message: '' };
   }
   if (action.type === 'scoring-input-changed') return { ...current, scoreResult: null };
 
@@ -512,17 +507,21 @@ function calculatorReducer(current: CalculatorState, action: CalculatorAction): 
   return {
     editor: state,
     scoreResult: invalidateScore ? null : current.scoreResult,
-    message: feedback ? editMessage(feedback) : current.message,
+    message: feedback ? editMessage(feedback) : invalidateScore ? '' : current.message,
   };
 }
 
 export default function ScoreCalculator() {
-  const [{ editor, scoreResult, message }, dispatchHand] = useReducer(
+  const [{ editor, scoreResult, message: editFeedback }, dispatchHand] = useReducer(
     calculatorReducer,
     undefined,
     () => ({ editor: emptyHandEditor(), scoreResult: null, message: '' }),
   );
   const { hand: state, activeMeldId, winningTileId } = editor;
+  const scoreFeedback = scoreResult?.legalWin
+    ? 'Hand confirmed: legal win.'
+    : 'Hand checked. Review the validation details below.';
+  const message = editFeedback || (scoreResult ? scoreFeedback : '');
   const [newMeldType, setNewMeldType] = useState<MeldType>('chi');
   const [scoreContext, setScoreContext] = useState<ScoreContext>(emptyScoreContext);
   const expectedCount = expectedConcealedTileCount(state.melds.length);
@@ -550,7 +549,9 @@ export default function ScoreCalculator() {
     const { source, destination } = drop;
 
     if (source.kind === 'palette-tile') {
-      if (destination) dispatchHand({ type: 'place-tile', tileId: source.tileId, group: destination.group });
+      if (destination) {
+        dispatchHand({ type: 'place-tile', tile: createHandTile(source.tileId), group: destination.group });
+      }
       return;
     }
 
@@ -622,7 +623,10 @@ export default function ScoreCalculator() {
             </button>
           </div>
         </section>
-        <TileWall add={(tileId) => dispatchHand({ type: 'add-wall-tile', tileId })} activeMeld={Boolean(activeMeldId)} />
+        <TileWall
+          add={(tileId) => dispatchHand({ type: 'add-wall-tile', tile: createHandTile(tileId) })}
+          activeMeld={Boolean(activeMeldId)}
+        />
         <section className="melds-section" aria-labelledby="melds-heading">
           <div className="melds-title-row">
             <div>
@@ -670,7 +674,7 @@ export default function ScoreCalculator() {
             </select>
             <button
               type="button"
-              onClick={() => dispatchHand({ type: 'create-meld', meldType: newMeldType })}
+              onClick={() => dispatchHand({ type: 'create-meld', meldType: newMeldType, id: newInstanceId('meld') })}
               disabled={state.melds.length >= 4}
             >
               Add meld

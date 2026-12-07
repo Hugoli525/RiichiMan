@@ -122,9 +122,11 @@ describe('tile builder interface', () => {
     const confirmHand = screen.getByRole('button', { name: /Confirm Hand/ });
     fireEvent.click(confirmHand);
     expect(screen.getByText(`${(1300).toLocaleString()} points`)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Hand confirmed: legal win.');
 
     const fivePin = within(winningTile).getByRole<HTMLOptionElement>('option', { name: '5 Pin' });
     fireEvent.change(winningTile, { target: { value: fivePin.value } });
+    expect(screen.getByRole('status')).not.toHaveTextContent('Hand confirmed: legal win.');
     fireEvent.click(confirmHand);
     expect(screen.getByText(`${(2000).toLocaleString()} points`)).toBeInTheDocument();
 

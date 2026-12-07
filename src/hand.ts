@@ -25,6 +25,10 @@ export function newInstanceId(prefix: string) {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`;
 }
 
+export function createHandTile(tileId: string): HandTile {
+  return { tileId, instanceId: newInstanceId(tileId) };
+}
+
 export function removeTile(hand: HandTile[], instanceId: string): HandTile[] {
   const remaining = hand.filter((tile) => tile.instanceId !== instanceId);
   return remaining.length === hand.length ? hand : remaining;

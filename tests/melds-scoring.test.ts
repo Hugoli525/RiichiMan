@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HandTile } from '../src/hand';
+import { createHandTile, type HandTile } from '../src/hand';
 import { expectedConcealedTileCount, meldSize, validateMeld, type Meld } from '../src/mahjong/melds';
 import { editHand, emptyHandEditor, type HandEdit, type HandState } from '../src/mahjong/state';
 import { validateAndScore, type ScoreContext } from '../src/mahjong/scoring';
@@ -68,9 +68,9 @@ describe('open melds', () => {
       ...emptyHandEditor(),
       hand: { concealed: handTiles(['m5r', 'm5', 'm5']), melds: [meld('m', 'pon', [])] },
     };
-    const { state } = editHand(editor, { type: 'place-tile', group: 'm', tileId: 'm5' });
+    const { state } = editHand(editor, { type: 'place-tile', group: 'm', tile: createHandTile('m5') });
     expect(state.hand.melds[0]?.tiles).toHaveLength(1);
-    expect(editHand(state, { type: 'add-wall-tile', tileId: 'm5' })).toEqual({
+    expect(editHand(state, { type: 'add-wall-tile', tile: createHandTile('m5') })).toEqual({
       state,
       invalidateScore: false,
       feedback: { type: 'rejected', reason: 'copy-limit' },
@@ -82,7 +82,7 @@ describe('open melds', () => {
       ...emptyHandEditor(),
       hand: { concealed: handTiles(['s5r']), melds: [meld('p', 'pon', [])] },
     };
-    expect(editHand(state, { type: 'place-tile', group: 'p', tileId: 's5r' })).toEqual({
+    expect(editHand(state, { type: 'place-tile', group: 'p', tile: createHandTile('s5r') })).toEqual({
       state,
       invalidateScore: false,
       feedback: { type: 'rejected', reason: 'duplicate-red-five' },
@@ -90,9 +90,9 @@ describe('open melds', () => {
   });
 
   it('keeps a red five face-up by default when building an ankan', () => {
-    let { state } = editHand(emptyHandEditor(), { type: 'create-meld', meldType: 'ankan' });
+    let { state } = editHand(emptyHandEditor(), { type: 'create-meld', meldType: 'ankan', id: 'a' });
     for (const tileId of ['m5r', 'm5', 'm5', 'm5']) {
-      state = editHand(state, { type: 'add-wall-tile', tileId }).state;
+      state = editHand(state, { type: 'add-wall-tile', tile: createHandTile(tileId) }).state;
     }
     expect(state.hand.melds[0]?.tiles.map((tile) => tile.tileId)).toEqual(['m5', 'm5r', 'm5', 'm5']);
   });

@@ -1,5 +1,5 @@
 import { getTile } from '../tiles';
-import { checkTileAdmission, newInstanceId, type HandTile, removeTile } from '../hand';
+import { checkTileAdmission, type HandTile, removeTile } from '../hand';
 import { meldSize, type Meld, type MeldType } from './melds';
 
 export interface HandState {
@@ -13,11 +13,11 @@ export type TileInsertion = { targetInstanceId: string; placement: 'before' | 'a
 
 type EditRejection = Exclude<ReturnType<typeof checkTileAdmission>, 'ok'> | 'meld-full' | 'meld-limit';
 
-type HandChange =
-  | { type: 'place-tile'; group: TileGroupId; tileId: string }
+export type HandEdit =
+  | { type: 'place-tile'; group: TileGroupId; tile: HandTile }
   | { type: 'remove-tile'; group: TileGroupId; instanceId: string; dropped?: boolean }
   | { type: 'clear-concealed' }
-  | { type: 'create-meld'; meldType: MeldType; id?: string }
+  | { type: 'create-meld'; meldType: MeldType; id: string }
   | { type: 'remove-meld'; meldId: string }
   | { type: 'change-meld-type'; meldId: string; meldType: MeldType }
   | {
@@ -26,7 +26,11 @@ type HandChange =
       from: TileGroupId;
       to: TileGroupId;
       insertion?: TileInsertion;
-    };
+    }
+  | { type: 'add-wall-tile'; tile: HandTile }
+  | { type: 'select-concealed' }
+  | { type: 'toggle-active-meld'; meldId: string }
+  | { type: 'select-winning-tile'; tileId: string };
 
 function reorderTiles(
   tiles: HandTile[],
@@ -59,7 +63,7 @@ function tileGroupIsFull(state: HandState, group: TileGroupId) {
   return !meld || meld.tiles.length >= meldSize(meld.type);
 }
 
-function moveTile(state: HandState, action: Extract<HandChange, { type: 'move-tile' }>): HandState | EditRejection {
+function moveTile(state: HandState, action: Extract<HandEdit, { type: 'move-tile' }>): HandState | EditRejection {
   const { instanceId, from, to, insertion } = action;
   if (from !== to && tileGroupIsFull(state, to)) return 'meld-full';
   const tilesIn = (group: TileGroupId) =>
@@ -96,13 +100,12 @@ function moveTile(state: HandState, action: Extract<HandChange, { type: 'move-ti
   };
 }
 
-function addTileToGroup(state: HandState, tileId: string, group: TileGroupId): HandState | EditRejection {
+function addTileToGroup(state: HandState, tile: HandTile, group: TileGroupId): HandState | EditRejection {
   const allTiles = [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)];
-  const admission = checkTileAdmission(allTiles, tileId);
+  const admission = checkTileAdmission(allTiles, tile.tileId);
   if (admission !== 'ok') return admission;
   if (tileGroupIsFull(state, group)) return 'meld-full';
 
-  const tile = { tileId, instanceId: newInstanceId(tileId) };
   if (group === null) return { ...state, concealed: [...state.concealed, tile] };
   return {
     ...state,
@@ -112,52 +115,16 @@ function addTileToGroup(state: HandState, tileId: string, group: TileGroupId): H
   };
 }
 
-function applyHandChange(state: HandState, action: HandChange): HandState | EditRejection {
-  switch (action.type) {
-    case 'place-tile':
-      return addTileToGroup(state, action.tileId, action.group);
-    case 'clear-concealed':
-      return state.concealed.length ? { ...state, concealed: [] } : state;
-    case 'create-meld':
-      if (state.melds.length >= 4) return 'meld-limit';
-      return {
-        ...state,
-        melds: [
-          ...state.melds,
-          { id: action.id ?? `meld-${newInstanceId(action.meldType)}`, type: action.meldType, tiles: [] },
-        ],
-      };
-    case 'remove-meld': {
-      const melds = state.melds.filter((meld) => meld.id !== action.meldId);
-      return melds.length === state.melds.length ? state : { ...state, melds };
-    }
-    case 'change-meld-type': {
-      const target = state.melds.find((meld) => meld.id === action.meldId);
-      if (!target || target.type === action.meldType) return state;
-      return {
-        ...state,
-        melds: state.melds.map((meld) =>
-          meld.id === action.meldId ? { ...meld, type: action.meldType } : meld,
-        ),
-      };
-    }
-    case 'move-tile':
-      return moveTile(state, action);
-    case 'remove-tile': {
-      if (action.group === null) {
-        const concealed = removeTile(state.concealed, action.instanceId);
-        return concealed === state.concealed ? state : { ...state, concealed };
-      }
-      const meld = state.melds.find((item) => item.id === action.group);
-      if (!meld) return state;
-      const tiles = removeTile(meld.tiles, action.instanceId);
-      if (tiles === meld.tiles) return state;
-      return {
-        ...state,
-        melds: state.melds.map((item) => item.id === meld.id ? { ...item, tiles } : item),
-      };
-    }
+function removeTileFromGroup(state: HandState, group: TileGroupId, instanceId: string): HandState {
+  if (group === null) {
+    const concealed = removeTile(state.concealed, instanceId);
+    return concealed === state.concealed ? state : { ...state, concealed };
   }
+  const meld = state.melds.find((item) => item.id === group);
+  if (!meld) return state;
+  const tiles = removeTile(meld.tiles, instanceId);
+  if (tiles === meld.tiles) return state;
+  return { ...state, melds: state.melds.map((item) => item.id === group ? { ...item, tiles } : item) };
 }
 
 export interface HandEditorState {
@@ -165,12 +132,6 @@ export interface HandEditorState {
   winningTileId: string;
   activeMeldId: TileGroupId;
 }
-
-export type HandEdit = HandChange
-  | { type: 'add-wall-tile'; tileId: string }
-  | { type: 'select-concealed' }
-  | { type: 'toggle-active-meld'; meldId: string }
-  | { type: 'select-winning-tile'; tileId: string };
 
 export type HandEditFeedback =
   | { type: 'rejected'; reason: EditRejection }
@@ -183,60 +144,84 @@ export function emptyHandEditor(): HandEditorState {
   return { hand: { concealed: [], melds: [] }, winningTileId: '', activeMeldId: null };
 }
 
-export function editHand(state: HandEditorState, edit: HandEdit): {
+interface HandEditResult {
   state: HandEditorState;
   invalidateScore: boolean;
   feedback?: HandEditFeedback;
-} {
+}
+
+function finishHandChange(
+  state: HandEditorState,
+  hand: HandState | EditRejection,
+  { activeMeldId = state.activeMeldId, placedIn = null, feedback }: {
+    activeMeldId?: TileGroupId;
+    placedIn?: TileGroupId;
+    feedback?: HandEditFeedback;
+  } = {},
+): HandEditResult {
   const unchanged = { state, invalidateScore: false };
-  if (edit.type === 'select-winning-tile') {
-    if (edit.tileId === state.winningTileId) return unchanged;
-    if (edit.tileId && !state.hand.concealed.some((tile) => tile.tileId === edit.tileId)) return unchanged;
-    return { state: { ...state, winningTileId: edit.tileId }, invalidateScore: true };
-  }
-  if (edit.type === 'select-concealed') {
-    if (state.activeMeldId === null) return unchanged;
-    return { state: { ...state, activeMeldId: null }, invalidateScore: false };
-  }
-  if (edit.type === 'toggle-active-meld') {
-    if (!state.hand.melds.some((meld) => meld.id === edit.meldId)) return unchanged;
-    const activeMeldId = state.activeMeldId === edit.meldId ? null : edit.meldId;
-    return { state: { ...state, activeMeldId }, invalidateScore: false };
-  }
-
-  const action: HandChange = edit.type === 'add-wall-tile'
-    ? { type: 'place-tile', tileId: edit.tileId, group: state.activeMeldId }
-    : edit;
-
-  const hand = applyHandChange(state.hand, action);
   if (typeof hand === 'string') return { ...unchanged, feedback: { type: 'rejected', reason: hand } };
   if (hand === state.hand) return unchanged;
 
-  let activeMeldId = state.activeMeldId;
-  let feedback: HandEditFeedback | undefined;
-  const placement = action.type === 'place-tile' ? action.group
-    : action.type === 'move-tile' && action.from !== action.to ? action.to : null;
-  if (placement !== null && placement === activeMeldId && tileGroupIsFull(hand, placement)) activeMeldId = null;
-
-  switch (action.type) {
-    case 'create-meld':
-      activeMeldId = hand.melds.at(-1)!.id;
-      feedback = { type: 'meld-created', meldType: action.meldType };
-      break;
-    case 'remove-meld':
-      if (activeMeldId === action.meldId) activeMeldId = null;
-      break;
-    case 'place-tile':
-      feedback = { type: 'tile-added', tileId: action.tileId, destination: action.group };
-      break;
-    case 'clear-concealed':
-      feedback = { type: 'concealed-cleared' };
-      break;
-    case 'remove-tile':
-      if (action.dropped) feedback = { type: 'tile-dropped-outside' };
-      break;
-  }
-
+  const filledActiveMeld = placedIn !== null && placedIn === activeMeldId && tileGroupIsFull(hand, placedIn);
   const winningTileId = hand.concealed.some((tile) => tile.tileId === state.winningTileId) ? state.winningTileId : '';
-  return { state: { hand, winningTileId, activeMeldId }, invalidateScore: true, feedback };
+  return {
+    state: { hand, winningTileId, activeMeldId: filledActiveMeld ? null : activeMeldId },
+    invalidateScore: true,
+    feedback,
+  };
+}
+
+export function editHand(state: HandEditorState, edit: HandEdit): HandEditResult {
+  const { hand, activeMeldId, winningTileId } = state;
+  const unchanged = { state, invalidateScore: false };
+
+  switch (edit.type) {
+    case 'select-winning-tile':
+      if (edit.tileId === winningTileId) return unchanged;
+      if (edit.tileId && !hand.concealed.some((tile) => tile.tileId === edit.tileId)) return unchanged;
+      return { state: { ...state, winningTileId: edit.tileId }, invalidateScore: true };
+    case 'select-concealed':
+      if (activeMeldId === null) return unchanged;
+      return { state: { ...state, activeMeldId: null }, invalidateScore: false };
+    case 'toggle-active-meld':
+      if (!hand.melds.some((meld) => meld.id === edit.meldId)) return unchanged;
+      return { state: { ...state, activeMeldId: activeMeldId === edit.meldId ? null : edit.meldId }, invalidateScore: false };
+    case 'add-wall-tile':
+    case 'place-tile': {
+      const group = edit.type === 'place-tile' ? edit.group : activeMeldId;
+      return finishHandChange(state, addTileToGroup(hand, edit.tile, group), {
+        placedIn: group,
+        feedback: { type: 'tile-added', tileId: edit.tile.tileId, destination: group },
+      });
+    }
+    case 'move-tile':
+      return finishHandChange(state, moveTile(hand, edit), { placedIn: edit.from === edit.to ? null : edit.to });
+    case 'remove-tile':
+      return finishHandChange(state, removeTileFromGroup(hand, edit.group, edit.instanceId), {
+        feedback: edit.dropped ? { type: 'tile-dropped-outside' } : undefined,
+      });
+    case 'clear-concealed':
+      if (!hand.concealed.length) return unchanged;
+      return finishHandChange(state, { ...hand, concealed: [] }, { feedback: { type: 'concealed-cleared' } });
+    case 'create-meld': {
+      if (hand.melds.length >= 4) return finishHandChange(state, 'meld-limit');
+      const meld: Meld = { id: edit.id, type: edit.meldType, tiles: [] };
+      return finishHandChange(state, { ...hand, melds: [...hand.melds, meld] }, {
+        activeMeldId: meld.id,
+        feedback: { type: 'meld-created', meldType: meld.type },
+      });
+    }
+    case 'remove-meld': {
+      const melds = hand.melds.filter((meld) => meld.id !== edit.meldId);
+      if (melds.length === hand.melds.length) return unchanged;
+      return finishHandChange(state, { ...hand, melds }, { activeMeldId: activeMeldId === edit.meldId ? null : activeMeldId });
+    }
+    case 'change-meld-type': {
+      const target = hand.melds.find((meld) => meld.id === edit.meldId);
+      if (!target || target.type === edit.meldType) return unchanged;
+      const melds = hand.melds.map((meld) => meld === target ? { ...meld, type: edit.meldType } : meld);
+      return finishHandChange(state, { ...hand, melds });
+    }
+  }
 }
