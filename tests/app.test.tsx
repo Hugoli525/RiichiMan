@@ -58,7 +58,8 @@ describe('tile builder interface', () => {
     fireEvent.click(normalFive);
     fireEvent.click(normalFive);
 
-    expect(screen.getByRole('heading', { name: 'Ankan' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Meld 01' })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Meld 1 type' })).toHaveValue('ankan');
     const tiles = within(screen.getByLabelText('Ankan tiles')).getAllByRole('button');
     const surfaces = tiles.map((tile) =>
       tile.querySelector('.tile-back') ? 'tile back' : tile.querySelector('img')?.getAttribute('src'),

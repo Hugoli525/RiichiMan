@@ -257,10 +257,19 @@ function MeldCard({
       className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
     >
       <div className="meld-card-heading">
-        <div>
-          <p className="eyebrow">MELD {String(index + 1).padStart(2, '0')}</p>
-          <h3>{title}</h3>
-        </div>
+        <h3><span className="sr-only">Meld </span>{String(index + 1).padStart(2, '0')}</h3>
+        <select
+          className="meld-type-select"
+          aria-label={`Meld ${index + 1} type`}
+          value={meld.type}
+          onChange={(event) => changeType(event.target.value as MeldType)}
+        >
+          {meldTypeOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <div className="meld-actions">
           <button type="button" className="edit-meld" aria-pressed={active} onClick={setActive}>
             {active ? 'Editing' : 'Edit tiles'}
@@ -275,20 +284,6 @@ function MeldCard({
           </button>
         </div>
       </div>
-      <label className="field-select meld-type-field">
-        Meld type
-        <select
-          aria-label={`Meld ${index + 1} type`}
-          value={meld.type}
-          onChange={(event) => changeType(event.target.value as MeldType)}
-        >
-          {meldTypeOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
       <div className="meld-slots" aria-label={`${title} tiles`}>
         {Array.from({ length: Math.max(size, meld.tiles.length) }, (_, slotIndex) => {
           const item = meld.tiles[slotIndex];
