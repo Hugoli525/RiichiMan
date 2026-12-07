@@ -58,10 +58,10 @@ export interface ScoreResult {
 
 type WaitType = 'pair' | 'shanpon' | 'ryanmen' | 'kanchan' | 'penchan';
 
-interface WinningInterpretation {
+interface WinningInterpretationFacts {
   pair: string;
   wait: WaitType;
-  groups: SetGroup[];
+  groups: readonly SetGroup[];
 }
 
 const windIds: Wind[] = ['east', 'south', 'west', 'north'];
@@ -178,7 +178,7 @@ function firstTurnYakuman(context: ScoreContext): YakuResult[] {
 }
 
 function identifyYaku(
-  { pair, wait, groups }: WinningInterpretation,
+  { pair, wait, groups }: WinningInterpretationFacts,
   state: HandState,
   context: ScoreContext,
   special: 'chiitoi' | null,
@@ -333,7 +333,7 @@ function identifyYaku(
 }
 
 function fuFor(
-  { pair, wait, groups }: WinningInterpretation,
+  { pair, wait, groups }: WinningInterpretationFacts,
   state: HandState,
   context: ScoreContext,
   special: 'chiitoi' | null,
@@ -568,7 +568,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     addVariant('Thirteen Orphans', yakuman, { total: 0, items: [] });
   }
   if (sevenPairs) {
-    const interpretation: WinningInterpretation = { pair: [...counts.keys()][0]!, wait: 'pair', groups: [] };
+    const interpretation: WinningInterpretationFacts = { pair: [...counts.keys()][0]!, wait: 'pair', groups: [] };
     const yaku = identifyYaku(interpretation, state, context, 'chiitoi');
     const fuInfo = fuFor(interpretation, state, context, 'chiitoi');
     addVariant('Seven Pairs', yaku, fuInfo);
@@ -582,10 +582,14 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
       if (!wait) continue;
       // A triplet completed by Ron counts as open for both yaku and fu.
       const ronTripletIndex = context.method === 'ron' && wait === 'shanpon' ? placement : undefined;
-      const concealedGroups = decomp.sets.map((set, index) =>
+      const handGroups = decomp.sets.map((set, index) =>
         index === ronTripletIndex && set.kind === 'triplet' ? { ...set, open: true } : set,
       );
-      const interpretation: WinningInterpretation = { pair: decomp.pair, wait, groups: [...concealedGroups, ...declaredGroups] };
+      const interpretation: WinningInterpretationFacts = {
+        pair: decomp.pair,
+        wait,
+        groups: [...handGroups, ...declaredGroups],
+      };
       const yaku = identifyYaku(interpretation, state, context, null);
       const fuInfo = fuFor(interpretation, state, context, null);
       addVariant('Four sets and a pair', yaku, fuInfo);
