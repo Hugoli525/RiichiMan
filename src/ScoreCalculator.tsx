@@ -12,14 +12,7 @@ import {
   type Meld,
   type MeldType,
 } from './mahjong/melds';
-import {
-  canAddTile,
-  emptyHandState,
-  handReducer,
-  tileGroupIsFull,
-  type HandAction,
-  type HandState,
-} from './mahjong/state';
+import { editHand, emptyHandEditor, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from './mahjong/state';
 import { readTileDrop, useTileDropTarget } from './tileDrag';
 import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from './mahjong/scoring';
 
@@ -150,11 +143,11 @@ function HandArea({
   activeMeldId,
 }: {
   state: HandState;
-  dispatch: Dispatch<HandAction>;
+  dispatch: Dispatch<HandEdit>;
   activeMeldId: string | null;
 }) {
   const { ref, isDropTarget, attributes } = useTileDropTarget(null);
-  const active = state.melds.some((meld) => meld.id === activeMeldId);
+  const active = activeMeldId !== null;
   return (
     <section
       {...attributes}
@@ -176,7 +169,7 @@ function HandArea({
                 key={item.instanceId}
                 item={{ instanceId: item.instanceId, definition }}
                 index={index}
-                remove={() => dispatch({ type: 'remove-concealed', instanceId: item.instanceId })}
+                remove={() => dispatch({ type: 'remove-tile', group: null, instanceId: item.instanceId })}
               />
             ) : null;
           })}
@@ -492,83 +485,63 @@ const windOptions: { value: Wind; label: string }[] = [
   { value: 'west', label: 'West' },
   { value: 'north', label: 'North' },
 ];
-type HandSetupAction = HandAction | { type: 'select-winning-tile'; tileId: string };
+interface CalculatorState {
+  editor: HandEditorState;
+  scoreResult: ScoreResult | null;
+  message: string;
+}
+
+type CalculatorAction = HandEdit
+  | { type: 'scoring-input-changed' }
+  | { type: 'confirm-hand'; result: ScoreResult };
+
+function calculatorReducer(current: CalculatorState, action: CalculatorAction): CalculatorState {
+  if (action.type === 'confirm-hand') {
+    return {
+      ...current,
+      scoreResult: action.result,
+      message: action.result.legalWin
+        ? 'Hand confirmed: legal win.'
+        : 'Hand checked. Review the validation details below.',
+    };
+  }
+  if (action.type === 'scoring-input-changed') return { ...current, scoreResult: null };
+
+  const { state, invalidateScore, feedback } = editHand(current.editor, action);
+  if (state === current.editor && !feedback) return current;
+  return {
+    editor: state,
+    scoreResult: invalidateScore ? null : current.scoreResult,
+    message: feedback ? editMessage(feedback) : current.message,
+  };
+}
 
 export default function ScoreCalculator() {
-  const [{ hand: state, winningTileId }, dispatch] = useReducer(
-    (current, action: HandSetupAction) => {
-      if (action.type === 'select-winning-tile') return { ...current, winningTileId: action.tileId };
-
-      const hand = handReducer(current.hand, action);
-      const hasWinningTile = hand.concealed.some((tile) => tile.tileId === current.winningTileId);
-      return { hand, winningTileId: hasWinningTile ? current.winningTileId : '' };
-    },
+  const [{ editor, scoreResult, message }, dispatchHand] = useReducer(
+    calculatorReducer,
     undefined,
-    () => ({ hand: emptyHandState(), winningTileId: '' }),
+    () => ({ editor: emptyHandEditor(), scoreResult: null, message: '' }),
   );
-  const [message, setMessage] = useState('');
-  const [activeMeldId, setActiveMeldId] = useState<string | null>(null);
+  const { hand: state, activeMeldId, winningTileId } = editor;
   const [newMeldType, setNewMeldType] = useState<MeldType>('chi');
   const [scoreContext, setScoreContext] = useState<ScoreContext>(emptyScoreContext);
-  const [scoreResult, setScoreResult] = useState<ScoreResult | null>(null);
   const expectedCount = expectedConcealedTileCount(state.melds.length);
   const concealedTileIds = new Set(state.concealed.map((tile) => tile.tileId));
   const winningTileOptions = Array.from(concealedTileIds).flatMap((tileId) => {
     const tile = getTile(tileId);
     return tile ? [{ value: tile.id, label: tile.label }] : [];
   });
-  const dispatchHand = (action: HandSetupAction) => {
-    dispatch(action);
-    setScoreResult(null);
-  };
-  const addTileToMeld = (meldId: string, tileId: string) => {
-    const admission = canAddTile(state, tileId);
-    if (admission !== 'ok') {
-      setMessage(admissionMessage(admission));
-      return;
-    }
-    const meld = state.melds.find((item) => item.id === meldId);
-    if (!meld || tileGroupIsFull(state, meldId)) {
-      setMessage('That meld has no empty tile slots.');
-      return;
-    }
-    dispatchHand({ type: 'add-meld-tile', meldId, tileId });
-    if (activeMeldId === meldId && meld.tiles.length + 1 >= meldSize(meld.type)) setActiveMeldId(null);
-    setMessage(`${getTile(tileId)?.label ?? 'Tile'} added to meld.`);
-  };
-  const addTileToHand = (tileId: string) => {
-    const admission = canAddTile(state, tileId);
-    if (admission !== 'ok') {
-      setMessage(admissionMessage(admission));
-      return;
-    }
-    dispatchHand({ type: 'add-concealed', tileId });
-    setMessage(`${getTile(tileId)?.label ?? 'Tile'} added to the concealed hand.`);
-  };
-  const addTile = (tileId: string) => {
-    if (activeMeldId === null) addTileToHand(tileId);
-    else addTileToMeld(activeMeldId, tileId);
-  };
-  const addMeld = () => {
-    if (state.melds.length >= 4) return;
-    const id = `meld-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`;
-    dispatchHand({ type: 'create-meld', meldType: newMeldType, id });
-    setActiveMeldId(id);
-    setMessage(`New ${meldLabel(newMeldType)} group created. Choose its tiles from the wall.`);
-  };
   const setOption = <K extends keyof ScoreContext>(key: K, value: ScoreContext[K]) => {
+    if (Object.is(scoreContext[key], value)) return;
     setScoreContext((current) => ({ ...current, [key]: value }));
-    setScoreResult(null);
+    dispatchHand({ type: 'scoring-input-changed' });
   };
   const confirmHand = () => {
     const result = validateAndScore(state, {
       ...scoreContext,
       winningTileId: winningTileId || (state.concealed.at(-1)?.tileId ?? ''),
     });
-    setScoreResult(result);
-    setMessage(
-      result.legalWin ? 'Hand confirmed: legal win.' : 'Hand checked. Review the validation details below.',
-    );
+    dispatchHand({ type: 'confirm-hand', result });
   };
 
   const handleDragEnd: DragEndEvent = (event) => {
@@ -577,28 +550,16 @@ export default function ScoreCalculator() {
     const { source, destination } = drop;
 
     if (source.kind === 'palette-tile') {
-      if (!destination) return;
-      if (destination.group === null) addTileToHand(source.tileId);
-      else addTileToMeld(destination.group, source.tileId);
+      if (destination) dispatchHand({ type: 'place-tile', tileId: source.tileId, group: destination.group });
       return;
     }
 
     if (!destination) {
-      dispatchHand(
-        source.group === null
-          ? { type: 'remove-concealed', instanceId: source.instanceId }
-          : { type: 'remove-meld-tile', meldId: source.group, instanceId: source.instanceId },
-      );
-      setMessage('Tile removed after being dropped outside all tile groups.');
+      dispatchHand({ type: 'remove-tile', group: source.group, instanceId: source.instanceId, dropped: true });
       return;
     }
 
     const { group, insertion } = destination;
-    if (source.group !== group && tileGroupIsFull(state, group)) {
-      setMessage('That meld has no empty tile slots.');
-      return;
-    }
-    if (source.group === group && (!insertion || insertion.targetInstanceId === source.instanceId)) return;
     dispatchHand({ type: 'move-tile', instanceId: source.instanceId, from: source.group, to: group, insertion });
   };
 
@@ -636,7 +597,7 @@ export default function ScoreCalculator() {
             </div>
             <div className="hand-heading-actions">
               {activeMeldId && (
-                <button type="button" className="edit-meld" onClick={() => setActiveMeldId(null)}>
+                <button type="button" className="edit-meld" onClick={() => dispatchHand({ type: 'select-concealed' })}>
                   Select concealed hand
                 </button>
               )}
@@ -654,17 +615,14 @@ export default function ScoreCalculator() {
             <button
               className="clear-button"
               type="button"
-              onClick={() => {
-                dispatchHand({ type: 'clear-concealed' });
-                setMessage('Concealed hand cleared.');
-              }}
+              onClick={() => dispatchHand({ type: 'clear-concealed' })}
               disabled={!state.concealed.length}
             >
               Clear hand
             </button>
           </div>
         </section>
-        <TileWall add={addTile} activeMeld={Boolean(activeMeldId)} />
+        <TileWall add={(tileId) => dispatchHand({ type: 'add-wall-tile', tileId })} activeMeld={Boolean(activeMeldId)} />
         <section className="melds-section" aria-labelledby="melds-heading">
           <div className="melds-title-row">
             <div>
@@ -685,13 +643,10 @@ export default function ScoreCalculator() {
                   meld={meld}
                   index={index}
                   active={activeMeldId === meld.id}
-                  setActive={() => setActiveMeldId(activeMeldId === meld.id ? null : meld.id)}
-                  remove={() => {
-                    dispatchHand({ type: 'remove-meld', meldId: meld.id });
-                    if (activeMeldId === meld.id) setActiveMeldId(null);
-                  }}
+                  setActive={() => dispatchHand({ type: 'toggle-active-meld', meldId: meld.id })}
+                  remove={() => dispatchHand({ type: 'remove-meld', meldId: meld.id })}
                   removeTile={(instanceId) =>
-                    dispatchHand({ type: 'remove-meld-tile', meldId: meld.id, instanceId })
+                    dispatchHand({ type: 'remove-tile', group: meld.id, instanceId })
                   }
                   changeType={(meldType) =>
                     dispatchHand({ type: 'change-meld-type', meldId: meld.id, meldType })
@@ -713,7 +668,11 @@ export default function ScoreCalculator() {
                 </option>
               ))}
             </select>
-            <button type="button" onClick={addMeld} disabled={state.melds.length >= 4}>
+            <button
+              type="button"
+              onClick={() => dispatchHand({ type: 'create-meld', meldType: newMeldType })}
+              disabled={state.melds.length >= 4}
+            >
               Add meld
             </button>
           </div>
@@ -726,10 +685,7 @@ export default function ScoreCalculator() {
         </section>
         <section className="score-setup" aria-labelledby="score-setup-heading">
           <div className="score-setup-heading">
-            <div>
-              <h2 id="score-setup-heading">Scoring inputs</h2>
-            </div>
-            <p>Results appear after you confirm.</p>
+            <h2 id="score-setup-heading">Scoring inputs</h2>
           </div>
           <div className="score-input-grid">
             <FieldSelect
@@ -836,9 +792,25 @@ export default function ScoreCalculator() {
   );
 }
 
-function admissionMessage(admission: ReturnType<typeof canAddTile>) {
-  if (admission === 'duplicate-red-five') return 'A hand can contain only one red five of each suit.';
-  if (admission === 'copy-limit')
-    return 'You can use up to four copies of each tile across the hand and melds.';
-  return 'That tile is unavailable.';
+function editMessage(feedback: HandEditFeedback): string {
+  switch (feedback.type) {
+    case 'tile-added': {
+      const name = getTile(feedback.tileId)?.label ?? 'Tile';
+      return feedback.destination === null ? `${name} added to the concealed hand.` : `${name} added to meld.`;
+    }
+    case 'meld-created':
+      return `New ${meldLabel(feedback.meldType)} group created. Choose its tiles from the wall.`;
+    case 'concealed-cleared':
+      return 'Concealed hand cleared.';
+    case 'tile-dropped-outside':
+      return 'Tile removed after being dropped outside all tile groups.';
+    case 'rejected':
+      return {
+        'duplicate-red-five': 'A hand can contain only one red five of each suit.',
+        'copy-limit': 'You can use up to four copies of each tile across the hand and melds.',
+        'unknown-tile': 'That tile is unavailable.',
+        'meld-full': 'That meld has no empty tile slots.',
+        'meld-limit': 'A hand can contain at most four declared meld groups.',
+      }[feedback.reason];
+  }
 }

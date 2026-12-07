@@ -139,9 +139,25 @@ describe('tile builder interface', () => {
 
   it('does not show a confirmed result until Confirm Hand is pressed', () => {
     render(<App />);
+    const scoringInputs = screen.getByRole('region', { name: 'Scoring inputs' });
+    expect(within(scoringInputs).queryByText('Results appear after you confirm.')).not.toBeInTheDocument();
     expect(screen.queryByText('Hand needs attention')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
     expect(screen.getByText('Hand needs attention')).toBeInTheDocument();
+  });
+
+  it('keeps the confirmed result after a rejected add and clears it after a real edit', () => {
+    render(<App />);
+    const tile = screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' });
+    for (let copy = 0; copy < 4; copy++) fireEvent.click(tile);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Hand' }));
+
+    fireEvent.click(tile);
+    expect(screen.getByRole('status')).toHaveTextContent('You can use up to four copies');
+    expect(screen.getByText('Hand needs attention')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear hand' }));
+    expect(screen.queryByText('Hand needs attention')).not.toBeInTheDocument();
   });
 
   it('shows named yaku conflicts on confirmation and keeps the selections available to correct', () => {
