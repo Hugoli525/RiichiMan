@@ -784,8 +784,7 @@ button {
   font: 700 23px/1.2 'DM Sans', system-ui, sans-serif;
   letter-spacing: -0.04em;
 }
-.meld-count,
-.score-setup-heading > p {
+.meld-count {
   color: #818278;
   font: 10px var(--mono);
 }
@@ -967,12 +966,6 @@ button {
 }
 .score-setup {
   margin-top: 18px;
-}
-.score-setup-heading > p {
-  max-width: 220px;
-  margin: 0;
-  text-align: right;
-  line-height: 1.5;
 }
 .score-input-grid {
   display: grid;
@@ -1286,10 +1279,6 @@ button {
   }
   .score-input-grid .field-select:first-child {
     grid-column: 1/-1;
-  }
-  .score-setup-heading > p {
-    max-width: 125px;
-    font-size: 8px;
   }
   .situation-options {
     gap: 10px;

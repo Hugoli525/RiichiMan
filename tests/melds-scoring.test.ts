@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { HandTile } from '../src/hand';
+import { createHandTile, type HandTile } from '../src/hand';
 import { expectedConcealedTileCount, meldSize, validateMeld, type Meld } from '../src/mahjong/melds';
-import {
-  canAddTile,
-  countAllCopies,
-  emptyHandState,
-  handReducer,
-  type HandState,
-} from '../src/mahjong/state';
+import { editHand, emptyHandEditor, type HandEdit, type HandState } from '../src/mahjong/state';
 import { validateAndScore, type ScoreContext } from '../src/mahjong/scoring';
 
 const handTiles = (ids: string[]): HandTile[] =>
   ids.map((tileId, index) => ({ instanceId: `${tileId}-${index}`, tileId }));
 const meld = (id: string, type: Meld['type'], ids: string[]): Meld => ({ id, type, tiles: handTiles(ids) });
+const editTiles = (hand: HandState, edit: HandEdit) => editHand({ ...emptyHandEditor(), hand }, edit).state.hand;
 const baseContext = (winningTileId: string): ScoreContext => ({
   winningTileId,
   method: 'ron',
@@ -62,52 +57,59 @@ describe('open melds', () => {
   });
 
   it('updates the target concealed count as declared melds are added and removed', () => {
-    let state = handReducer(emptyHandState(), { type: 'create-meld', meldType: 'daiminkan', id: 'kan' });
+    let state = editTiles(emptyHandEditor().hand, { type: 'create-meld', meldType: 'daiminkan', id: 'kan' });
     expect(expectedConcealedTileCount(state.melds.length)).toBe(11);
-    state = handReducer(state, { type: 'remove-meld', meldId: 'kan' });
+    state = editTiles(state, { type: 'remove-meld', meldId: 'kan' });
     expect(expectedConcealedTileCount(state.melds.length)).toBe(14);
   });
 
   it('counts copies across the concealed hand and melds, including red fives', () => {
-    let state: HandState = { ...emptyHandState(), concealed: handTiles(['m5r', 'm5', 'm5']) };
-    state = handReducer(state, { type: 'create-meld', meldType: 'pon', id: 'm' });
-    state = handReducer(state, { type: 'add-meld-tile', meldId: 'm', tileId: 'm5' });
-    expect(countAllCopies(state, 'm5r')).toBe(4);
-    const unchanged = handReducer(state, { type: 'add-concealed', tileId: 'm5' });
-    expect(unchanged.concealed).toHaveLength(3);
+    const editor = {
+      ...emptyHandEditor(),
+      hand: { concealed: handTiles(['m5r', 'm5', 'm5']), melds: [meld('m', 'pon', [])] },
+    };
+    const { state } = editHand(editor, { type: 'place-tile', group: 'm', tile: createHandTile('m5') });
+    expect(state.hand.melds[0]?.tiles).toHaveLength(1);
+    expect(editHand(state, { type: 'add-wall-tile', tile: createHandTile('m5') })).toEqual({
+      state,
+      invalidateScore: false,
+      feedback: { type: 'rejected', reason: 'copy-limit' },
+    });
   });
 
   it('prevents a second red five from being placed in another meld', () => {
-    let state: HandState = { ...emptyHandState(), concealed: handTiles(['s5r']) };
-    state = handReducer(state, { type: 'create-meld', meldType: 'pon', id: 'p' });
-    expect(canAddTile(state, 's5r')).toBe('duplicate-red-five');
-    const unchanged = handReducer(state, { type: 'add-meld-tile', meldId: 'p', tileId: 's5r' });
-    expect(unchanged.melds[0]!.tiles).toHaveLength(0);
+    const state = {
+      ...emptyHandEditor(),
+      hand: { concealed: handTiles(['s5r']), melds: [meld('p', 'pon', [])] },
+    };
+    expect(editHand(state, { type: 'place-tile', group: 'p', tile: createHandTile('s5r') })).toEqual({
+      state,
+      invalidateScore: false,
+      feedback: { type: 'rejected', reason: 'duplicate-red-five' },
+    });
   });
 
   it('keeps a red five face-up by default when building an ankan', () => {
-    let state = handReducer(emptyHandState(), { type: 'create-meld', meldType: 'ankan', id: 'a' });
-    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5r' });
-    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5' });
-    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5' });
-    state = handReducer(state, { type: 'add-meld-tile', meldId: 'a', tileId: 'm5' });
-    expect(state.melds[0]?.tiles.map((tile) => tile.tileId)).toEqual(['m5', 'm5r', 'm5', 'm5']);
+    let { state } = editHand(emptyHandEditor(), { type: 'create-meld', meldType: 'ankan', id: 'a' });
+    for (const tileId of ['m5r', 'm5', 'm5', 'm5']) {
+      state = editHand(state, { type: 'add-wall-tile', tile: createHandTile(tileId) }).state;
+    }
+    expect(state.hand.melds[0]?.tiles.map((tile) => tile.tileId)).toEqual(['m5', 'm5r', 'm5', 'm5']);
   });
 
   it('reorders tiles within the Concealed hand and within a full Meld', () => {
     let state: HandState = {
-      ...emptyHandState(),
       concealed: handTiles(['m1', 'm2', 'm3']),
       melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])],
     };
-    state = handReducer(state, {
+    state = editTiles(state, {
       type: 'move-tile',
       from: null,
       to: null,
       instanceId: 'm1-0',
       insertion: { targetInstanceId: 'm3-2', placement: 'after' },
     });
-    state = handReducer(state, {
+    state = editTiles(state, {
       type: 'move-tile',
       from: 'p',
       to: 'p',
@@ -124,7 +126,7 @@ describe('open melds', () => {
       melds: [meld('p', 'pon', ['m5', 'm5']), meld('q', 'chi', ['m4', 'm6'])],
     };
     const moving = state.concealed[0]!;
-    const intoPon = handReducer(state, {
+    const intoPon = editTiles(state, {
       type: 'move-tile',
       from: null,
       to: 'p',
@@ -133,16 +135,15 @@ describe('open melds', () => {
     });
     expect(intoPon.melds[0]?.tiles[1]).toBe(moving);
     expect(intoPon.concealed).not.toContain(moving);
-    expect(countAllCopies(intoPon, 'm5r')).toBe(4);
 
-    const intoChi = handReducer(intoPon, {
+    const intoChi = editTiles(intoPon, {
       type: 'move-tile',
       from: 'p',
       to: 'q',
       instanceId: moving.instanceId,
     });
     expect(intoChi.melds[1]?.tiles.at(-1)).toBe(moving);
-    const backToHand = handReducer(intoChi, {
+    const backToHand = editTiles(intoChi, {
       type: 'move-tile',
       from: 'q',
       to: null,
@@ -157,7 +158,12 @@ describe('open melds', () => {
       concealed: handTiles(['m1']),
       melds: [meld('p', 'pon', ['p4', 'p4', 'p4'])],
     };
-    expect(handReducer(state, { type: 'move-tile', from: null, to: 'p', instanceId: 'm1-0' })).toBe(state);
+    const editor = { ...emptyHandEditor(), hand: state };
+    expect(editHand(editor, { type: 'move-tile', from: null, to: 'p', instanceId: 'm1-0' })).toEqual({
+      state: editor,
+      invalidateScore: false,
+      feedback: { type: 'rejected', reason: 'meld-full' },
+    });
   });
 });
 
@@ -167,7 +173,7 @@ describe('winning structure and scoring', () => {
       concealed: handTiles(['p2', 'p3', 'p4', 's2', 's3', 's4', 'p5', 'p5', 'p5', 's6', 's6']),
       melds: [meld('kan', 'daiminkan', ['m1', 'm1', 'm1', 'm1'])],
     };
-    const updated = handReducer(state, { type: 'change-meld-type', meldId: 'kan', meldType: 'pon' });
+    const updated = editTiles(state, { type: 'change-meld-type', meldId: 'kan', meldType: 'pon' });
     expect(updated.melds[0]?.tiles).toBe(state.melds[0]?.tiles);
     expect(validateAndScore(updated, baseContext('s4'))).toMatchObject({
       legalWin: false,
