@@ -53,6 +53,9 @@ The highest payment tier in RiichiMan's preset. One or more **Yakuman** earn the
 **Sanbaiman**:
 The highest payment tier for a hand scored by han in RiichiMan's preset. It starts at 11 han.
 
+**Winning interpretation**:
+One way to read a completed winning hand, defined by its winning shape and, where applicable, the group the winning tile completes.
+
 ## Practice
 
 **Tenpai**:

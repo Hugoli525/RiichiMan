@@ -58,6 +58,12 @@ export interface ScoreResult {
 
 type WaitType = 'pair' | 'shanpon' | 'ryanmen' | 'kanchan' | 'penchan';
 
+interface WinningInterpretationFacts {
+  pair: string;
+  wait: WaitType;
+  groups: readonly SetGroup[];
+}
+
 const windIds: Wind[] = ['east', 'south', 'west', 'north'];
 const dragonIds = ['white', 'green', 'red'];
 const roundFu = (value: number) => Math.ceil(value / 10) * 10;
@@ -172,13 +178,11 @@ function firstTurnYakuman(context: ScoreContext): YakuResult[] {
 }
 
 function identifyYaku(
-  decomp: Decomposition,
+  { pair, wait, groups }: WinningInterpretationFacts,
   state: HandState,
   context: ScoreContext,
-  wait: WaitType,
   special: 'chiitoi' | null,
 ): YakuResult[] {
-  const groups = [...decomp.sets, ...meldGroups(state)];
   const concealed = isClosedHand(state);
   const physicalTiles = allTileIds(state)
     .map((id) => getTile(id))
@@ -186,20 +190,10 @@ function identifyYaku(
   const tiles = physicalTiles;
   const yaku: YakuResult[] = [];
   const add = (name: string, han: number) => yaku.push({ name, han });
-  const pairTile = getTypeTile(decomp.pair)!;
+  const pairTile = getTypeTile(pair)!;
   const sequenceGroups = groups.filter((group) => group.kind === 'sequence');
   const tripletGroups = groups.filter((group) => group.kind !== 'sequence');
-  const allGroups = groups;
-  const concealedTriplets = groups.filter(
-    (group, index) =>
-      group.kind !== 'sequence' &&
-      !group.open &&
-      !(
-        context.method === 'ron' &&
-        group.source === 'hand' &&
-        waitFor(decomp, getTile(context.winningTileId)!.copyType, index) === 'shanpon'
-      ),
-  ).length;
+  const concealedTriplets = tripletGroups.filter((group) => !group.open).length;
 
   if (context.riichi === 'double-riichi') add('Double Riichi', 2);
   else if (context.riichi === 'riichi') add('Riichi', 1);
@@ -232,7 +226,7 @@ function identifyYaku(
     concealed &&
     special === null &&
     sequenceGroups.length === 4 &&
-    valuePairFu(decomp.pair, context) === 0 &&
+    valuePairFu(pair, context) === 0 &&
     wait === 'ryanmen'
   )
     add('Pinfu', 1);
@@ -267,7 +261,7 @@ function identifyYaku(
     add('Ittsuu', concealed ? 2 : 1);
 
   const allGroupAndPairTerminals =
-    allGroups.every((group) => {
+    groups.every((group) => {
       const tile = getTypeTile(group.copyType);
       if (!tile) return false;
       if (group.kind === 'sequence') return [1, 7].includes(tileRank(tile));
@@ -285,7 +279,7 @@ function identifyYaku(
   const dragonSets = groups.filter(
     (group) => dragonIds.includes(group.copyType) && group.kind !== 'sequence',
   ).length;
-  if (dragonSets === 2 && dragonIds.includes(decomp.pair)) add('Shousangen', 2);
+  if (dragonSets === 2 && dragonIds.includes(pair)) add('Shousangen', 2);
 
   const suits = new Set(tiles.filter((tile) => tile.group !== 'Honors').map(suitCode));
   if (suits.size === 1 && hasHonor) add('Honitsu', concealed ? 3 : 2);
@@ -310,7 +304,7 @@ function identifyYaku(
     .filter((group) => windIds.includes(group.copyType as Wind) && group.kind !== 'sequence')
     .map((group) => group.copyType);
   if (windSets.length === 4) yakuman.push({ name: 'Daisuushii', han: 13, yakuman: true });
-  else if (windSets.length === 3 && windIds.includes(decomp.pair as Wind))
+  else if (windSets.length === 3 && windIds.includes(pair as Wind))
     yakuman.push({ name: 'Shousuushii', han: 13, yakuman: true });
   if (tiles.every((tile) => tile.group === 'Honors'))
     yakuman.push({ name: 'Tsuuiisou', han: 13, yakuman: true });
@@ -339,12 +333,10 @@ function identifyYaku(
 }
 
 function fuFor(
-  decomp: Decomposition,
+  { pair, wait, groups }: WinningInterpretationFacts,
   state: HandState,
   context: ScoreContext,
-  wait: WaitType,
   special: 'chiitoi' | null,
-  winningSetIndex?: number,
 ): { total: number; items: FuItem[] } {
   if (special === 'chiitoi') return { total: 25, items: [{ name: 'Seven Pairs fixed value', fu: 25 }] };
   const items: FuItem[] = [{ name: 'Base', fu: 20 }];
@@ -354,36 +346,27 @@ function fuFor(
     context.method === 'tsumo' &&
     !(
       concealed &&
-      decomp.sets.filter((set) => set.kind === 'sequence').length === 4 &&
-      valuePairFu(decomp.pair, context) === 0 &&
+      groups.filter((group) => group.kind === 'sequence').length === 4 &&
+      valuePairFu(pair, context) === 0 &&
       wait === 'ryanmen'
     )
   )
     items.push({ name: 'Tsumo', fu: 2 });
 
-  const pairFu = valuePairFu(decomp.pair, context);
+  const pairFu = valuePairFu(pair, context);
   if (pairFu) items.push({ name: 'Value pair', fu: pairFu });
   if (wait === 'pair' || wait === 'kanchan' || wait === 'penchan')
     items.push({ name: `${wait} wait`, fu: 2 });
 
-  const groups: (SetGroup & { winningRonTriplet: boolean })[] = [
-    ...decomp.sets.map((set, index) => ({
-      ...set,
-      winningRonTriplet:
-        context.method === 'ron' && index === winningSetIndex && set.kind === 'triplet' && wait === 'shanpon',
-    })),
-    ...meldGroups(state).map((group) => ({ ...group, winningRonTriplet: false })),
-  ];
   for (const group of groups) {
     if (group.kind === 'sequence') continue;
     const tile = getTypeTile(group.copyType)!;
     const terminalOrHonor = isTerminalOrHonor(tile);
-    const isOpen = group.open || group.winningRonTriplet;
     const baseSetFu = group.kind === 'kan' ? 8 : 2;
     const terminalOrHonorMultiplier = terminalOrHonor ? 2 : 1;
-    const concealedMultiplier = isOpen ? 1 : 2;
+    const concealedMultiplier = group.open ? 1 : 2;
     items.push({
-      name: `${isOpen ? 'Open' : 'Concealed'} ${group.kind === 'kan' ? 'kan' : 'triplet'}${terminalOrHonor ? ' (terminal/honor)' : ''}`,
+      name: `${group.open ? 'Open' : 'Concealed'} ${group.kind === 'kan' ? 'kan' : 'triplet'}${terminalOrHonor ? ' (terminal/honor)' : ''}`,
       fu: baseSetFu * terminalOrHonorMultiplier * concealedMultiplier,
     });
   }
@@ -585,20 +568,30 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     addVariant('Thirteen Orphans', yakuman, { total: 0, items: [] });
   }
   if (sevenPairs) {
-    const decomp: Decomposition = { sets: [], pair: [...counts.keys()][0]! };
-    const wait = 'pair' as const;
-    const yaku = identifyYaku(decomp, state, context, wait, 'chiitoi');
-    const fuInfo = fuFor(decomp, state, context, wait, 'chiitoi');
+    const interpretation: WinningInterpretationFacts = { pair: [...counts.keys()][0]!, wait: 'pair', groups: [] };
+    const yaku = identifyYaku(interpretation, state, context, 'chiitoi');
+    const fuInfo = fuFor(interpretation, state, context, 'chiitoi');
     addVariant('Seven Pairs', yaku, fuInfo);
   }
+  const declaredGroups = meldGroups(state);
   for (const decomp of decompositions) {
     const winType = winningTile!.copyType;
     const placementOptions: (number | undefined)[] = [undefined, ...decomp.sets.map((_, index) => index)];
     for (const placement of placementOptions) {
       const wait = waitFor(decomp, winType, placement);
       if (!wait) continue;
-      const yaku = identifyYaku(decomp, state, context, wait, null);
-      const fuInfo = fuFor(decomp, state, context, wait, null, placement);
+      // A triplet completed by Ron counts as open for both yaku and fu.
+      const ronTripletIndex = context.method === 'ron' && wait === 'shanpon' ? placement : undefined;
+      const handGroups = decomp.sets.map((set, index) =>
+        index === ronTripletIndex && set.kind === 'triplet' ? { ...set, open: true } : set,
+      );
+      const interpretation: WinningInterpretationFacts = {
+        pair: decomp.pair,
+        wait,
+        groups: [...handGroups, ...declaredGroups],
+      };
+      const yaku = identifyYaku(interpretation, state, context, null);
+      const fuInfo = fuFor(interpretation, state, context, null);
       addVariant('Four sets and a pair', yaku, fuInfo);
     }
   }
