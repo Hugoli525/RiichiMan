@@ -58,12 +58,13 @@ describe('tile builder interface', () => {
     fireEvent.click(normalFive);
     fireEvent.click(normalFive);
 
-    expect(screen.getByRole('heading', { name: 'Ankan' })).toBeInTheDocument();
-    expect(
-      Array.from(document.querySelectorAll('.meld-slot.filled img')).map((image) =>
-        image.getAttribute('src'),
-      ),
-    ).toEqual(['/tiles/Back.svg', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', '/tiles/Back.svg']);
+    expect(screen.getByRole('heading', { name: 'Meld 1' })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Meld 1 type' })).toHaveValue('ankan');
+    const tiles = within(screen.getByLabelText('Ankan tiles')).getAllByRole('button');
+    const surfaces = tiles.map((tile) =>
+      tile.querySelector('.tile-back') ? 'tile back' : tile.querySelector('img')?.getAttribute('src'),
+    );
+    expect(surfaces).toEqual(['tile back', '/tiles/Man5-Dora.svg', '/tiles/Man5.svg', 'tile back']);
   });
 
   it('keeps invalid Ankan tiles face-up and retains an extra tile after changing meld type', () => {
@@ -74,7 +75,7 @@ describe('tile builder interface', () => {
       fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the selected meld. Drag to place.` }));
     }
     expect(screen.getByText('Ankan must contain identical tiles.')).toBeInTheDocument();
-    expect(document.querySelector('.meld-slot img[src="/tiles/Back.svg"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove concealed .* from meld$/ })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'pon' } });
     expect(screen.getByText('This meld has one extra tile.')).toBeInTheDocument();
@@ -87,7 +88,7 @@ describe('tile builder interface', () => {
 
     fireEvent.change(screen.getByLabelText('Meld 1 type'), { target: { value: 'ankan' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the selected meld. Drag to place.' }));
-    expect(document.querySelectorAll('.meld-slot img[src="/tiles/Back.svg"]')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Remove concealed .* from meld$/ })).toHaveLength(2);
   });
 
   it('lists each concealed tile face once and defaults to the last concealed tile', () => {
@@ -184,8 +185,8 @@ describe('tile builder interface', () => {
     fireEvent.click(screen.getByRole('button', { name: /Confirm Hand/ }));
 
     const score = within(screen.getByRole('region', { name: 'Legal winning hand' }));
-    expect(score.getByText('Daisangen')).toBeInTheDocument();
-    expect(score.getByText('Tsuuiisou')).toBeInTheDocument();
+    expect(score.getByText('Daisangen').closest('li')).toHaveTextContent(/Big Three Dragons\s+Daisangen/);
+    expect(score.getByText('Tsuuiisou').closest('li')).toHaveTextContent(/All Honours\s+Tsuuiisou/);
     expect(score.getByText('capped at yakuman')).toBeInTheDocument();
     expect(score.getByText(`${(32000).toLocaleString()} points`)).toBeInTheDocument();
   });
@@ -211,6 +212,10 @@ describe('tile builder interface', () => {
     expect(score.getByText(String(han))).toBeInTheDocument();
     expect(score.getByText('Sanbaiman')).toBeInTheDocument();
     expect(score.getByText(`${(24000).toLocaleString()} points`)).toBeInTheDocument();
+    expect(score.getByText('Chinitsu').closest('li')).toHaveTextContent(/Full Flush\s+Chinitsu/);
+    if (riichi === 'riichi') {
+      expect(score.getByText('Riichi').closest('li')).toHaveTextContent(/^Riichi\s+1 han$/);
+    }
     if (capped) expect(score.getByText('capped at sanbaiman')).toBeInTheDocument();
     else expect(score.queryByText('capped at sanbaiman')).toBeNull();
   });

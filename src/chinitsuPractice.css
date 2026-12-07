@@ -59,10 +59,6 @@
 
 .practice-tile .tile-face {
   height: 100%;
-  padding: 4px 3px;
-  border-bottom: 4px solid #b6cdc6;
-  border-radius: 4px;
-  background: #fffefa;
 }
 
 .practice-tile[aria-disabled='true'] {

@@ -135,7 +135,6 @@ export const TILE_GROUPS: { name: TileGroup; tiles: TileDefinition[] }[] = [
 ];
 
 export const ALL_TILES = TILE_GROUPS.flatMap((group) => group.tiles);
-export const TILE_BACK_IMAGE_SRC = '/tiles/Back.svg';
 
 export function getTile(tileId: string): TileDefinition | undefined {
   return ALL_TILES.find((tile) => tile.id === tileId);

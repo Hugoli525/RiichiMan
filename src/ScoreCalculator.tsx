@@ -1,8 +1,9 @@
 import { useReducer, useState, type Dispatch } from 'react';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
-import { getTile, TILE_BACK_IMAGE_SRC, TILE_GROUPS, type TileDefinition } from './tiles';
+import { getTile, TILE_GROUPS, type TileDefinition } from './tiles';
 import TileFace from './TileFace';
+import YakuName from './YakuName';
 import {
   expectedConcealedTileCount,
   meldLabel,
@@ -44,14 +45,6 @@ const meldTypeOptions = [
   { value: 'daiminkan', label: 'Daiminkan - open kan' },
   { value: 'ankan', label: 'Ankan - concealed kan' },
 ];
-
-function TileBack({ compact = false }: { compact?: boolean }) {
-  return (
-    <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden="true">
-      <img src={TILE_BACK_IMAGE_SRC} alt="" />
-    </span>
-  );
-}
 
 function PaletteTile({
   tile,
@@ -97,7 +90,6 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
             <h3 id={`group-${groupIndex}`}>
               <span className={`group-dot ${name.toLowerCase()}`} />
               {name}
-              <span className="group-count">{name === 'Honors' ? '07' : '09'}</span>
             </h3>
             <div className={name === 'Honors' ? 'tile-grid honor-grid' : 'tile-grid'}>
               {tiles.map((tile) => (
@@ -228,7 +220,9 @@ function MeldTile({
       title="Drag to rearrange or move; click to remove"
       onClick={remove}
     >
-      {hidden ? <TileBack compact /> : <TileFace tile={tile} compact />}
+      {hidden
+        ? <span className="tile-face compact tile-back" aria-hidden="true" />
+        : <TileFace tile={tile} compact />}
     </button>
   );
 }
@@ -262,10 +256,19 @@ function MeldCard({
       className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
     >
       <div className="meld-card-heading">
-        <div>
-          <p className="eyebrow">MELD {String(index + 1).padStart(2, '0')}</p>
-          <h3>{title}</h3>
-        </div>
+        <h3>Meld {index + 1}</h3>
+        <select
+          className="meld-type-select"
+          aria-label={`Meld ${index + 1} type`}
+          value={meld.type}
+          onChange={(event) => changeType(event.target.value as MeldType)}
+        >
+          {meldTypeOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <div className="meld-actions">
           <button type="button" className="edit-meld" aria-pressed={active} onClick={setActive}>
             {active ? 'Editing' : 'Edit tiles'}
@@ -280,20 +283,6 @@ function MeldCard({
           </button>
         </div>
       </div>
-      <label className="field-select meld-type-field">
-        Meld type
-        <select
-          aria-label={`Meld ${index + 1} type`}
-          value={meld.type}
-          onChange={(event) => changeType(event.target.value as MeldType)}
-        >
-          {meldTypeOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
       <div className="meld-slots" aria-label={`${title} tiles`}>
         {Array.from({ length: Math.max(size, meld.tiles.length) }, (_, slotIndex) => {
           const item = meld.tiles[slotIndex];
@@ -439,7 +428,7 @@ function ScorePanel({ result }: { result: ScoreResult }) {
               <ul className="yaku-list">
                 {result.yaku.map((yaku, index) => (
                   <li key={`${yaku.name}-${index}`}>
-                    <span>{yaku.name}</span>
+                    <YakuName name={yaku.name} />{' '}
                     <strong>{yaku.yakuman ? 'Yakuman' : `${yaku.han} han`}</strong>
                   </li>
                 ))}
@@ -836,7 +825,6 @@ export default function ScoreCalculator() {
             <button type="button" className="confirm-button" onClick={confirmHand}>
               Confirm Hand
             </button>
-            <p>Validation uses the concealed count shown above and treats each kan as one meld group.</p>
           </div>
           {scoreResult && <ScorePanel result={scoreResult} />}
         </section>
