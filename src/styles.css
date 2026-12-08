@@ -230,6 +230,19 @@ button {
   background: var(--nav-highlight);
   color: var(--green);
 }
+@media (max-width: 700px) {
+  .topbar-inner {
+    gap: 12px;
+  }
+  .desktop-navigation {
+    gap: 0;
+  }
+  .desktop-navigation > a,
+  .practice-navigation > button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+}
 .mobile-menu-toggle span {
   width: 18px;
   height: 2px;

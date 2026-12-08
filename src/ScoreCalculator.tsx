@@ -536,6 +536,7 @@ export default function ScoreCalculator() {
     undefined,
     () => ({ editor: emptyHandEditor(), confirmation: null, feedback: null }),
   );
+  // Score the submitted snapshot so a language change can regenerate diagnostics for the same winning tile.
   const scoreResult = useMemo(
     () => confirmation && validateAndScore(confirmation.hand, confirmation.context, t),
     [confirmation, t],

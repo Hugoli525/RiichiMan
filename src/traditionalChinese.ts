@@ -6,6 +6,7 @@ const tileNames = Object.fromEntries(ALL_TILES.flatMap((tile) => tile.group === 
   [tile.label, `${tile.red ? '赤' : ''}${ranks[Number(tile.face) - 1]}${suitNames[tile.group]}`],
 ]));
 
+// The keys are the English source templates. Update the corresponding key when editing the English copy.
 export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Language': '語言',
   'Menu': '選單',

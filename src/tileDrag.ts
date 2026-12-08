@@ -24,6 +24,7 @@ export function useTileDragPlugins(translate: Translate) {
     // The library registers announcement callbacks once. Read the current language when they run.
     const t: Translate = (message, values) => currentTranslation.current(message, values);
     const tileName = (tileId: unknown) => t((typeof tileId === 'string' && getTile(tileId)?.label) || 'Tile');
+    const destinationName = (group: unknown) => t(group === null ? 'the hand area' : 'a meld');
 
     return [
       ...defaultPreset.plugins.filter((plugin) => plugin !== Accessibility),
@@ -36,7 +37,7 @@ export function useTileDragPlugins(translate: Translate) {
             if (!source) return;
             const tile = tileName(source.data.tileId);
             if (!target) return t('{tile} is outside the hand and melds.', { tile });
-            const destination = t(target.data.group === null ? 'the hand area' : 'a meld');
+            const destination = destinationName(target.data.group);
             return t('{tile} is over {destination}.', { tile, destination });
           },
           dragend({ operation: { source, target }, canceled }: Parameters<DragEndEvent>[0]) {
@@ -44,7 +45,7 @@ export function useTileDragPlugins(translate: Translate) {
             const tile = tileName(source.data.tileId);
             if (canceled) return t('Cancelled dragging {tile}.', { tile });
             if (!target) return t('Dropped {tile}.', { tile });
-            const destination = t(target.data.group === null ? 'the hand area' : 'a meld');
+            const destination = destinationName(target.data.group);
             return t('Dropped {tile} in {destination}.', { tile, destination });
           },
         },
