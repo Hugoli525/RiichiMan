@@ -11,9 +11,11 @@ import {
 } from 'react';
 import { BrowserRouter, Link, matchPath, NavLink, Route, Routes, useLocation } from 'react-router';
 import ChinitsuPractice from './ChinitsuPractice';
+import LanguageSelector from './LanguageSelector';
 import PracticeNavigation from './PracticeNavigation';
 import ScoreCalculator from './ScoreCalculator';
 import ScoringTables from './ScoringTables';
+import { LanguageProvider, useLanguage } from './language';
 
 const scoreCalculator = { path: '/', label: 'Score Calculator', screen: <ScoreCalculator /> };
 const scoringTables = { path: '/scoring-tables', label: 'Scoring Tables', screen: <ScoringTables /> };
@@ -41,6 +43,7 @@ function Brand({ onClick }: { onClick?: MouseEventHandler<HTMLAnchorElement> }) 
 }
 
 function MobileHeader({ pathname, header }: { pathname: string; header: RefObject<HTMLElement | null> }) {
+  const { t } = useLanguage();
   const [level, setLevel] = useState<'closed' | 'main' | 'practice'>('closed');
   const open = level !== 'closed';
   const menuId = useId();
@@ -71,7 +74,7 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
   function sidebarLink({ path, label }: { path: string; label: string }) {
     return (
       <Link to={path} aria-current={matchPath(path, pathname) ? 'page' : undefined} onClick={dismissOnCurrentLink}>
-        {label}
+        {t(label)}
       </Link>
     );
   }
@@ -81,6 +84,9 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
       ref={header}
       className="topbar mobile-topbar"
       onClick={(event) => {
+        if (open && event.target instanceof Element && event.target.closest('.language-selector')) {
+          setLevel('closed');
+        }
         if (open && (event.target === event.currentTarget ||
             (event.target instanceof Element && event.target.matches('.topbar-inner')))) {
           dismiss();
@@ -100,7 +106,7 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
           ref={menuButton}
           type="button"
           className="mobile-menu-toggle"
-          aria-label="Menu"
+          aria-label={t('Menu')}
           aria-expanded={open}
           aria-controls={menuId}
           onClick={(event) => {
@@ -111,10 +117,10 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
           <span aria-hidden="true" />
         </button>
         {open && <div className="navigation-backdrop" aria-hidden="true" onClick={dismiss} />}
-        <nav id={menuId} className="mobile-sidebar" aria-label="Main navigation" hidden={!open}>
+        <nav id={menuId} className="mobile-sidebar" aria-label={t('Main navigation')} hidden={!open}>
           {level === 'practice' ? (
             <>
-              <button ref={backButton} type="button" onClick={() => setLevel('main')}>&lt; Back</button>
+              <button ref={backButton} type="button" onClick={() => setLevel('main')}>{t('< Back')}</button>
               <ul className="sidebar-practice-list">
                 {practiceTools.map((tool) => <li key={tool.path}>{sidebarLink(tool)}</li>)}
               </ul>
@@ -128,7 +134,7 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
                 data-active={isPracticePath(pathname)}
                 onClick={() => setLevel('practice')}
               >
-                Practice
+                {t('Practice')}
                 <span className="practice-nav-chevron" aria-hidden="true" />
               </button>
               {sidebarLink(scoringTables)}
@@ -136,20 +142,23 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
           )}
         </nav>
         <Brand onClick={dismissOnCurrentLink} />
+        <LanguageSelector />
       </div>
     </header>
   );
 }
 
 function SiteHeader({ pathname }: { pathname: string }) {
+  const { t } = useLanguage();
   const header = useRef<HTMLElement>(null);
-  const focusAfterResize = useRef<'brand' | 'navigation' | null>(null);
+  const focusAfterResize = useRef<'brand' | 'language' | 'navigation' | null>(null);
   const subscribeToWidth = useCallback((onChange: () => void) => {
     const media = window.matchMedia?.(narrowNavigation);
     function onWidthChange() {
       const focused = document.activeElement;
       if (focused && header.current?.contains(focused)) {
-        focusAfterResize.current = focused.matches('.brand') ? 'brand' : 'navigation';
+        focusAfterResize.current = focused.matches('.brand') ? 'brand'
+          : focused.closest('.language-selector') ? 'language' : 'navigation';
       }
       onChange();
     }
@@ -167,9 +176,9 @@ function SiteHeader({ pathname }: { pathname: string }) {
     const navigationSelector = compact
       ? '.mobile-menu-toggle'
       : '.desktop-navigation > [aria-current="page"], .practice-navigation > [data-active="true"]';
-    const nextFocus = previousFocus === 'brand'
-      ? brand
-      : header.current?.querySelector<HTMLElement>(navigationSelector) ?? brand;
+    const focusSelector = previousFocus === 'brand' ? '.brand'
+      : previousFocus === 'language' ? '.language-trigger' : navigationSelector;
+    const nextFocus = header.current?.querySelector<HTMLElement>(focusSelector) ?? brand;
     nextFocus?.focus({ preventScroll: true });
   }, [compact]);
 
@@ -179,30 +188,34 @@ function SiteHeader({ pathname }: { pathname: string }) {
     <header ref={header} className="topbar">
       <div className="topbar-inner">
         <Brand />
-        <nav className="desktop-navigation" aria-label="Main navigation">
-          <NavLink to={scoreCalculator.path} end>{scoreCalculator.label}</NavLink>
+        <nav className="desktop-navigation" aria-label={t('Main navigation')}>
+          <NavLink to={scoreCalculator.path} end>{t(scoreCalculator.label)}</NavLink>
           <PracticeNavigation key={pathname} tools={practiceTools} active={isPracticePath(pathname)} />
-          <NavLink to={scoringTables.path} end>{scoringTables.label}</NavLink>
+          <NavLink to={scoringTables.path} end>{t(scoringTables.label)}</NavLink>
         </nav>
+        <LanguageSelector key={pathname} />
       </div>
     </header>
   );
 }
 
 function SiteLayout() {
+  const { t } = useLanguage();
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const tool = tools.find(({ path }) => matchPath(path, pathname));
-    document.title = `${tool?.label ?? 'Page not found'} | RiichiMan`;
+    document.title = `${t(tool?.label ?? 'Page not found')} | RiichiMan`;
+    document.querySelector('meta[name="description"]')
+      ?.setAttribute('content', t('Build a riichi mahjong hand by selecting tiles.'));
     if (previousPath.current !== pathname) {
       main.current?.focus({ preventScroll: true });
       document.documentElement.scrollTop = 0;
       previousPath.current = pathname;
     }
-  }, [pathname]);
+  }, [pathname, t]);
 
   return (
     <div className="page-shell">
@@ -210,12 +223,12 @@ function SiteLayout() {
       <main ref={main} tabIndex={-1}>
         <Routes>
           {tools.map(({ path, screen }) => <Route key={path} path={path} element={screen} />)}
-          <Route path="*" element={<section className="intro"><h1>Page not found</h1></section>} />
+          <Route path="*" element={<section className="intro"><h1>{t('Page not found')}</h1></section>} />
         </Routes>
       </main>
       <footer className="page-footer">
         <span>RiichiMan</span>
-        <span>Japanese mahjong</span>
+        <span>{t('Japanese mahjong')}</span>
       </footer>
     </div>
   );
@@ -223,8 +236,10 @@ function SiteLayout() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <SiteLayout />
-    </BrowserRouter>
+    <LanguageProvider>
+      <BrowserRouter>
+        <SiteLayout />
+      </BrowserRouter>
+    </LanguageProvider>
   );
 }

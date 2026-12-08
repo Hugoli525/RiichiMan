@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink } from 'react-router';
+import { useLanguage } from './language';
 
 export default function PracticeNavigation({
   tools,
@@ -8,6 +9,7 @@ export default function PracticeNavigation({
   tools: readonly { path: string; label: string }[];
   active: boolean;
 }) {
+  const { t } = useLanguage();
   const [openedBy, setOpenedBy] = useState<'hover' | 'activation' | null>(null);
   const disclosure = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -57,7 +59,7 @@ export default function PracticeNavigation({
         aria-controls={listId}
         onClick={() => setOpenedBy((current) => current === 'activation' ? null : 'activation')}
       >
-        Practice
+        {t('Practice')}
         <span className="practice-nav-chevron" aria-hidden="true" />
       </button>
       <ul id={listId} hidden={!openedBy}>
@@ -72,7 +74,7 @@ export default function PracticeNavigation({
                 setOpenedBy(null);
               }}
             >
-              {label}
+              {t(label)}
             </NavLink>
           </li>
         ))}

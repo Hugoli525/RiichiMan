@@ -1,3 +1,5 @@
+import { useLanguage } from './language';
+
 // Display names follow the EMA yaku list where it supplies a distinct English name.
 const englishNames: Readonly<Partial<Record<string, string>>> = {
   'Menzen Tsumo': 'Fully Concealed Hand',
@@ -45,6 +47,9 @@ const romajiNames: Readonly<Partial<Record<string, string>>> = {
 };
 
 export default function YakuName({ name }: { name: string }) {
+  const { language, t } = useLanguage();
+  if (language === 'zh-Hant') return <span className="yaku-name">{t(name)}</span>;
+
   const english = englishNames[name];
   const romaji = english ? name : romajiNames[name];
 

@@ -1,10 +1,12 @@
-import { useReducer, useState, type Dispatch } from 'react';
+import { useMemo, useReducer, useState, type Dispatch } from 'react';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { getTile, TILE_GROUPS, type TileDefinition } from './tiles';
 import { createHandTile, newInstanceId } from './hand';
 import TileFace from './TileFace';
 import YakuName from './YakuName';
+import { useLanguage } from './language';
+import type { Translate } from './messages';
 import {
   expectedConcealedTileCount,
   meldLabel,
@@ -14,7 +16,7 @@ import {
   type MeldType,
 } from './mahjong/melds';
 import { editHand, emptyHandEditor, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from './mahjong/state';
-import { readTileDrop, useTileDropTarget } from './tileDrag';
+import { readTileDrop, useTileDragPlugins, useTileDropTarget } from './tileDrag';
 import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from './mahjong/scoring';
 
 const emptyScoreContext: ScoreContext = {
@@ -49,19 +51,23 @@ function PaletteTile({
   add: (tileId: string) => void;
   activeMeld: boolean;
 }) {
+  const { t } = useLanguage();
   const { ref, isDragging } = useDraggable({
     id: `palette-${tile.id}`,
     type: 'palette-tile',
     data: { kind: 'palette-tile', tileId: tile.id },
   });
-  const destination = activeMeld ? 'the selected meld' : 'the hand area';
+  const destination = t(activeMeld ? 'the selected meld' : 'the hand area');
+  const tileName = t(tile.label);
   return (
     <button
       ref={ref}
       type="button"
       className={`palette-tile${isDragging ? ' is-dragging' : ''}`}
-      aria-label={`Add ${tile.label} to ${destination}. Drag to place.`}
-      title={`Tap to add ${tile.label}; drag to ${destination}`}
+      aria-describedby="tile-drag-instructions"
+      aria-roledescription={t('draggable')}
+      aria-label={t('Add {tile} to {destination}. Drag to place.', { tile: tileName, destination })}
+      title={t('Tap to add {tile}; drag to {destination}', { tile: tileName, destination })}
       onClick={() => add(tile.id)}
     >
       <TileFace tile={tile} />
@@ -70,20 +76,21 @@ function PaletteTile({
 }
 
 function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMeld: boolean }) {
+  const { t } = useLanguage();
   return (
     <section className="palette" aria-labelledby="palette-heading">
       <div className="palette-heading">
         <div>
-          <h2 id="palette-heading">Choose your tiles</h2>
+          <h2 id="palette-heading">{t('Choose your tiles')}</h2>
         </div>
-        <span className="palette-tip">Tap to add / Drag to place</span>
+        <span className="palette-tip">{t('Tap to add / Drag to place')}</span>
       </div>
       <div className="tile-groups">
         {TILE_GROUPS.map(({ name, tiles }, groupIndex) => (
           <section className="tile-group" key={name} aria-labelledby={`group-${groupIndex}`}>
             <h3 id={`group-${groupIndex}`}>
               <span className={`group-dot ${name.toLowerCase()}`} />
-              {name}
+              {t(name)}
             </h3>
             <div className={name === 'Honors' ? 'tile-grid honor-grid' : 'tile-grid'}>
               {tiles.map((tile) => (
@@ -106,10 +113,12 @@ function HandTile({
   index: number;
   remove: () => void;
 }) {
+  const { t } = useLanguage();
+  const tileName = t(item.definition.label);
   const drag = useDraggable({
     id: `hand-source-${item.instanceId}`,
     type: 'selected-tile',
-    data: { kind: 'selected-tile', group: null, instanceId: item.instanceId },
+    data: { kind: 'selected-tile', group: null, instanceId: item.instanceId, tileId: item.definition.id },
   });
   const drop = useTileDropTarget(null, item.instanceId);
   return (
@@ -120,16 +129,18 @@ function HandTile({
         drop.ref(element);
       }}
       className={`hand-tile${drag.isDragging ? ' is-dragging' : ''}`}
-      title="Drag to rearrange or move this tile"
+      aria-describedby="tile-drag-instructions"
+      aria-roledescription={t('draggable')}
+      title={t('Drag to rearrange or move this tile')}
     >
       <TileFace tile={item.definition} compact />
       <span className="sr-only">
-        {item.definition.label}, position {index + 1}
+        {t('{tile}, position {index}', { tile: tileName, index: index + 1 })}
       </span>
       <button
         type="button"
         className="remove-tile"
-        aria-label={`Remove ${item.definition.label} from concealed hand`}
+        aria-label={t('Remove {tile} from concealed hand', { tile: tileName })}
         onClick={remove}
       >
         x
@@ -147,6 +158,7 @@ function HandArea({
   dispatch: Dispatch<HandEdit>;
   activeMeldId: string | null;
 }) {
+  const { t } = useLanguage();
   const { ref, isDropTarget, attributes } = useTileDropTarget(null);
   const active = activeMeldId !== null;
   return (
@@ -154,15 +166,15 @@ function HandArea({
       {...attributes}
       ref={ref}
       className={`hand-area${isDropTarget ? ' is-drop-target' : ''}${state.concealed.length ? ' has-tiles' : ''}`}
-      aria-label="Concealed hand area"
+      aria-label={t('Concealed hand area')}
       aria-describedby="hand-hint"
     >
       {state.concealed.length === 0 ? (
         <div className="empty-hand">
-          <span>{active ? 'Select tiles to fill the selected meld' : 'Tap a tile or drag it here'}</span>
+          <span>{t(active ? 'Select tiles to fill the selected meld' : 'Tap a tile or drag it here')}</span>
         </div>
       ) : (
-        <ol className="hand-tiles" aria-label="Concealed tiles">
+        <ol className="hand-tiles" aria-label={t('Concealed tiles')}>
           {state.concealed.map((item, index) => {
             const definition = getTile(item.tileId);
             return definition ? (
@@ -177,7 +189,7 @@ function HandArea({
         </ol>
       )}
       <span id="hand-hint" className="sr-only">
-        Drag tiles between the concealed hand and melds, or drop a placed tile outside all groups to remove it.
+        {t('Drag tiles between the concealed hand and melds, or drop a placed tile outside all groups to remove it.')}
       </span>
     </section>
   );
@@ -194,11 +206,12 @@ function MeldTile({
   hidden: boolean;
   remove: () => void;
 }) {
+  const { t } = useLanguage();
   const tile = getTile(item.tileId)!;
   const drag = useDraggable({
     id: `meld-source-${meld.id}-${item.instanceId}`,
     type: 'selected-tile',
-    data: { kind: 'selected-tile', group: meld.id, instanceId: item.instanceId },
+    data: { kind: 'selected-tile', group: meld.id, instanceId: item.instanceId, tileId: tile.id },
   });
   const drop = useTileDropTarget(meld.id, item.instanceId);
   return (
@@ -210,8 +223,10 @@ function MeldTile({
       }}
       type="button"
       className={`meld-slot filled${drag.isDragging ? ' is-dragging' : ''}`}
-      aria-label={`Remove ${hidden ? 'concealed ' : ''}${tile.label} from meld`}
-      title="Drag to rearrange or move; click to remove"
+      aria-describedby="tile-drag-instructions"
+      aria-roledescription={t('draggable')}
+      aria-label={t(hidden ? 'Remove concealed {tile} from meld' : 'Remove {tile} from meld', { tile: t(tile.label) })}
+      title={t('Drag to rearrange or move; click to remove')}
       onClick={remove}
     >
       {hidden
@@ -238,10 +253,11 @@ function MeldCard({
   removeTile: (instanceId: string) => void;
   changeType: (type: MeldType) => void;
 }) {
+  const { t } = useLanguage();
   const { ref, isDropTarget, attributes } = useTileDropTarget(meld.id);
-  const errors = validateMeld(meld);
+  const errors = validateMeld(meld, t);
   const size = meldSize(meld.type);
-  const title = meldLabel(meld.type);
+  const title = t(meldLabel(meld.type));
   const showTileBacks = meld.type === 'ankan' && errors.length === 0;
   return (
     <article
@@ -250,34 +266,34 @@ function MeldCard({
       className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
     >
       <div className="meld-card-heading">
-        <h3>Meld {index + 1}</h3>
+        <h3>{t('Meld {index}', { index: index + 1 })}</h3>
         <select
           className="meld-type-select"
-          aria-label={`Meld ${index + 1} type`}
+          aria-label={t('Meld {index} type', { index: index + 1 })}
           value={meld.type}
           onChange={(event) => changeType(event.target.value as MeldType)}
         >
           {meldTypeOptions.map((option) => (
             <option key={option.value} value={option.value}>
-              {option.label}
+              {t(option.label)}
             </option>
           ))}
         </select>
         <div className="meld-actions">
           <button type="button" className="edit-meld" aria-pressed={active} onClick={setActive}>
-            {active ? 'Editing' : 'Edit tiles'}
+            {t(active ? 'Editing' : 'Edit tiles')}
           </button>
           <button
             type="button"
             className="remove-meld"
-            aria-label={`Remove ${title} meld ${index + 1}`}
+            aria-label={t('Remove {meld} meld {index}', { meld: title, index: index + 1 })}
             onClick={remove}
           >
             x
           </button>
         </div>
       </div>
-      <div className="meld-slots" aria-label={`${title} tiles`}>
+      <div className="meld-slots" aria-label={t('{meld} tiles', { meld: title })}>
         {Array.from({ length: Math.max(size, meld.tiles.length) }, (_, slotIndex) => {
           const item = meld.tiles[slotIndex];
           return item ? (
@@ -292,7 +308,7 @@ function MeldCard({
             <span
               className="meld-slot empty"
               key={`empty-${slotIndex}`}
-              aria-label={`Empty tile slot ${slotIndex + 1}`}
+              aria-label={t('Empty tile slot {index}', { index: slotIndex + 1 })}
             />
           );
         })}
@@ -304,7 +320,7 @@ function MeldCard({
       )}
       {active && (
         <p className="meld-hint">
-          Tap a Tile Wall tile to add it here. Drag a placed tile to move it, or click it to remove it.
+          {t('Tap a Tile Wall tile to add it here. Drag a placed tile to move it, or click it to remove it.')}
         </p>
       )}
     </article>
@@ -324,17 +340,18 @@ function IndicatorPicker({
   onAdd: (value: string) => void;
   onRemove: (index: number) => void;
 }) {
+  const { t } = useLanguage();
   const [selected, setSelected] = useState('');
   return (
     <div className="indicator-picker">
       <label>
-        {label}
+        {t(label)}
         <div className="indicator-control">
           <select value={selected} onChange={(event) => setSelected(event.target.value)}>
-            <option value="">Choose a tile</option>
+            <option value="">{t('Choose a tile')}</option>
             {options.map((id) => (
               <option value={id} key={id}>
-                {getTile(id)?.label}
+                {t(getTile(id)?.label ?? 'Tile')}
               </option>
             ))}
           </select>
@@ -348,7 +365,7 @@ function IndicatorPicker({
             }}
             disabled={!selected || values.length >= 5}
           >
-            Add
+            {t('Add')}
           </button>
         </div>
       </label>
@@ -356,10 +373,10 @@ function IndicatorPicker({
         <ul className="indicator-list">
           {values.map((id, index) => (
             <li key={`${id}-${index}`}>
-              {getTile(id)?.label}
+              {t(getTile(id)?.label ?? 'Tile')}
               <button
                 type="button"
-                aria-label={`Remove ${label} ${index + 1}`}
+                aria-label={t('Remove {label} {index}', { label: t(label), index: index + 1 })}
                 onClick={() => onRemove(index)}
               >
                 x
@@ -373,6 +390,7 @@ function IndicatorPicker({
 }
 
 function ScorePanel({ result }: { result: ScoreResult }) {
+  const { language, t } = useLanguage();
   return (
     <section
       className={`score-result${result.legalWin ? ' is-legal' : ' is-invalid'}`}
@@ -382,15 +400,15 @@ function ScorePanel({ result }: { result: ScoreResult }) {
       <div className="result-heading">
         <div>
           <h3 id="result-title">
-            {result.legalWin
+            {t(result.legalWin
               ? 'Legal winning hand'
               : result.structurallyComplete
                 ? 'Complete shape, no legal win'
-                : 'Hand needs attention'}
+                : 'Hand needs attention')}
           </h3>
         </div>
         <span className={`result-badge${result.legalWin ? ' success' : ''}`}>
-          {result.structurallyComplete ? 'STRUCTURE COMPLETE' : 'INCOMPLETE'}
+          {t(result.structurallyComplete ? 'STRUCTURE COMPLETE' : 'INCOMPLETE')}
         </span>
       </div>
       {!result.legalWin ? (
@@ -403,39 +421,39 @@ function ScorePanel({ result }: { result: ScoreResult }) {
         <>
           <div className="score-summary">
             <div>
-              <span>HAN</span>
+              <span>{t('HAN')}</span>
               <strong>{result.han}</strong>
             </div>
             <div>
-              <span>FU</span>
+              <span>{t('FU')}</span>
               <strong>{result.fu ?? '-'}</strong>
             </div>
             <div>
-              <span>LIMIT</span>
-              <strong>{result.limit ?? '-'}</strong>
-              {result.cap && <span className="score-cap">capped at {result.cap}</span>}
+              <span>{t('LIMIT')}</span>
+              <strong>{result.limit ? t(result.limit) : '-'}</strong>
+              {result.cap && <span className="score-cap">{t('capped at {limit}', { limit: t(result.cap) })}</span>}
             </div>
           </div>
           <div className="score-details">
             <section>
-              <h4>Yaku</h4>
+              <h4>{t('Yaku')}</h4>
               <ul className="yaku-list">
                 {result.yaku.map((yaku, index) => (
                   <li key={`${yaku.name}-${index}`}>
                     <YakuName name={yaku.name} />{' '}
-                    <strong>{yaku.yakuman ? 'Yakuman' : `${yaku.han} han`}</strong>
+                    <strong>{yaku.yakuman ? t('Yakuman') : t('{count} han', { count: yaku.han })}</strong>
                   </li>
                 ))}
               </ul>
             </section>
             {result.fu !== null && (
               <section>
-                <h4>Fu breakdown</h4>
+                <h4>{t('Fu breakdown')}</h4>
                 <ul className="fu-list">
                   {result.fuBreakdown.map((item, index) => (
                     <li key={`${item.name}-${index}`}>
-                      <span>{item.name}</span>
-                      <strong>{item.fu} fu</strong>
+                      <span>{t(item.name)}</span>
+                      <strong>{t('{count} fu', { count: item.fu })}</strong>
                     </li>
                   ))}
                 </ul>
@@ -443,11 +461,9 @@ function ScorePanel({ result }: { result: ScoreResult }) {
             )}
           </div>
           <div className="payment-line">
-            <strong>{result.payments?.total.toLocaleString()} points</strong>
+            <strong>{t('{count} points', { count: result.payments?.total.toLocaleString(language) ?? '0' })}</strong>
             <span>
-              {result.method === 'ron'
-                ? `ron / ${result.dealer ? 'dealer' : 'non-dealer'}`
-                : `tsumo / ${result.dealer ? 'dealer' : 'non-dealer'}`}
+              {t(result.method)} / {t(result.dealer ? 'dealer' : 'non-dealer')}
             </span>
           </div>
         </>
@@ -467,13 +483,14 @@ function FieldSelect<T extends string>({
   values: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <label className="field-select">
-      {label}
+      {t(label)}
       <select value={value} onChange={(event) => onChange(event.target.value as T)}>
         {values.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {t(option.label)}
           </option>
         ))}
       </select>
@@ -488,40 +505,46 @@ const windOptions: { value: Wind; label: string }[] = [
 ];
 interface CalculatorState {
   editor: HandEditorState;
-  scoreResult: ScoreResult | null;
-  message: string;
+  confirmation: { hand: HandState; context: ScoreContext } | null;
+  feedback: HandEditFeedback | null;
 }
 
 type CalculatorAction = HandEdit
   | { type: 'scoring-input-changed' }
-  | { type: 'confirm-hand'; result: ScoreResult };
+  | { type: 'confirm-hand'; confirmation: NonNullable<CalculatorState['confirmation']> };
 
 function calculatorReducer(current: CalculatorState, action: CalculatorAction): CalculatorState {
   if (action.type === 'confirm-hand') {
-    return { ...current, scoreResult: action.result, message: '' };
+    return { ...current, confirmation: action.confirmation, feedback: null };
   }
-  if (action.type === 'scoring-input-changed') return { ...current, scoreResult: null };
+  if (action.type === 'scoring-input-changed') return { ...current, confirmation: null };
 
   const { state, invalidateScore, feedback } = editHand(current.editor, action);
   if (state === current.editor && !feedback) return current;
   return {
     editor: state,
-    scoreResult: invalidateScore ? null : current.scoreResult,
-    message: feedback ? editMessage(feedback) : invalidateScore ? '' : current.message,
+    confirmation: invalidateScore ? null : current.confirmation,
+    feedback: feedback ?? (invalidateScore ? null : current.feedback),
   };
 }
 
 export default function ScoreCalculator() {
-  const [{ editor, scoreResult, message: editFeedback }, dispatchHand] = useReducer(
+  const { t } = useLanguage();
+  const dragPlugins = useTileDragPlugins(t);
+  const [{ editor, confirmation, feedback }, dispatchHand] = useReducer(
     calculatorReducer,
     undefined,
-    () => ({ editor: emptyHandEditor(), scoreResult: null, message: '' }),
+    () => ({ editor: emptyHandEditor(), confirmation: null, feedback: null }),
+  );
+  const scoreResult = useMemo(
+    () => confirmation && validateAndScore(confirmation.hand, confirmation.context, t),
+    [confirmation, t],
   );
   const { hand: state, activeMeldId, winningTileId } = editor;
   const scoreFeedback = scoreResult?.legalWin
     ? 'Hand confirmed: legal win.'
     : 'Hand checked. Review the validation details below.';
-  const message = editFeedback || (scoreResult ? scoreFeedback : '');
+  const message = feedback ? editMessage(feedback, t) : scoreResult ? t(scoreFeedback) : '';
   const [newMeldType, setNewMeldType] = useState<MeldType>('chi');
   const [scoreContext, setScoreContext] = useState<ScoreContext>(emptyScoreContext);
   const expectedCount = expectedConcealedTileCount(state.melds.length);
@@ -536,11 +559,16 @@ export default function ScoreCalculator() {
     dispatchHand({ type: 'scoring-input-changed' });
   };
   const confirmHand = () => {
-    const result = validateAndScore(state, {
-      ...scoreContext,
-      winningTileId: winningTileId || (state.concealed.at(-1)?.tileId ?? ''),
+    dispatchHand({
+      type: 'confirm-hand',
+      confirmation: {
+        hand: state,
+        context: {
+          ...scoreContext,
+          winningTileId: winningTileId || (state.concealed.at(-1)?.tileId ?? ''),
+        },
+      },
     });
-    dispatchHand({ type: 'confirm-hand', result });
   };
 
   const handleDragEnd: DragEndEvent = (event) => {
@@ -566,6 +594,7 @@ export default function ScoreCalculator() {
 
   return (
     <DragDropProvider
+      plugins={dragPlugins}
       sensors={(defaults) => [
         ...defaults.filter((sensor) => sensor !== PointerSensor),
         PointerSensor.configure({
@@ -580,10 +609,13 @@ export default function ScoreCalculator() {
       onDragEnd={handleDragEnd}
     >
       <>
+        <span id="tile-drag-instructions" hidden>
+          {t('Press Space to pick up a tile. Use the arrow keys to move it, Space to drop it, or Escape to cancel.')}
+        </span>
         <section className="intro" id="top">
           <div>
-            <h1>Score calculator</h1>
-            <p className="intro-copy">Build your winning hand, then check its yaku, fu, and payments.</p>
+            <h1>{t('Score calculator')}</h1>
+            <p className="intro-copy">{t('Build your winning hand, then check its yaku, fu, and payments.')}</p>
           </div>
           <div className="intro-tiles" aria-hidden="true">
             {['Sou1', 'Pin5-Dora', 'Ton'].map(face => (
@@ -594,32 +626,32 @@ export default function ScoreCalculator() {
         <section className="workbench" aria-labelledby="hand-heading">
           <div className="section-heading">
             <div>
-              <h2 id="hand-heading">The hand</h2>
+              <h2 id="hand-heading">{t('The hand')}</h2>
             </div>
             <div className="hand-heading-actions">
               {activeMeldId && (
                 <button type="button" className="edit-meld" onClick={() => dispatchHand({ type: 'select-concealed' })}>
-                  Select concealed hand
+                  {t('Select concealed hand')}
                 </button>
               )}
               <div className="hand-count" aria-live="polite">
                 <strong>{state.concealed.length}</strong>
                 <span>
-                  / {expectedCount} <small>TILES</small>
+                  / {expectedCount} <small>{t('TILES')}</small>
                 </span>
               </div>
             </div>
           </div>
           <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} />
           <div className="hand-footer">
-            <p>{message || 'The concealed section includes your winning tile.'}</p>
+            <p>{message || t('The concealed section includes your winning tile.')}</p>
             <button
               className="clear-button"
               type="button"
               onClick={() => dispatchHand({ type: 'clear-concealed' })}
               disabled={!state.concealed.length}
             >
-              Clear hand
+              {t('Clear hand')}
             </button>
           </div>
         </section>
@@ -630,14 +662,14 @@ export default function ScoreCalculator() {
         <section className="melds-section" aria-labelledby="melds-heading">
           <div className="melds-title-row">
             <div>
-              <h2 id="melds-heading">Melds</h2>
+              <h2 id="melds-heading">{t('Melds')}</h2>
             </div>
             <span className="meld-count">
-              <strong>{state.melds.length}</strong> declared {state.melds.length === 1 ? 'meld' : 'melds'}
+              <strong>{state.melds.length}</strong> {t(state.melds.length === 1 ? 'declared meld' : 'declared melds')}
             </span>
           </div>
           <p className="melds-description">
-            Chi, pon, daiminkan, and ankan groups stay separate from your concealed tiles.
+            {t('Chi, pon, daiminkan, and ankan groups stay separate from your concealed tiles.')}
           </p>
           {state.melds.length > 0 && (
             <div className="meld-list">
@@ -660,7 +692,7 @@ export default function ScoreCalculator() {
             </div>
           )}
           <div className="add-meld-row">
-            <label htmlFor="new-meld-type">New meld type</label>
+            <label htmlFor="new-meld-type">{t('New meld type')}</label>
             <select
               id="new-meld-type"
               value={newMeldType}
@@ -668,7 +700,7 @@ export default function ScoreCalculator() {
             >
               {meldTypeOptions.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.label)}
                 </option>
               ))}
             </select>
@@ -677,19 +709,18 @@ export default function ScoreCalculator() {
               onClick={() => dispatchHand({ type: 'create-meld', meldType: newMeldType, id: newInstanceId('meld') })}
               disabled={state.melds.length >= 4}
             >
-              Add meld
+              {t('Add meld')}
             </button>
           </div>
           {activeMeldId && (
             <p className="active-meld-note">
-              A meld is selected. Tap a wall tile to place it there; select the concealed area to return to
-              hand building.
+              {t('A meld is selected. Tap a wall tile to place it there; select the concealed area to return to hand building.')}
             </p>
           )}
         </section>
         <section className="score-setup" aria-labelledby="score-setup-heading">
           <div className="score-setup-heading">
-            <h2 id="score-setup-heading">Scoring inputs</h2>
+            <h2 id="score-setup-heading">{t('Scoring inputs')}</h2>
           </div>
           <div className="score-input-grid">
             <FieldSelect
@@ -730,8 +761,8 @@ export default function ScoreCalculator() {
               onChange={(value) => setOption('riichi', value)}
             />
           </div>
-          <div className="situation-options" aria-label="Situational yaku">
-            <span>Situational yaku</span>
+          <div className="situation-options" aria-label={t('Situational yaku')}>
+            <span>{t('Situational yaku')}</span>
             {(
               [
                 ['ippatsu', 'Ippatsu'],
@@ -749,7 +780,7 @@ export default function ScoreCalculator() {
                   checked={scoreContext[key]}
                   onChange={(event) => setOption(key, event.target.checked)}
                 />
-                {label}
+                {t(label)}
               </label>
             ))}
           </div>
@@ -783,7 +814,7 @@ export default function ScoreCalculator() {
           </div>
           <div className="confirm-row">
             <button type="button" className="confirm-button" onClick={confirmHand}>
-              Confirm Hand
+              {t('Confirm Hand')}
             </button>
           </div>
           {scoreResult && <ScorePanel result={scoreResult} />}
@@ -796,25 +827,25 @@ export default function ScoreCalculator() {
   );
 }
 
-function editMessage(feedback: HandEditFeedback): string {
+function editMessage(feedback: HandEditFeedback, t: Translate): string {
   switch (feedback.type) {
     case 'tile-added': {
-      const name = getTile(feedback.tileId)?.label ?? 'Tile';
-      return feedback.destination === null ? `${name} added to the concealed hand.` : `${name} added to meld.`;
+      const tile = t(getTile(feedback.tileId)?.label ?? 'Tile');
+      return t(feedback.destination === null ? '{tile} added to the concealed hand.' : '{tile} added to meld.', { tile });
     }
     case 'meld-created':
-      return `New ${meldLabel(feedback.meldType)} group created. Choose its tiles from the wall.`;
+      return t('New {meld} group created. Choose its tiles from the wall.', { meld: t(meldLabel(feedback.meldType)) });
     case 'concealed-cleared':
-      return 'Concealed hand cleared.';
+      return t('Concealed hand cleared.');
     case 'tile-dropped-outside':
-      return 'Tile removed after being dropped outside all tile groups.';
+      return t('Tile removed after being dropped outside all tile groups.');
     case 'rejected':
-      return {
+      return t({
         'duplicate-red-five': 'A hand can contain only one red five of each suit.',
         'copy-limit': 'You can use up to four copies of each tile across the hand and melds.',
         'unknown-tile': 'That tile is unavailable.',
         'meld-full': 'That meld has no empty tile slots.',
         'meld-limit': 'A hand can contain at most four declared meld groups.',
-      }[feedback.reason];
+      }[feedback.reason]);
   }
 }

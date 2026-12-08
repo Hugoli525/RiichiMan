@@ -1,4 +1,5 @@
 import { getTile, type TileDefinition } from '../tiles';
+import { formatMessage, type Translate } from '../messages';
 import { enumerateDecompositions, getTypeTile, isSevenPairs, suitCode, tileRank, type Decomposition, type SetGroup } from './handShapes';
 import type { HandState } from './state';
 import { expectedConcealedTileCount, meldSize, validateMeld } from './melds';
@@ -434,32 +435,33 @@ export function calculatePayments({
   return { limit, cap, payments: payments(base, method, dealer) };
 }
 
-export function validateAndScore(state: HandState, context: ScoreContext): ScoreResult {
+export function validateAndScore(state: HandState, context: ScoreContext, t: Translate = formatMessage): ScoreResult {
   const expected = expectedConcealedTileCount(state.melds.length);
   const allTiles = allTileIds(state);
   const allTileCounts = countByType(allTiles);
   const tileCountComplete = state.concealed.length === expected;
   const meldErrors = state.melds.flatMap((meld, index) =>
-    validateMeld(meld).map((error) => `Meld ${index + 1}: ${error}`),
+    validateMeld(meld, t).map((error) => t('Meld {index}: {error}', { index: index + 1, error })),
   );
   const copyErrors = new Set<string>();
   for (const tileId of allTiles) {
     const tile = getTile(tileId);
-    if (!tile) copyErrors.add('The hand contains an unknown tile.');
+    if (!tile) copyErrors.add(t('The hand contains an unknown tile.'));
     else if (allTileCounts.get(tile.copyType)! > 4)
-      copyErrors.add(`More than four copies of ${tile.label} are present across the hand and melds.`);
+      copyErrors.add(t('More than four copies of {tile} are present across the hand and melds.', { tile: t(tile.label) }));
   }
   for (const redFive of allTiles
     .map((id) => getTile(id))
     .filter((tile): tile is TileDefinition => Boolean(tile && tile.red))) {
     if (allTiles.filter((id) => id === redFive.id).length > 1)
-      copyErrors.add(`Only one red ${redFive.label.replace('Red ', '')} may be used.`);
+      copyErrors.add(t('Only one red {tile} may be used.', { tile: t(redFive.label.replace('Red ', '')) }));
   }
   const structureErrors = [...meldErrors, ...copyErrors];
-  if (state.melds.length > 4) structureErrors.push('A hand can contain at most four declared meld groups.');
+  if (state.melds.length > 4) structureErrors.push(t('A hand can contain at most four declared meld groups.'));
   if (!tileCountComplete)
     structureErrors.push(
-      `A completed hand with ${state.melds.length} meld(s) needs ${expected} concealed tiles; this hand has ${state.concealed.length}.`,
+      t('A completed hand with {melds} meld(s) needs {expected} concealed tiles; this hand has {count}.',
+        { melds: state.melds.length, expected, count: state.concealed.length }),
     );
   if (structureErrors.length) return emptyResult(context, structureErrors, tileCountComplete);
 
@@ -473,7 +475,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     return emptyResult(
       context,
       [
-        'The tile count is complete, but the tiles do not form four sets and a pair, seven pairs, or thirteen orphans.',
+        t('The tile count is complete, but the tiles do not form four sets and a pair, seven pairs, or thirteen orphans.'),
       ],
       true,
     );
@@ -484,53 +486,53 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     !winningTile ||
     !state.concealed.some((tile) => getTile(tile.tileId)?.copyType === winningTile.copyType)
   )
-    contextErrors.push('Choose a winning tile that is present in the concealed hand.');
-  if (context.riichi !== 'none' && !isClosedHand(state)) contextErrors.push('Riichi requires a closed hand.');
+    contextErrors.push(t('Choose a winning tile that is present in the concealed hand.'));
+  if (context.riichi !== 'none' && !isClosedHand(state)) contextErrors.push(t('Riichi requires a closed hand.'));
   if (context.ippatsu && context.riichi === 'none')
-    contextErrors.push('Ippatsu requires riichi or double riichi.');
+    contextErrors.push(t('Ippatsu requires riichi or double riichi.'));
   if (context.tenhou && (context.seatWind !== 'east' || context.method !== 'tsumo' || state.melds.length > 0))
     contextErrors.push(
-      'Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.',
+      t('Tenhou requires the dealer to win by tsumo on a closed first-turn hand without a declared kan.'),
     );
   if (
     context.chiihou &&
     (context.seatWind === 'east' || context.method !== 'tsumo' || state.melds.length > 0)
   )
     contextErrors.push(
-      'Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand without a declared kan.',
+      t('Chiihou requires a non-dealer to win by tsumo on a closed first-turn hand without a declared kan.'),
     );
-  if (context.tenhou && context.chiihou) contextErrors.push('Tenhou and Chiihou cannot both apply.');
+  if (context.tenhou && context.chiihou) contextErrors.push(t('Tenhou and Chiihou cannot both apply.'));
   const firstTurnYaku = [context.tenhou && 'Tenhou', context.chiihou && 'Chiihou'];
   for (const yaku of firstTurnYaku) {
     if (!yaku) continue;
-    if (context.rinshan) contextErrors.push(`${yaku} cannot be combined with Rinshan Kaihou.`);
-    if (context.haitei) contextErrors.push(`${yaku} cannot be combined with Haitei.`);
-    if (context.houtei) contextErrors.push(`${yaku} cannot be combined with Houtei.`);
+    if (context.rinshan) contextErrors.push(t('{yaku} cannot be combined with {other}.', { yaku: t(yaku), other: t('Rinshan Kaihou') }));
+    if (context.haitei) contextErrors.push(t('{yaku} cannot be combined with {other}.', { yaku: t(yaku), other: t('Haitei') }));
+    if (context.houtei) contextErrors.push(t('{yaku} cannot be combined with {other}.', { yaku: t(yaku), other: t('Houtei') }));
     if (context.riichi !== 'none') {
       const declaration = context.riichi === 'double-riichi' ? 'Double Riichi' : 'Riichi';
-      contextErrors.push(`${yaku} cannot be combined with ${declaration}.`);
+      contextErrors.push(t('{yaku} cannot be combined with {other}.', { yaku: t(yaku), other: t(declaration) }));
     }
   }
   if (context.rinshan && context.method !== 'tsumo')
-    contextErrors.push('Rinshan Kaihou requires a tsumo win.');
+    contextErrors.push(t('Rinshan Kaihou requires a tsumo win.'));
   if (context.rinshan && !state.melds.some((meld) => meldSize(meld.type) === 4))
-    contextErrors.push('Rinshan Kaihou requires a declared kan (Ankan or Daiminkan).');
+    contextErrors.push(t('Rinshan Kaihou requires a declared kan (Ankan or Daiminkan).'));
   if (context.rinshan && context.ippatsu)
-    contextErrors.push('Rinshan Kaihou cannot be combined with Ippatsu because declaring a kan ends Ippatsu.');
-  if (context.chankan && context.method !== 'ron') contextErrors.push('Chankan requires a ron win.');
+    contextErrors.push(t('Rinshan Kaihou cannot be combined with Ippatsu because declaring a kan ends Ippatsu.'));
+  if (context.chankan && context.method !== 'ron') contextErrors.push(t('Chankan requires a ron win.'));
   if (context.chankan && winningTile && (allTileCounts.get(winningTile.copyType) ?? 0) > 1)
     contextErrors.push(
-      'Chankan requires the winning tile to be the only copy across the concealed hand and declared melds. Red and regular fives count together.',
+      t('Chankan requires the winning tile to be the only copy across the concealed hand and declared melds. Red and regular fives count together.'),
     );
-  if (context.haitei && context.method !== 'tsumo') contextErrors.push('Haitei requires a tsumo win.');
-  if (context.houtei && context.method !== 'ron') contextErrors.push('Houtei requires a ron win.');
-  if (context.haitei && context.rinshan) contextErrors.push('Haitei cannot be combined with Rinshan Kaihou.');
-  if (context.houtei && context.chankan) contextErrors.push('Houtei cannot be combined with Chankan.');
+  if (context.haitei && context.method !== 'tsumo') contextErrors.push(t('Haitei requires a tsumo win.'));
+  if (context.houtei && context.method !== 'ron') contextErrors.push(t('Houtei requires a ron win.'));
+  if (context.haitei && context.rinshan) contextErrors.push(t('Haitei cannot be combined with Rinshan Kaihou.'));
+  if (context.houtei && context.chankan) contextErrors.push(t('Houtei cannot be combined with Chankan.'));
   const indicators = [...context.doraIndicators, ...context.uraIndicators];
   if (context.doraIndicators.length > 5 || context.uraIndicators.length > 5)
-    contextErrors.push('A hand can have at most five dora indicators in each indicator row.');
+    contextErrors.push(t('A hand can have at most five dora indicators in each indicator row.'));
   if (indicators.some((tileId) => !getTile(tileId)))
-    contextErrors.push('Dora indicators must be selected from the tile set.');
+    contextErrors.push(t('Dora indicators must be selected from the tile set.'));
   if (contextErrors.length)
     return { ...emptyResult(context, contextErrors, true), structurallyComplete: true };
 
@@ -603,7 +605,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     return {
       ...emptyResult(
         context,
-        ['This hand is structurally complete, but has no yaku. Dora alone does not make a legal win.'],
+        [t('This hand is structurally complete, but has no yaku. Dora alone does not make a legal win.')],
         true,
       ),
       structurallyComplete: true,
@@ -617,7 +619,7 @@ export function validateAndScore(state: HandState, context: ScoreContext): Score
     tileCountComplete: true,
     structurallyComplete: true,
     legalWin: true,
-    messages: ['Legal winning hand.'],
+    messages: [t('Legal winning hand.')],
     yaku: best.yaku,
     han: best.han,
     fu: best.yakumanCount > 0 ? null : best.fu,
