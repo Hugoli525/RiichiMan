@@ -138,7 +138,7 @@ export const yakuSections: readonly YakuSection[] = [
       },
       {
         name: 'Ittsuu', openHand: 1,
-        description: { en: 'The sequences 1–2–3, 4–5–6, and 7–8–9 all belong to the same suit.', 'zh-Hant': '同一種花色中，集齊一二三、四五六、七八九三組順子。' },
+        description: { en: 'The sequences 1-2-3, 4-5-6, and 7-8-9 all belong to the same suit.', 'zh-Hant': '同一種花色中，集齊一二三、四五六、七八九三組順子。' },
         example: { hand: exampleHand('123m 456m 789m 234p 55s') },
       },
       {
@@ -259,7 +259,7 @@ export const yakuSections: readonly YakuSection[] = [
       {
         name: 'Tsuuiisou',
         description: { en: 'Every tile is a wind or dragon.', 'zh-Hant': '整副手牌只使用字牌。' },
-        example: { hand: exampleHand('11z 22z 33z 44z 55z 66z 77z') },
+        example: { hand: exampleHand('111z 222z 333z 666z 77z') },
       },
       {
         name: 'Chinroutou',
