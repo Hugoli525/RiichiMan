@@ -2,6 +2,7 @@ import TileFace from './TileFace';
 import YakuName from './YakuName';
 import { useLanguage } from './language';
 import { yakuSections, type YakuReferenceEntry } from './mahjong/yakuReference';
+import { formatMessage } from './messages';
 import './yaku-reference.css';
 
 function YakuExample({ example }: { example: YakuReferenceEntry['example'] }) {
@@ -15,20 +16,22 @@ function YakuExample({ example }: { example: YakuReferenceEntry['example'] }) {
     );
   }
 
+  const { groups, winningTile } = example.hand;
+  const note = example.note?.[language];
   return (
     <figure className="yaku-example">
       <figcaption className="yaku-example-label">{t('Example hand')}</figcaption>
       <div className="yaku-example-hand">
-        {example.hand.map((group, groupIndex) => (
+        {groups.map(({ kind, tiles }, groupIndex) => (
           <div className="yaku-example-group" key={groupIndex}>
             <div className="yaku-example-tiles">
-              {group.map((tile, tileIndex) => <TileFace key={tileIndex} tile={tile} decorative={false} />)}
+              {tiles.map((tile, tileIndex) => <TileFace key={tileIndex} tile={tile} decorative={false} />)}
             </div>
-            {group.length === 4 && <span className="yaku-example-kan">{t('Declared kan')}</span>}
+            {kind === 'kan' && <span className="yaku-example-kan">{t('Declared kan')}</span>}
           </div>
         ))}
       </div>
-      {example.note && <p>{example.note[language]}</p>}
+      {note && <p>{formatMessage(note, winningTile ? { tile: t(winningTile.label) } : undefined)}</p>}
     </figure>
   );
 }
@@ -50,7 +53,7 @@ export default function YakuReference() {
         </nav>
       </section>
 
-      {sections.map(({ id, label, value, entries }) => (
+      {sections.map(({ id, label, entries }) => (
         <section className="yaku-section" key={id} aria-labelledby={id}>
           <h2 id={id}>{label}</h2>
           <ul className="yaku-entries" role="list">
@@ -59,8 +62,8 @@ export default function YakuReference() {
                 <div className="yaku-entry-rule">
                   <h3><YakuName name={name} /></h3>
                   {openHand === 'closed-only' && <span className="yaku-open-rule">{t('Closed hand only')}</span>}
-                  {openHand === 'reduced' && value !== 'Yakuman' && (
-                    <span className="yaku-open-rule">{t('{value} han when open', { value: value - 1 })}</span>
+                  {typeof openHand === 'number' && (
+                    <span className="yaku-open-rule">{t('{value} han when open', { value: openHand })}</span>
                   )}
                   <p>{description[language]}</p>
                 </div>

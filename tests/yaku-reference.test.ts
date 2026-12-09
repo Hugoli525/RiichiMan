@@ -4,29 +4,21 @@ import type { Meld } from '../src/mahjong/melds';
 import { validateAndScore } from '../src/mahjong/scoring';
 import { yakuSections } from '../src/mahjong/yakuReference';
 
-const picturedWinningTiles: Readonly<Partial<Record<string, string>>> = {
-  Pinfu: 's8',
-  Sanankou: 'm4',
-  Toitoi: 's7',
-  Suuankou: 'south',
-};
-
 const illustratedYaku = yakuSections.flatMap(({ value, entries }) =>
-  entries.flatMap(({ name, example }) => example.hand ? [{ name, value, groups: example.hand }] : []),
+  entries.flatMap(({ name, example }) => example.hand ? [{ name, value, hand: example.hand }] : []),
 );
 
-it.each(illustratedYaku)('illustrates a complete winning hand for $name', ({ name, value, groups }) => {
+it.each(illustratedYaku)('illustrates a complete winning hand for $name', ({ name, value, hand }) => {
   const concealed: HandTile[] = [];
   const melds: Meld[] = [];
 
-  groups.forEach((group, groupIndex) => {
-    const tiles = group.map(({ id }, tileIndex) => ({ tileId: id, instanceId: `${groupIndex}-${tileIndex}` }));
-    if (tiles.length === 4) melds.push({ id: `kan-${groupIndex}`, type: 'ankan', tiles });
-    else concealed.push(...tiles);
+  hand.groups.forEach(({ kind, tiles }, groupIndex) => {
+    const handTiles = tiles.map(({ id }, tileIndex) => ({ tileId: id, instanceId: `${groupIndex}-${tileIndex}` }));
+    if (kind === 'kan') melds.push({ id: `kan-${groupIndex}`, type: 'ankan', tiles: handTiles });
+    else concealed.push(...handTiles);
   });
 
-  const specifiedTile = picturedWinningTiles[name];
-  const winningTiles = specifiedTile ? [specifiedTile] : [...new Set(concealed.map(({ tileId }) => tileId))];
+  const winningTiles = hand.winningTile ? [hand.winningTile.id] : [...new Set(concealed.map(({ tileId }) => tileId))];
   const earnedYaku = winningTiles.flatMap((winningTileId) => {
     const result = validateAndScore({ concealed, melds }, {
       winningTileId,
