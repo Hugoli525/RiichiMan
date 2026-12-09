@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
@@ -77,4 +77,31 @@ it('offers a keyboard-accessible switcher in the compact header and preserves th
 
   expect(screen.getByRole('button', { name: '語言' })).toHaveFocus();
   expect(screen.getByRole('table', { name: '打牌結果' })).toBeVisible();
+});
+
+it('opens Yaku from the compact menu and localizes the reference in place', () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US']);
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  const sidebar = screen.getByRole('navigation', { name: 'Main navigation' });
+  const link = within(sidebar).getByRole('link', { name: 'Yaku' });
+  expect(sidebar.children[3]).toBe(link);
+  fireEvent.click(link);
+  expect(window.location.pathname).toBe('/yaku');
+  expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+  fireEvent.click(screen.getByRole('button', { name: '繁體中文' }));
+  expect(screen.getByRole('heading', { name: '役種', level: 1 })).toBeVisible();
+  const sixHan = within(screen.getByRole('region', { name: '6 番' }));
+  expect(sixHan.getByRole('heading', { name: '清一色' })).toBeVisible();
+  expect(sixHan.getByText('副露時為 5 番')).toBeVisible();
+  expect(sixHan.getByText('整副手牌只由同一種數牌花色組成。')).toBeVisible();
+  expect(sixHan.getByRole('img', { name: '一筒' })).toBeVisible();
 });

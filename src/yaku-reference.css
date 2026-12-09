@@ -1,0 +1,137 @@
+.yaku-reference .yaku-reference-intro {
+  display: block;
+  min-height: 0;
+  margin-bottom: 28px;
+  padding-bottom: 0;
+}
+
+.yaku-section-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.yaku-section-links a {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--green);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.yaku-section-links a:hover {
+  background: var(--nav-highlight);
+}
+
+.yaku-section {
+  margin-bottom: 30px;
+}
+
+.yaku-section h2 {
+  margin: 0 0 10px;
+  font-size: 23px;
+}
+
+.yaku-entries {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.yaku-entry {
+  display: grid;
+  gap: 12px 26px;
+  padding: 16px;
+  line-height: 1.45;
+}
+
+.yaku-entry + .yaku-entry {
+  border-top: 1px solid var(--line);
+}
+
+.yaku-entry h3,
+.yaku-entry p,
+.yaku-example {
+  margin: 0;
+}
+
+.yaku-entry h3 {
+  font-size: 17px;
+}
+
+.yaku-entry .yaku-name {
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: inherit;
+}
+
+.yaku-entry .yaku-romaji {
+  font-size: 13px;
+}
+
+.yaku-entry p {
+  margin-top: 5px;
+  font-size: 14px;
+}
+
+.yaku-open-rule {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--nav-highlight);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.yaku-example {
+  align-self: start;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: var(--page-background);
+}
+
+.yaku-entry .yaku-example-label {
+  margin: 0;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.yaku-example-hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.yaku-example-tiles {
+  --tile-edge: var(--tile-fan-edge);
+  display: flex;
+  gap: 1px;
+}
+
+.yaku-entry .tile-face {
+  width: 27px;
+  height: 36px;
+}
+
+.yaku-example-kan {
+  display: block;
+  margin-top: 2px;
+  text-align: center;
+  font-size: 11px;
+}
+
+@media (min-width: 850px) {
+  .yaku-entry {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}

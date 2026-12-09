@@ -38,6 +38,12 @@ _Avoid_: tile group, set
 
 ## Scoring
 
+**Yaku**:
+A scoring pattern or win condition that a winning hand can satisfy. A hand must qualify for at least one yaku to win.
+
+**Han**:
+The unit used to count the value of regular **Yaku** and scoring bonuses such as dora.
+
 **Chinitsu**:
 A yaku for a winning hand made entirely of tiles from a single numbered suit.
 

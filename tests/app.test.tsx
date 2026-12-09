@@ -1,6 +1,27 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
+
+afterEach(() => window.history.replaceState(null, '', '/'));
+
+it('opens the fourth navigation item and shows yaku under their closed-hand value', () => {
+  render(<App />);
+  const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
+  const yakuLink = within(navigation).getByRole('link', { name: 'Yaku' });
+  expect(navigation.children[3]).toBe(yakuLink);
+  fireEvent.click(yakuLink);
+
+  expect(screen.getByRole('heading', { name: 'Yaku', level: 1 })).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+    '1 han', '2 han', '3 han', '6 han', 'Yakuman',
+  ]);
+  expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(42);
+  const sixHan = screen.getByRole('region', { name: '6 han' });
+  expect(within(sixHan).getByRole('heading', { name: 'Full Flush Chinitsu' })).toBeInTheDocument();
+  expect(within(sixHan).getByText('5 han when open')).toBeInTheDocument();
+  expect(within(sixHan).getAllByRole('img')).toHaveLength(14);
+  expect(screen.queryByRole('heading', { name: /Renhou|Blessing of Man/i })).not.toBeInTheDocument();
+});
 
 describe('tile builder interface', () => {
   it('renders all 37 local tile faces from the bundled image set', () => {

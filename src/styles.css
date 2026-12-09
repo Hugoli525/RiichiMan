@@ -782,6 +782,7 @@ button {
 }
 .practice-tile .tile-face,
 .hand-tile .tile-face,
+.yaku-example-tiles .tile-face,
 .meld-slot.filled .tile-face {
   padding: 4px 3px;
   border: 0;
