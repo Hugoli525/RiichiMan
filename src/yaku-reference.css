@@ -1,29 +1,55 @@
 .yaku-reference .yaku-reference-intro {
   display: block;
   min-height: 0;
-  margin-bottom: 28px;
+  margin-bottom: 12px;
   padding-bottom: 0;
 }
 
 .yaku-section-links {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 18px;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--page-background);
 }
 
 .yaku-section-links a {
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--green);
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 14px;
   font-weight: 650;
   text-decoration: none;
 }
 
 .yaku-section-links a:hover {
   background: var(--nav-highlight);
+}
+
+.yaku-section-links a[aria-current='location'] {
+  background: var(--green);
+  box-shadow: inset 0 -3px var(--tile-fan-edge);
+  color: var(--paper);
+}
+
+.yaku-section-links a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+@media (max-width: 400px) {
+  .yaku-section-links {
+    column-gap: 2px;
+  }
+
+  .yaku-section-links a {
+    padding-inline: 5px;
+  }
 }
 
 .yaku-section {
@@ -33,6 +59,7 @@
 .yaku-section h2 {
   margin: 0 0 10px;
   font-size: 23px;
+  scroll-margin-top: var(--han-navigation-height, 0px);
 }
 
 .yaku-entries {
