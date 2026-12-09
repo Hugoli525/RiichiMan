@@ -42,6 +42,14 @@
   outline-offset: 2px;
 }
 
+@media (forced-colors: active) {
+  .yaku-section-links a[aria-current='location'] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}
+
 @media (max-width: 400px) {
   .yaku-section-links {
     column-gap: 2px;
