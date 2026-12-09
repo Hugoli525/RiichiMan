@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { generateChinitsuPuzzle, TILE_RANKS, type ChinitsuPuzzle } from './mahjong/chinitsuPractice';
 import { getTile, type TileDefinition } from './tiles';
 import TileFace from './TileFace';
+import { useLanguage } from './language';
 import './chinitsuPractice.css';
 
 const suits = [
@@ -19,13 +20,14 @@ function DiscardResults({
   selectedRank: number;
   tiles: TileDefinition[];
 }) {
+  const { t } = useLanguage();
   return (
     <table className="practice-results" aria-labelledby="practice-results-heading">
       <thead>
         <tr>
-          <th scope="col">Discard</th>
-          <th scope="col">Winning tiles</th>
-          <th scope="col">Total</th>
+          <th scope="col">{t('Discard')}</th>
+          <th scope="col">{t('Winning tiles')}</th>
+          <th scope="col">{t('Total')}</th>
         </tr>
       </thead>
       <tbody>
@@ -41,26 +43,28 @@ function DiscardResults({
                   <TileFace tile={tiles[rank - 1]!} decorative={false} />
                   {(isBest || selected) && (
                     <span>
-                      {isBest && <strong>Best</strong>}
-                      {selected && <span>Your discard</span>}
+                      {isBest && <strong>{t('Best')}</strong>}
+                      {selected && <span>{t('Your discard')}</span>}
                     </span>
                   )}
                 </div>
               </th>
               <td>
                 {answer?.waits.length ? (
-                  <ul className="practice-waits" role="list" aria-label="Winning tiles and remaining copies">
+                  <ul className="practice-waits" role="list" aria-label={t('Winning tiles and remaining copies')}>
                     {answer.waits.map((wait) => (
                       <li key={wait.rank}>
                         <TileFace tile={tiles[wait.rank - 1]!} decorative={false} />
                         <span className="practice-copy-count">
-                          <span aria-hidden="true">×</span>{wait.copies}<span className="sr-only"> remaining</span>
+                          <span aria-hidden="true">×</span>
+                          <span aria-hidden="true">{wait.copies}</span>
+                          <span className="sr-only">{t('{count} remaining', { count: wait.copies })}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <span className="practice-empty-result">{answer ? 'No waits' : 'Unavailable'}</span>
+                  <span className="practice-empty-result">{t(answer ? 'No waits' : 'Unavailable')}</span>
                 )}
               </td>
               <td className="practice-total">{answer?.total ?? '—'}</td>
@@ -73,6 +77,7 @@ function DiscardResults({
 }
 
 export default function ChinitsuPractice() {
+  const { t } = useLanguage();
   const [suit, setSuit] = useState<(typeof suits)[number]>(suits[0]);
   const [puzzle, setPuzzle] = useState(() => generateChinitsuPuzzle());
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -89,16 +94,16 @@ export default function ChinitsuPractice() {
     <div className="chinitsu-practice">
       <div className="intro">
         <div>
-          <h1>Chinitsu Practice</h1>
-          <p className="intro-copy">Discard one tile to leave yourself the most copies of tiles that complete your hand.</p>
+          <h1>{t('Chinitsu Practice')}</h1>
+          <p className="intro-copy">{t('Discard one tile to leave yourself the most copies of tiles that complete your hand.')}</p>
         </div>
       </div>
 
       <section className="workbench" aria-labelledby="practice-hand-heading">
         <div className="section-heading practice-hand-heading">
-          <h2 id="practice-hand-heading">Your hand</h2>
+          <h2 id="practice-hand-heading">{t('Your hand')}</h2>
           <fieldset className="practice-suits">
-            <legend className="sr-only">Tile suit</legend>
+            <legend className="sr-only">{t('Tile suit')}</legend>
             {suits.map((option) => (
               <label key={option.name}>
                 <input
@@ -108,7 +113,7 @@ export default function ChinitsuPractice() {
                   checked={suit === option}
                   onChange={() => setSuit(option)}
                 />
-                <span>{option.name}</span>
+                <span>{t(option.name)}</span>
               </label>
             ))}
           </fieldset>
@@ -120,7 +125,7 @@ export default function ChinitsuPractice() {
               key={index}
               type="button"
               className="practice-tile"
-              aria-label={`Discard ${tiles[rank - 1]!.label}`}
+              aria-label={t('Discard {tile}', { tile: t(tiles[rank - 1]!.label) })}
               aria-disabled={selectedIndex !== null}
               tabIndex={selectedIndex !== null ? -1 : undefined}
               data-selected={selectedIndex === index}
@@ -134,15 +139,15 @@ export default function ChinitsuPractice() {
         </div>
 
         <div className="practice-actions">
-          <button type="button" className="practice-next" onClick={nextHand}>Next Hand</button>
+          <button type="button" className="practice-next" onClick={nextHand}>{t('Next Hand')}</button>
         </div>
       </section>
 
       <div className="practice-feedback" role="status">
         {selectedRank !== undefined && (
           <>
-            <h2 id="practice-results-heading">Discard results</h2>
-            <p>{correct ? 'Correct. Your discard leaves the most winning copies.' : 'Another discard leaves more winning copies.'}</p>
+            <h2 id="practice-results-heading">{t('Discard results')}</h2>
+            <p>{t(correct ? 'Correct. Your discard leaves the most winning copies.' : 'Another discard leaves more winning copies.')}</p>
           </>
         )}
       </div>

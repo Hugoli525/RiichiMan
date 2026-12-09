@@ -1,5 +1,9 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Accessibility, defaultPreset, type DragOverEvent, type DragStartEvent } from '@dnd-kit/dom';
 import { useDroppable, type DragEndEvent } from '@dnd-kit/react';
 import type { TileGroupId, TileInsertion } from './mahjong/state';
+import type { Translate } from './messages';
+import { getTile } from './tiles';
 
 type TileSource =
   | { kind: 'palette-tile'; tileId: string }
@@ -9,6 +13,46 @@ type DropDestination = {
   group: TileGroupId;
   insertion?: TileInsertion;
 };
+
+export function useTileDragPlugins(translate: Translate) {
+  const currentTranslation = useRef(translate);
+  useLayoutEffect(() => {
+    currentTranslation.current = translate;
+  }, [translate]);
+
+  return useMemo(() => {
+    // The library registers announcement callbacks once. Read the current language when they run.
+    const t: Translate = (message, values) => currentTranslation.current(message, values);
+    const tileName = (tileId: unknown) => t((typeof tileId === 'string' && getTile(tileId)?.label) || 'Tile');
+    const destinationName = (group: unknown) => t(group === null ? 'the hand area' : 'a meld');
+
+    return [
+      ...defaultPreset.plugins.filter((plugin) => plugin !== Accessibility),
+      Accessibility.configure({
+        announcements: {
+          dragstart({ operation: { source } }: Parameters<DragStartEvent>[0]) {
+            if (source) return t('Picked up {tile}.', { tile: tileName(source.data.tileId) });
+          },
+          dragover({ operation: { source, target } }: Parameters<DragOverEvent>[0]) {
+            if (!source) return;
+            const tile = tileName(source.data.tileId);
+            if (!target) return t('{tile} is outside the hand and melds.', { tile });
+            const destination = destinationName(target.data.group);
+            return t('{tile} is over {destination}.', { tile, destination });
+          },
+          dragend({ operation: { source, target }, canceled }: Parameters<DragEndEvent>[0]) {
+            if (!source) return;
+            const tile = tileName(source.data.tileId);
+            if (canceled) return t('Cancelled dragging {tile}.', { tile });
+            if (!target) return t('Dropped {tile}.', { tile });
+            const destination = destinationName(target.data.group);
+            return t('Dropped {tile} in {destination}.', { tile, destination });
+          },
+        },
+      }),
+    ];
+  }, []);
+}
 
 export function useTileDropTarget(group: TileGroupId, instanceId?: string) {
   const data = { group, instanceId };

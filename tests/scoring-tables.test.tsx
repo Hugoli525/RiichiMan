@@ -84,6 +84,8 @@ it('shows the Kiriage explanation on hover and keyboard focus and dismisses it w
   await user.unhover(tooltip);
 
   for (let index = 0; index < 5; index++) await user.tab();
+  expect(screen.getByRole('button', { name: 'Language' })).toHaveFocus();
+  await user.tab();
   expect(toggle).toHaveFocus();
   expect(tooltip).toBeVisible();
   await user.keyboard('{Escape}');

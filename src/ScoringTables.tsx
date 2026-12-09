@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useLanguage } from './language';
 import { lookupTablePayments, type TablePayments } from './mahjong/scoring-table';
 import './scoring-tables.css';
 
@@ -14,7 +15,7 @@ const hanColumns = [
   { han: 11, label: '11+' },
   { han: 13, label: 'Yakuman', yakumanCount: 1 },
 ];
-const points = new Intl.NumberFormat('en-US');
+const points = { en: new Intl.NumberFormat('en'), 'zh-Hant': new Intl.NumberFormat('zh-Hant') };
 
 function samePayments(cell: TablePayments, other: TablePayments) {
   return (
@@ -26,37 +27,39 @@ function samePayments(cell: TablePayments, other: TablePayments) {
 }
 
 function PaymentAmount({ amount }: { amount?: number }) {
-  if (amount !== undefined) return points.format(amount);
+  const { language, t } = useLanguage();
+  if (amount !== undefined) return points[language].format(amount);
   return (
     <>
       <span className="score-tables-dash" aria-hidden="true">—</span>
-      <span className="sr-only">unavailable</span>
+      <span className="sr-only">{t('unavailable')}</span>
     </>
   );
 }
 
 function ScoreCellContents({ cell }: { cell: TablePayments }) {
+  const { t } = useLanguage();
   if (cell.ron === undefined && cell.tsumoDealer === undefined) return <PaymentAmount />;
 
   return (
     <>
-      {cell.limit && <span className="score-tables-limit">{cell.limit}</span>}
+      {cell.limit && <span className="score-tables-limit">{t(cell.limit)}</span>}
       <span className="score-tables-ron">
-        <span className="sr-only">Ron </span><PaymentAmount amount={cell.ron} />
+        <span className="sr-only">{t('Ron')} </span><PaymentAmount amount={cell.ron} />
       </span>
       <span className="score-tables-tsumo">
-        <span className="sr-only">Tsumo </span>
+        <span className="sr-only">{t('Tsumo')} </span>
         {cell.tsumoNonDealer !== undefined && (
           <>
             <span className="score-tables-non-dealer">
-              <span className="sr-only">each non-dealer pays </span>{points.format(cell.tsumoNonDealer)}
+              <span className="sr-only">{t('each non-dealer pays')} </span><PaymentAmount amount={cell.tsumoNonDealer} />
             </span>
             {' / '}
           </>
         )}
         <span className="score-tables-dealer">
           {cell.tsumoDealer !== undefined && (
-            <span className="sr-only">{cell.tsumoNonDealer === undefined ? 'each opponent pays ' : 'dealer pays '}</span>
+            <span className="sr-only">{t(cell.tsumoNonDealer === undefined ? 'each opponent pays' : 'dealer pays')} </span>
           )}
           <PaymentAmount amount={cell.tsumoDealer} />
         </span>
@@ -66,6 +69,7 @@ function ScoreCellContents({ cell }: { cell: TablePayments }) {
 }
 
 function PaymentTable({ dealer, kiriageMangan }: { dealer: boolean; kiriageMangan: boolean }) {
+  const { t } = useLanguage();
   const seat = dealer ? 'dealer' : 'non-dealer';
   const title = dealer ? 'Dealer' : 'Non-dealer';
   const heading = `${seat}-payments`;
@@ -77,21 +81,21 @@ function PaymentTable({ dealer, kiriageMangan }: { dealer: boolean; kiriageManga
 
   return (
     <section className="score-tables-section">
-      <h2 id={heading}>{title}</h2>
-      <div className="score-tables-scroll" role="region" aria-label={`${title} scoring table`} tabIndex={0}>
+      <h2 id={heading}>{t(title)}</h2>
+      <div className="score-tables-scroll" role="region" aria-label={t('{player} scoring table', { player: t(title) })} tabIndex={0}>
         <table className="score-tables-grid" aria-labelledby={heading}>
           <thead>
             <tr>
-              <th scope="col">Fu / Han</th>
+              <th scope="col">{t('Fu / Han')}</th>
               {hanColumns.map(({ han, label }) => (
-                <th scope="col" key={han} id={columnId(han)}>{label}</th>
+                <th scope="col" key={han} id={columnId(han)}>{t(label)}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {scores.map((row, index) => (
               <tr key={fuValues[index]}>
-                <th scope="row" id={rowId(fuValues[index])}>{fuValues[index]} fu</th>
+                <th scope="row" id={rowId(fuValues[index])}>{t('{count} fu', { count: fuValues[index] })}</th>
                 {row.map((cell, column) => {
                   const hasPayment = cell.ron !== undefined || cell.tsumoDealer !== undefined;
                   let end = index + 1;
@@ -164,20 +168,21 @@ const fuGroups = [
 ];
 
 function FuTable() {
+  const { t } = useLanguage();
   return (
     <section className="score-tables-section">
-      <h2 id="fu-calculation">Fu calculation</h2>
+      <h2 id="fu-calculation">{t('Fu calculation')}</h2>
       <p id="fu-calculation-notes" className="score-tables-fu-note">
-        Start with 20 fu. Sequences add 0 fu. Round up to a multiple of 10 unless the hand has a fixed fu total.
+        {t('Start with 20 fu. Sequences add 0 fu. Round up to a multiple of 10 unless the hand has a fixed fu total.')}
       </p>
       <div className="score-tables-fu">
         <table className="score-tables-grid" aria-labelledby="fu-calculation" aria-describedby="fu-calculation-notes">
-          <thead><tr><th scope="col">Condition</th><th scope="col">Fu</th></tr></thead>
+          <thead><tr><th scope="col">{t('Condition')}</th><th scope="col">{t('Fu')}</th></tr></thead>
           {fuGroups.map(({ heading, rules }) => (
             <tbody key={heading}>
-              <tr><th className="score-tables-fu-category" scope="rowgroup" colSpan={2}>{heading}</th></tr>
+              <tr><th className="score-tables-fu-category" scope="rowgroup" colSpan={2}>{t(heading)}</th></tr>
               {rules.map(([condition, fu]) => (
-                <tr key={condition}><th scope="row">{condition}</th><td>{fu}</td></tr>
+                <tr key={condition}><th scope="row">{t(condition)}</th><td>{t(fu)}</td></tr>
               ))}
             </tbody>
           ))}
@@ -188,6 +193,7 @@ function FuTable() {
 }
 
 function KiriageToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+  const { t } = useLanguage();
   const tooltipId = useId();
   const [hovered, setHovered] = useState(false);
   const [keyboardFocused, setKeyboardFocused] = useState(false);
@@ -228,26 +234,27 @@ function KiriageToggle({ enabled, onToggle }: { enabled: boolean; onToggle: () =
         onBlur={() => setKeyboardFocused(false)}
       >
         <span className="score-tables-switch" aria-hidden="true" />
-        Kiriage Mangan
+        {t('Kiriage Mangan')}
       </button>
       <span id={tooltipId} className="score-tables-tooltip" role="tooltip" hidden={!showTooltip}>
-        Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.
+        {t('Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.')}
       </span>
     </div>
   );
 }
 
 export default function ScoringTables() {
+  const { t } = useLanguage();
   const [kiriageMangan, setKiriageMangan] = useState(true);
 
   return (
     <>
       <section className="intro">
         <div>
-          <h1>Scoring Tables</h1>
+          <h1>{t('Scoring Tables')}</h1>
           <p className="intro-copy">
-            Large numbers show ron. Smaller numbers show tsumo per opponent, in non-dealer / dealer order
-            when payments differ. A dash marks an unavailable payment. Fu does not affect the 5 han and higher tiers.
+            {t('Large numbers show ron. Smaller numbers show tsumo per opponent, in non-dealer / dealer order ' +
+              'when payments differ. A dash marks an unavailable payment. Fu does not affect the 5 han and higher tiers.')}
           </p>
         </div>
       </section>

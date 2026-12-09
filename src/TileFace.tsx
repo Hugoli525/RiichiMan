@@ -1,4 +1,5 @@
 import type { TileDefinition } from './tiles';
+import { useLanguage } from './language';
 
 export default function TileFace({
   tile,
@@ -9,9 +10,10 @@ export default function TileFace({
   compact?: boolean;
   decorative?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <span className={`tile-face${compact ? ' compact' : ''}`} aria-hidden={decorative || undefined}>
-      <img src={tile.imageSrc} alt={decorative ? '' : tile.label} />
+      <img src={tile.imageSrc} alt={decorative ? '' : t(tile.label)} />
     </span>
   );
 }
