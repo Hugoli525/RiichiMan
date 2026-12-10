@@ -19,6 +19,9 @@ _Avoid_: hidden tile, blank tile
 A special five tile variant for manzu, pinzu, or souzu that shares the normal five's tile identity while remaining visually distinct.
 _Avoid_: red tile, aka tile
 
+**Tile wall**:
+The calculator's palette of **Tile faces** for building the **Concealed hand** and **Melds**.
+
 ## Melds
 
 **Ankan**:
@@ -26,7 +29,7 @@ A concealed **Kan**.
 _Avoid_: concealed pon, closed daiminkan
 
 **Concealed hand**:
-The individually held tiles outside declared **Melds**; its tile order is user-controlled and it supplies the winning tile in this application.
+The individually held tiles outside declared **Melds** that supply the winning tile in the calculator. Players can arrange these tiles manually or use Auto order to follow the **Tile wall** order.
 _Avoid_: closed hand, loose tiles
 
 **Kan**:

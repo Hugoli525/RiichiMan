@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo
 import {
   Accessibility,
   defaultPreset,
+  Feedback,
   PointerActivationConstraints,
   PointerSensor,
   type DragOverEvent,
@@ -53,8 +54,20 @@ export function TileDragProvider({ t, onEdit, children }: {
           preventActivation: () => false,
         }),
       ]}
-      onDragEnd={(event) => {
+      onDragEnd={(event, manager) => {
         const edit = editForDrop(event);
+        const feedback = manager.plugins.find((plugin) => plugin instanceof Feedback);
+        if (feedback) {
+          // The drop animation reserves the tile's old space until it finishes.
+          feedback.dropAnimation = edit?.type === 'remove-tile' ? null : undefined;
+          const draggedTile = event.operation.source?.element;
+          if (draggedTile && edit?.type === 'move-tile' && edit.from !== edit.to) {
+            // After React renders the edit, a rejected transfer still has its original tile element.
+            void manager.renderer.rendering.then(() => {
+              if (!draggedTile.isConnected) feedback.dropAnimation = null;
+            });
+          }
+        }
         if (edit) onEdit(edit);
       }}
     >
@@ -157,14 +170,34 @@ function useTileDropTarget(group: TileGroupId, instanceId?: string) {
   };
 }
 
-function pointerDestination(event: MouseEvent): DropDestination | null {
+function insertionInRow(group: HTMLElement, x: number, y: number, draggedElement?: Element): TileInsertion | undefined {
+  // The drag feedback moves the source element and leaves a placeholder in the row.
+  const tiles = Array.from(group.querySelectorAll<HTMLElement>('[data-tile-drop-instance]'))
+    .filter((tile) => tile !== draggedElement)
+    .map((tile) => ({ instanceId: tile.dataset.tileDropInstance!, bounds: tile.getBoundingClientRect() }));
+  if (!tiles.length) return undefined;
+
+  const distanceToRow = ({ top, bottom }: DOMRect) => Math.max(top - y, y - bottom, 0);
+  const nearest = tiles.reduce((closest, tile) =>
+    distanceToRow(tile.bounds) < distanceToRow(closest.bounds) ? tile : closest);
+  const row = tiles.filter(({ bounds }) => bounds.top < nearest.bounds.bottom && bounds.bottom > nearest.bounds.top);
+  const next = row.find(({ bounds }) => x < bounds.left + bounds.width / 2);
+  if (next) return { targetInstanceId: next.instanceId, placement: 'before' };
+
+  const last = row.at(-1);
+  return last && { targetInstanceId: last.instanceId, placement: 'after' };
+}
+
+function pointerDestination(event: MouseEvent, draggedElement?: Element): DropDestination | null {
   const hit = document.elementFromPoint(event.clientX, event.clientY);
   const target = hit?.closest<HTMLElement>('[data-tile-drop-group]');
   if (!target) return null;
 
   const group = target.dataset.tileDropGroup || null;
   const instanceId = target.dataset.tileDropInstance;
-  if (!instanceId) return { group };
+  if (!instanceId) {
+    return { group, insertion: insertionInRow(target, event.clientX, event.clientY, draggedElement) };
+  }
 
   const { left, width } = target.getBoundingClientRect();
   return {
@@ -197,7 +230,7 @@ function readTileDrop(event: Parameters<DragEndEvent>[0]) {
 
   const { nativeEvent } = event;
   if (nativeEvent instanceof MouseEvent && typeof document.elementFromPoint === 'function') {
-    return { source, destination: pointerDestination(nativeEvent) };
+    return { source, destination: pointerDestination(nativeEvent, event.operation.source?.element) };
   }
 
   // The keyboard sensor supplies a registered target instead of pointer coordinates.
@@ -216,7 +249,7 @@ function editForDrop(event: Parameters<DragEndEvent>[0]): HandEdit | null {
   const { source, destination } = drop;
 
   if (source.kind === 'palette-tile') {
-    return destination && { type: 'place-tile', tile: createHandTile(source.tileId), group: destination.group };
+    return destination && { type: 'place-tile', tile: createHandTile(source.tileId), ...destination };
   }
   if (!destination) {
     return { type: 'remove-tile', group: source.group, instanceId: source.instanceId, dropped: true };

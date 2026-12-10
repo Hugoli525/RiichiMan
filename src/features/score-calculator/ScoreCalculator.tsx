@@ -99,10 +99,12 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
 function HandTile({
   item,
   index,
+  autoOrder,
   remove,
 }: {
   item: { instanceId: string; definition: TileDefinition };
   index: number;
+  autoOrder: boolean;
   remove: () => void;
 }) {
   const { t } = useLanguage();
@@ -114,7 +116,7 @@ function HandTile({
     <li
       {...elementProps}
       className={`hand-tile${isDragging ? ' is-dragging' : ''}`}
-      title={t('Drag to rearrange or move this tile')}
+      title={t(autoOrder ? 'Drag to move this tile' : 'Drag to rearrange or move this tile')}
     >
       <TileFace tile={item.definition} compact />
       <span className="sr-only">
@@ -136,10 +138,12 @@ function HandArea({
   state,
   dispatch,
   activeMeldId,
+  autoOrder,
 }: {
   state: HandState;
   dispatch: Dispatch<HandEdit>;
   activeMeldId: string | null;
+  autoOrder: boolean;
 }) {
   const { t } = useLanguage();
   const { elementProps, isDropTarget } = useTileGroupDrop(null);
@@ -164,6 +168,7 @@ function HandArea({
                 key={item.instanceId}
                 item={{ instanceId: item.instanceId, definition }}
                 index={index}
+                autoOrder={autoOrder}
                 remove={() => dispatch({ type: 'remove-tile', group: null, instanceId: item.instanceId })}
               />
             ) : null;
@@ -479,6 +484,16 @@ interface CalculatorState {
   feedback: HandEditFeedback | null;
 }
 
+const autoOrderStorageKey = 'riichiman.auto-order';
+
+function readAutoOrder(): boolean {
+  try {
+    return window.localStorage.getItem(autoOrderStorageKey) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 type CalculatorAction = HandEdit
   | { type: 'scoring-input-changed' }
   | { type: 'confirm-hand'; confirmation: NonNullable<CalculatorState['confirmation']> };
@@ -503,14 +518,22 @@ export default function ScoreCalculator() {
   const [{ editor, confirmation, feedback }, dispatchHand] = useReducer(
     calculatorReducer,
     undefined,
-    () => ({ editor: emptyHandEditor(), confirmation: null, feedback: null }),
+    () => ({ editor: emptyHandEditor(readAutoOrder()), confirmation: null, feedback: null }),
   );
   // Score the submitted snapshot so a language change can regenerate diagnostics for the same winning tile.
   const scoreResult = useMemo(
     () => confirmation && validateAndScore(confirmation.hand, confirmation.context, t),
     [confirmation, t],
   );
-  const { hand: state, activeMeldId, winningTileId } = editor;
+  const { hand: state, activeMeldId, autoOrder, winningTileId } = editor;
+  const setAutoOrder = (enabled: boolean) => {
+    dispatchHand({ type: 'set-auto-order', enabled });
+    try {
+      window.localStorage.setItem(autoOrderStorageKey, String(enabled));
+    } catch {
+      // Keep the preference for the current visit if storage is unavailable.
+    }
+  };
   const scoreFeedback = scoreResult?.legalWin
     ? 'Hand confirmed: legal win.'
     : 'Hand checked. Review the validation details below.';
@@ -566,15 +589,25 @@ export default function ScoreCalculator() {
                   {t('Select concealed hand')}
                 </button>
               )}
-              <div className="hand-count" aria-live="polite">
-                <strong>{state.concealed.length}</strong>
-                <span>
-                  / {expectedCount} <small>{t('TILES')}</small>
-                </span>
+              <div className="hand-order-and-count">
+                <label className="hand-auto-order">
+                  <input
+                    type="checkbox"
+                    checked={autoOrder}
+                    onChange={(event) => setAutoOrder(event.currentTarget.checked)}
+                  />
+                  {t('Auto order')}
+                </label>
+                <div className="hand-count" aria-live="polite">
+                  <strong>{state.concealed.length}</strong>
+                  <span>
+                    / {expectedCount} <small>{t('TILES')}</small>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
-          <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} />
+          <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} autoOrder={autoOrder} />
           <div className="hand-footer">
             <p>{message || t('The concealed section includes your winning tile.')}</p>
             <button
