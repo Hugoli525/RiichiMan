@@ -1,6 +1,50 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
+});
+
+it('opens the fourth navigation item and shows yaku under their closed-hand value', () => {
+  render(<App />);
+  const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
+  const yakuLink = within(navigation).getByRole('link', { name: 'Yaku' });
+  expect(navigation.children[3]).toBe(yakuLink);
+  fireEvent.click(yakuLink);
+
+  expect(screen.getByRole('heading', { name: 'Yaku', level: 1 })).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+    '1 han', '2 han', '3 han', '6 han', 'Yakuman',
+  ]);
+  expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(42);
+  const sixHan = screen.getByRole('region', { name: '6 han' });
+  expect(within(sixHan).getByRole('heading', { name: 'Full Flush Chinitsu' })).toBeInTheDocument();
+  expect(within(sixHan).getByText('5 han when open')).toBeInTheDocument();
+  expect(within(sixHan).getAllByRole('img')).toHaveLength(14);
+  expect(screen.queryByRole('heading', { name: /Renhou|Blessing of Man/i })).not.toBeInTheDocument();
+});
+
+it('highlights the han section reached while scrolling in either direction', async () => {
+  window.history.replaceState(null, '', '/yaku');
+  render(<App />);
+  const hanNavigation = screen.getByRole('navigation', { name: 'Yaku by han' });
+  const headings = screen.getAllByRole('heading', { level: 2 });
+  let scrollOffset = 0;
+  headings.forEach((heading, index) => {
+    vi.spyOn(heading, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 180 + index * 500 - scrollOffset, 200, 28));
+  });
+
+  for (const [offset, label] of [[200, '1 han'], [700, '2 han'], [2_200, 'Yakuman'], [700, '2 han']] as const) {
+    scrollOffset = offset;
+    fireEvent.scroll(window);
+    await waitFor(() => {
+      const current = within(hanNavigation).getByRole('link', { current: 'location' });
+      expect(current).toHaveAccessibleName(label);
+    });
+  }
+});
 
 describe('tile builder interface', () => {
   it('renders all 37 local tile faces from the bundled image set', () => {

@@ -15,14 +15,16 @@ import LanguageSelector from './LanguageSelector';
 import PracticeNavigation from './PracticeNavigation';
 import ScoreCalculator from './ScoreCalculator';
 import ScoringTables from './ScoringTables';
+import YakuReference from './YakuReference';
 import { LanguageProvider, useLanguage } from './language';
 
 const scoreCalculator = { path: '/', label: 'Score Calculator', screen: <ScoreCalculator /> };
 const scoringTables = { path: '/scoring-tables', label: 'Scoring Tables', screen: <ScoringTables /> };
+const yakuReference = { path: '/yaku', label: 'Yaku', screen: <YakuReference /> };
 const practiceTools = [
   { path: '/practice/chinitsu', label: 'Chinitsu Practice', screen: <ChinitsuPractice /> },
 ];
-const tools = [scoreCalculator, ...practiceTools, scoringTables];
+const tools = [scoreCalculator, ...practiceTools, scoringTables, yakuReference];
 const narrowNavigation = '(max-width: 560px)';
 
 function usesSidebar() {
@@ -138,6 +140,7 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
                 <span className="practice-nav-chevron" aria-hidden="true" />
               </button>
               {sidebarLink(scoringTables)}
+              {sidebarLink(yakuReference)}
             </>
           )}
         </nav>
@@ -192,6 +195,7 @@ function SiteHeader({ pathname }: { pathname: string }) {
           <NavLink to={scoreCalculator.path} end>{t(scoreCalculator.label)}</NavLink>
           <PracticeNavigation key={pathname} tools={practiceTools} active={isPracticePath(pathname)} />
           <NavLink to={scoringTables.path} end>{t(scoringTables.label)}</NavLink>
+          <NavLink to={yakuReference.path} end>{t(yakuReference.label)}</NavLink>
         </nav>
         <LanguageSelector key={pathname} />
       </div>
