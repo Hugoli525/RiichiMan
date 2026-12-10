@@ -1,6 +1,6 @@
 import { ALL_TILES, getTile } from './tiles';
 import { checkTileAdmission, type HandTile, removeTile } from './hand';
-import { meldSize, type Meld, type MeldType } from './melds';
+import { meldSize, validateMeld, type Meld, type MeldType } from './melds';
 
 export interface HandState {
   concealed: HandTile[];
@@ -41,32 +41,19 @@ function orderConcealed(hand: HandState): HandState {
   return concealed.every((tile, index) => tile === hand.concealed[index]) ? hand : { ...hand, concealed };
 }
 
-function reorderTiles(
-  tiles: HandTile[],
-  instanceId: string,
-  targetInstanceId: string,
-  placement: 'before' | 'after',
-) {
-  if (instanceId === targetInstanceId) return tiles;
-  const sourceIndex = tiles.findIndex((tile) => tile.instanceId === instanceId);
-  const targetIndex = tiles.findIndex((tile) => tile.instanceId === targetInstanceId);
-  if (sourceIndex < 0 || targetIndex < 0) return tiles;
-  const insertionIndex = targetIndex + (placement === 'after' ? 1 : 0) - (sourceIndex < targetIndex ? 1 : 0);
-  if (insertionIndex === sourceIndex) return tiles;
-  const withoutMoving = tiles.filter((tile) => tile.instanceId !== instanceId);
-  return [...withoutMoving.slice(0, insertionIndex), tiles[sourceIndex]!, ...withoutMoving.slice(insertionIndex)];
-}
-
-function placeRedFiveFaceUp(type: MeldType, tiles: HandTile[], preserveInsertion: boolean) {
-  if (type !== 'ankan' || tiles.length < 2) return tiles;
-  const complete = tiles.length === meldSize(type);
-  if (preserveInsertion && !complete) return tiles;
-
+function placeRedFiveFaceUp(meld: Meld, preserveInsertion: boolean): Meld {
+  const { type, tiles } = meld;
+  if (type !== 'ankan' || tiles.length < 2) return meld;
   const redFiveIndex = tiles.findIndex((tile) => getTile(tile.tileId)?.red);
-  if (redFiveIndex < 0 || redFiveIndex === 1 || (complete && redFiveIndex === 2)) return tiles;
-  const [redFive] = tiles.splice(redFiveIndex, 1);
-  tiles.splice(1, 0, redFive!);
-  return tiles;
+  if (redFiveIndex < 0 || redFiveIndex === 1) return meld;
+
+  const concealsEnds = validateMeld(meld).length === 0;
+  if (concealsEnds ? redFiveIndex === 2 : preserveInsertion) return meld;
+
+  const ordered = [...tiles];
+  const [redFive] = ordered.splice(redFiveIndex, 1);
+  ordered.splice(1, 0, redFive!);
+  return { ...meld, tiles: ordered };
 }
 
 function tilesInGroup(state: HandState, group: TileGroupId) {
@@ -89,22 +76,25 @@ function tileGroupIsFull(state: HandState, group: TileGroupId) {
 
 function moveTile(state: HandState, action: Extract<HandEdit, { type: 'move-tile' }>): HandState | EditRejection {
   const { instanceId, from, to, insertion } = action;
-  if (from !== to && tileGroupIsFull(state, to)) return 'meld-full';
+  const sameGroup = from === to;
+  if (sameGroup && !insertion) return state;
+  if (!sameGroup && tileGroupIsFull(state, to)) return 'meld-full';
   const source = tilesInGroup(state, from);
   const destination = tilesInGroup(state, to);
   const tile = source?.find((item) => item.instanceId === instanceId);
   if (!source || !destination || !tile) return state;
 
-  const updatedDestination = from === to
-    ? insertion && reorderTiles(source, instanceId, insertion.targetInstanceId, insertion.placement)
-    : insertTile(destination, tile, insertion);
-  if (!updatedDestination || updatedDestination === source) return state;
+  const updatedSource = removeTile(source, instanceId);
+  const updatedDestination = insertTile(sameGroup ? updatedSource : destination, tile, insertion);
+  if (!updatedDestination || (sameGroup && updatedDestination.every((item, index) => item === source[index]))) return state;
 
-  const updatedSource = from === to ? updatedDestination : removeTile(source, instanceId);
   return {
     concealed: to === null ? updatedDestination : from === null ? updatedSource : state.concealed,
     melds: state.melds.map((meld) => {
-      if (meld.id === to) return { ...meld, tiles: updatedDestination };
+      if (meld.id === to) {
+        const updatedMeld = { ...meld, tiles: updatedDestination };
+        return sameGroup ? updatedMeld : placeRedFiveFaceUp(updatedMeld, true);
+      }
       if (meld.id === from) return { ...meld, tiles: updatedSource };
       return meld;
     }),
@@ -124,7 +114,7 @@ function addTileToGroup(state: HandState, tile: HandTile, group: TileGroupId, in
   return {
     ...state,
     melds: state.melds.map((meld) => meld.id === group
-      ? { ...meld, tiles: placeRedFiveFaceUp(meld.type, tiles, insertion !== undefined) }
+      ? placeRedFiveFaceUp({ ...meld, tiles }, insertion !== undefined)
       : meld),
   };
 }

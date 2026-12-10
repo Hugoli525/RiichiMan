@@ -76,6 +76,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Choose your tiles': '選擇牌張',
   'Tap to add / Drag to place': '點選加入/拖曳放置',
   'Drag to rearrange or move this tile': '拖曳以調整順序或移動這張牌',
+  'Drag to move this tile': '拖曳以移動這張牌',
   '{tile}, position {index}': '{tile}，第 {index} 張',
   'Remove {tile} from concealed hand': '從暗手移除{tile}',
   'Concealed hand area': '暗手區',

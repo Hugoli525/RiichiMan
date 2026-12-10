@@ -99,10 +99,12 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
 function HandTile({
   item,
   index,
+  autoOrder,
   remove,
 }: {
   item: { instanceId: string; definition: TileDefinition };
   index: number;
+  autoOrder: boolean;
   remove: () => void;
 }) {
   const { t } = useLanguage();
@@ -114,7 +116,7 @@ function HandTile({
     <li
       {...elementProps}
       className={`hand-tile${isDragging ? ' is-dragging' : ''}`}
-      title={t('Drag to rearrange or move this tile')}
+      title={t(autoOrder ? 'Drag to move this tile' : 'Drag to rearrange or move this tile')}
     >
       <TileFace tile={item.definition} compact />
       <span className="sr-only">
@@ -136,10 +138,12 @@ function HandArea({
   state,
   dispatch,
   activeMeldId,
+  autoOrder,
 }: {
   state: HandState;
   dispatch: Dispatch<HandEdit>;
   activeMeldId: string | null;
+  autoOrder: boolean;
 }) {
   const { t } = useLanguage();
   const { elementProps, isDropTarget } = useTileGroupDrop(null);
@@ -164,6 +168,7 @@ function HandArea({
                 key={item.instanceId}
                 item={{ instanceId: item.instanceId, definition }}
                 index={index}
+                autoOrder={autoOrder}
                 remove={() => dispatch({ type: 'remove-tile', group: null, instanceId: item.instanceId })}
               />
             ) : null;
@@ -602,7 +607,7 @@ export default function ScoreCalculator() {
               </div>
             </div>
           </div>
-          <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} />
+          <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} autoOrder={autoOrder} />
           <div className="hand-footer">
             <p>{message || t('The concealed section includes your winning tile.')}</p>
             <button

@@ -97,6 +97,32 @@ describe('open melds', () => {
     expect(state.hand.melds[0]?.tiles.map((tile) => tile.tileId)).toEqual(['m5', 'm5r', 'm5', 'm5']);
   });
 
+  it('keeps the red five visible when a transfer completes an Ankan after a positional wall drop', () => {
+    const five = createHandTile('m5');
+    const redFive = createHandTile('m5r');
+    const partial = editTiles({ concealed: [five], melds: [meld('a', 'ankan', ['m5', 'm5'])] }, {
+      type: 'place-tile',
+      group: 'a',
+      tile: redFive,
+      insertion: { targetInstanceId: 'm5-0', placement: 'before' },
+    });
+    expect(partial.melds[0]?.tiles[0]).toBe(redFive);
+
+    const complete = editTiles(partial, { type: 'move-tile', from: null, to: 'a', instanceId: five.instanceId });
+    expect(complete.melds[0]?.tiles.slice(1, 3)).toContain(redFive);
+  });
+
+  it('honors a positional wall drop at the end of an Ankan that shows every tile face', () => {
+    const redFive = createHandTile('p5r');
+    const { melds } = editTiles({ concealed: [], melds: [meld('a', 'ankan', ['m5', 'm5', 'm5'])] }, {
+      type: 'place-tile',
+      group: 'a',
+      tile: redFive,
+      insertion: { targetInstanceId: 'm5-2', placement: 'after' },
+    });
+    expect(melds[0]?.tiles.at(-1)).toBe(redFive);
+  });
+
   it('reorders tiles within the Concealed hand and within a full Meld', () => {
     let state: HandState = {
       concealed: handTiles(['m1', 'm2', 'm3']),
