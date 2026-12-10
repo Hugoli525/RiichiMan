@@ -10,13 +10,13 @@ import {
   type RefObject,
 } from 'react';
 import { BrowserRouter, Link, matchPath, NavLink, Route, Routes, useLocation } from 'react-router';
-import ChinitsuPractice from './ChinitsuPractice';
-import LanguageSelector from './LanguageSelector';
+import ChinitsuPractice from './features/chinitsu-practice/ChinitsuPractice';
+import LanguageSelector from './i18n/LanguageSelector';
 import PracticeNavigation from './PracticeNavigation';
-import ScoreCalculator from './ScoreCalculator';
-import ScoringTables from './ScoringTables';
-import YakuReference from './YakuReference';
-import { LanguageProvider, useLanguage } from './language';
+import ScoreCalculator from './features/score-calculator/ScoreCalculator';
+import ScoringTables from './features/scoring-tables/ScoringTables';
+import YakuReference from './features/yaku-reference/YakuReference';
+import { LanguageProvider, useLanguage } from './i18n/language';
 
 const scoreCalculator = { path: '/', label: 'Score Calculator', screen: <ScoreCalculator /> };
 const scoringTables = { path: '/scoring-tables', label: 'Scoring Tables', screen: <ScoringTables /> };

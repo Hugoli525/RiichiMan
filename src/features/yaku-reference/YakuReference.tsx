@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import TileFace from './TileFace';
-import YakuName from './YakuName';
-import { useLanguage } from './language';
-import { yakuSections, type YakuReferenceEntry } from './mahjong/yakuReference';
-import { formatMessage } from './messages';
+import TileFace from '../../ui/TileFace';
+import YakuName from '../../ui/YakuName';
+import { useLanguage } from '../../i18n/language';
+import { yakuSections, type YakuReferenceEntry } from './yakuReferenceData';
+import { formatMessage } from '../../i18n/messages';
 import './yaku-reference.css';
 
 function YakuExample({ example }: { example: YakuReferenceEntry['example'] }) {

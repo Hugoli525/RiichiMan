@@ -1,4 +1,4 @@
-import { calculatePayments } from './scoring';
+import { calculatePayments } from '../../mahjong/scoring';
 
 interface TablePaymentInput {
   han: number;

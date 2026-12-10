@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculatePayments } from '../src/mahjong/scoring';
-import { lookupTablePayments } from '../src/mahjong/scoring-table';
+import { lookupTablePayments } from '../src/features/scoring-tables/scoring-table';
 
 describe('score payments', () => {
   it.each([{ han: 4, fu: 30 }, { han: 3, fu: 60 }])(

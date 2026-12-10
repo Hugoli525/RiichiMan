@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { useLanguage } from './language';
-import { lookupTablePayments, type TablePayments } from './mahjong/scoring-table';
+import { useLanguage } from '../../i18n/language';
+import { lookupTablePayments, type TablePayments } from './scoring-table';
 import './scoring-tables.css';
 
 const fuValues = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];

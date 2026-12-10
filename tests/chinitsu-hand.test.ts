@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { analyzeChinitsuHand, generateChinitsuPuzzle } from '../src/mahjong/chinitsuPractice';
+import { analyzeChinitsuHand, generateChinitsuPuzzle } from '../src/features/chinitsu-practice/chinitsuPuzzle';
 
 const ranks = (hand: string) => Array.from(hand, Number);
 

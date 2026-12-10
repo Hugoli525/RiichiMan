@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink } from 'react-router';
-import { useLanguage } from './language';
+import { useLanguage } from './i18n/language';
 
 export default function PracticeNavigation({
   tools,

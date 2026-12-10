@@ -1,5 +1,5 @@
-import { getTile, type TileDefinition } from '../tiles';
-import { formatMessage, type Translate } from '../messages';
+import { getTile, type TileDefinition } from './tiles';
+import { formatMessage, type Translate } from '../i18n/messages';
 import { enumerateDecompositions, getTypeTile, isSevenPairs, suitCode, tileRank, type Decomposition, type SetGroup } from './handShapes';
 import type { HandState } from './state';
 import { expectedConcealedTileCount, meldSize, validateMeld } from './melds';

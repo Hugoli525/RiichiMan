@@ -1,6 +1,6 @@
-import { getTile } from '../tiles';
-import type { HandTile } from '../hand';
-import { formatMessage, type Translate } from '../messages';
+import { getTile } from './tiles';
+import type { HandTile } from './hand';
+import { formatMessage, type Translate } from '../i18n/messages';
 
 export type MeldType = 'chi' | 'pon' | 'daiminkan' | 'ankan';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createHandTile, type HandTile } from '../src/hand';
+import { createHandTile, type HandTile } from '../src/mahjong/hand';
 import { expectedConcealedTileCount, meldSize, validateMeld, type Meld } from '../src/mahjong/melds';
 import { editHand, emptyHandEditor, type HandEdit, type HandState } from '../src/mahjong/state';
 import { validateAndScore, type ScoreContext } from '../src/mahjong/scoring';

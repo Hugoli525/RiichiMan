@@ -1,5 +1,5 @@
-import type { TileDefinition } from './tiles';
-import { useLanguage } from './language';
+import type { TileDefinition } from '../mahjong/tiles';
+import { useLanguage } from '../i18n/language';
 
 export default function TileFace({
   tile,

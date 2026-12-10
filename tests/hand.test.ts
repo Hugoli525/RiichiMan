@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createHandTile } from '../src/hand';
+import { createHandTile } from '../src/mahjong/hand';
 import { editHand, emptyHandEditor, type HandEdit } from '../src/mahjong/state';
 
 const wallTile = (tileId: string): HandEdit => ({ type: 'add-wall-tile', tile: createHandTile(tileId) });

@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Accessibility, defaultPreset, type DragOverEvent, type DragStartEvent } from '@dnd-kit/dom';
 import { useDroppable, type DragEndEvent } from '@dnd-kit/react';
-import type { TileGroupId, TileInsertion } from './mahjong/state';
-import type { Translate } from './messages';
-import { getTile } from './tiles';
+import type { TileGroupId, TileInsertion } from '../../mahjong/state';
+import type { Translate } from '../../i18n/messages';
+import { getTile } from '../../mahjong/tiles';
 
 type TileSource =
   | { kind: 'palette-tile'; tileId: string }
