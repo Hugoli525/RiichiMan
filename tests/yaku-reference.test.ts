@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import type { HandTile } from '../src/hand';
+import type { HandTile } from '../src/mahjong/hand';
 import type { Meld } from '../src/mahjong/melds';
 import { validateAndScore } from '../src/mahjong/scoring';
-import { yakuSections } from '../src/mahjong/yakuReference';
+import { yakuSections } from '../src/features/yaku-reference/yakuReferenceData';
 
 const illustratedYaku = yakuSections.flatMap(({ value, entries }) =>
   entries.flatMap(({ name, example }) => example.hand ? [{ name, value, hand: example.hand }] : []),

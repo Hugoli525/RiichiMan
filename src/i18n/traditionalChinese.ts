@@ -1,4 +1,4 @@
-import { ALL_TILES } from './tiles';
+import { ALL_TILES } from '../mahjong/tiles';
 
 const suitNames = { Manzu: '萬', Pinzu: '筒', Souzu: '索' };
 const ranks = '一二三四五六七八九';

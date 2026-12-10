@@ -1,4 +1,4 @@
-import { enumerateDecompositions, isSevenPairs } from './handShapes';
+import { enumerateDecompositions, isSevenPairs } from '../../mahjong/handShapes';
 
 export const TILE_RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 

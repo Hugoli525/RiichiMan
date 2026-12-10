@@ -1,12 +1,12 @@
 import { useMemo, useReducer, useState, type Dispatch } from 'react';
 import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
-import { getTile, TILE_GROUPS, type TileDefinition } from './tiles';
-import { createHandTile, newInstanceId } from './hand';
-import TileFace from './TileFace';
-import YakuName from './YakuName';
-import { useLanguage } from './language';
-import type { Translate } from './messages';
+import { getTile, TILE_GROUPS, type TileDefinition } from '../../mahjong/tiles';
+import { createHandTile, newInstanceId } from '../../mahjong/hand';
+import TileFace from '../../ui/TileFace';
+import YakuName from '../../ui/YakuName';
+import { useLanguage } from '../../i18n/language';
+import type { Translate } from '../../i18n/messages';
 import {
   expectedConcealedTileCount,
   meldLabel,
@@ -14,10 +14,10 @@ import {
   validateMeld,
   type Meld,
   type MeldType,
-} from './mahjong/melds';
-import { editHand, emptyHandEditor, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from './mahjong/state';
+} from '../../mahjong/melds';
+import { editHand, emptyHandEditor, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from '../../mahjong/state';
 import { readTileDrop, useTileDragPlugins, useTileDropTarget } from './tileDrag';
-import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from './mahjong/scoring';
+import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from '../../mahjong/scoring';
 
 const emptyScoreContext: ScoreContext = {
   winningTileId: '',

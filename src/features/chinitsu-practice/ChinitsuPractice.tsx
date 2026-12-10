@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { generateChinitsuPuzzle, TILE_RANKS, type ChinitsuPuzzle } from './mahjong/chinitsuPractice';
-import { getTile, type TileDefinition } from './tiles';
-import TileFace from './TileFace';
-import { useLanguage } from './language';
+import { generateChinitsuPuzzle, TILE_RANKS, type ChinitsuPuzzle } from './chinitsuPuzzle';
+import { getTile, type TileDefinition } from '../../mahjong/tiles';
+import TileFace from '../../ui/TileFace';
+import { useLanguage } from '../../i18n/language';
 import './chinitsuPractice.css';
 
 const suits = [

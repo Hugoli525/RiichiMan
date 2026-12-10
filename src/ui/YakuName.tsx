@@ -1,4 +1,4 @@
-import { useLanguage } from './language';
+import { useLanguage } from '../i18n/language';
 
 // Display names follow the EMA yaku list where it supplies a distinct English name.
 const englishNames: Readonly<Partial<Record<string, string>>> = {

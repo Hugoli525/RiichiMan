@@ -1,4 +1,4 @@
-import { getTile, type TileDefinition } from '../tiles';
+import { getTile, type TileDefinition } from './tiles';
 
 export type SetGroup = {
   kind: 'sequence' | 'triplet' | 'kan';

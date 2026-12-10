@@ -1,5 +1,5 @@
-import { getTile } from '../tiles';
-import { checkTileAdmission, type HandTile, removeTile } from '../hand';
+import { getTile } from './tiles';
+import { checkTileAdmission, type HandTile, removeTile } from './hand';
 import { meldSize, type Meld, type MeldType } from './melds';
 
 export interface HandState {

@@ -1,4 +1,4 @@
-import { getTile, type TileDefinition } from '../tiles';
+import { getTile, type TileDefinition } from '../../mahjong/tiles';
 
 type LocalizedText = { en: string; 'zh-Hant': string };
 
