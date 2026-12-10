@@ -1,7 +1,15 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Accessibility, defaultPreset, type DragOverEvent, type DragStartEvent } from '@dnd-kit/dom';
-import { useDroppable, type DragEndEvent } from '@dnd-kit/react';
-import type { TileGroupId, TileInsertion } from '../../mahjong/state';
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  Accessibility,
+  defaultPreset,
+  PointerActivationConstraints,
+  PointerSensor,
+  type DragOverEvent,
+  type DragStartEvent,
+} from '@dnd-kit/dom';
+import { DragDropProvider, useDraggable, useDroppable, type DragEndEvent } from '@dnd-kit/react';
+import { createHandTile, type HandTile } from '../../mahjong/hand';
+import type { HandEdit, TileGroupId, TileInsertion } from '../../mahjong/state';
 import type { Translate } from '../../i18n/messages';
 import { getTile } from '../../mahjong/tiles';
 
@@ -14,7 +22,85 @@ type DropDestination = {
   insertion?: TileInsertion;
 };
 
-export function useTileDragPlugins(translate: Translate) {
+const TileDragAccessibility = createContext<{
+  'aria-describedby': string;
+  'aria-roledescription': string;
+} | null>(null);
+
+export function TileDragProvider({ t, onEdit, children }: {
+  t: Translate;
+  onEdit: (edit: HandEdit) => void;
+  children: ReactNode;
+}) {
+  const instructionsId = useId();
+  const accessibility = useMemo(() => ({
+    'aria-describedby': instructionsId,
+    'aria-roledescription': t('draggable'),
+  }), [instructionsId, t]);
+  const plugins = useTileDragPlugins(t);
+
+  return (
+    <DragDropProvider
+      plugins={plugins}
+      sensors={(defaults) => [
+        ...defaults.filter((sensor) => sensor !== PointerSensor),
+        PointerSensor.configure({
+          activationConstraints(event) {
+            return event.pointerType === 'touch'
+              ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 8 })]
+              : [new PointerActivationConstraints.Distance({ value: 5 })];
+          },
+          preventActivation: () => false,
+        }),
+      ]}
+      onDragEnd={(event) => {
+        const edit = editForDrop(event);
+        if (edit) onEdit(edit);
+      }}
+    >
+      <TileDragAccessibility.Provider value={accessibility}>
+        <span id={instructionsId} hidden>
+          {t('Press Space to pick up a tile. Use the arrow keys to move it, Space to drop it, or Escape to cancel.')}
+        </span>
+        {children}
+      </TileDragAccessibility.Provider>
+    </DragDropProvider>
+  );
+}
+
+export function useWallTileDrag(tileId: string) {
+  const accessibility = useContext(TileDragAccessibility);
+  const { ref, isDragging } = useDraggable({
+    id: `palette-${tileId}`,
+    type: 'palette-tile',
+    data: { kind: 'palette-tile', tileId },
+  });
+  return { elementProps: { ...accessibility, ref }, isDragging };
+}
+
+export function usePlacedTileDrag(group: TileGroupId, { instanceId, tileId }: HandTile) {
+  const accessibility = useContext(TileDragAccessibility);
+  const { ref: dragRef, isDragging } = useDraggable({
+    id: group === null ? `hand-source-${instanceId}` : `meld-source-${group}-${instanceId}`,
+    type: 'selected-tile',
+    data: { kind: 'selected-tile', group, instanceId, tileId },
+  });
+  const { drop, attributes } = useTileDropTarget(group, instanceId);
+  const dropRef = drop.ref;
+  const ref = useCallback((element: HTMLElement | null) => {
+    dragRef(element);
+    dropRef(element);
+  }, [dragRef, dropRef]);
+
+  return { elementProps: { ...accessibility, ...attributes, ref }, isDragging };
+}
+
+export function useTileGroupDrop(group: TileGroupId) {
+  const { drop, attributes } = useTileDropTarget(group);
+  return { elementProps: { ...attributes, ref: drop.ref }, isDropTarget: drop.isDropTarget };
+}
+
+function useTileDragPlugins(translate: Translate) {
   const currentTranslation = useRef(translate);
   useLayoutEffect(() => {
     currentTranslation.current = translate;
@@ -54,7 +140,7 @@ export function useTileDragPlugins(translate: Translate) {
   }, []);
 }
 
-export function useTileDropTarget(group: TileGroupId, instanceId?: string) {
+function useTileDropTarget(group: TileGroupId, instanceId?: string) {
   const data = { group, instanceId };
   const drop = useDroppable({
     id: JSON.stringify(['tile-target', group, instanceId]),
@@ -63,7 +149,7 @@ export function useTileDropTarget(group: TileGroupId, instanceId?: string) {
   });
 
   return {
-    ...drop,
+    drop,
     attributes: {
       'data-tile-drop-group': group ?? '',
       'data-tile-drop-instance': instanceId,
@@ -92,7 +178,7 @@ function pointerDestination(event: MouseEvent): DropDestination | null {
 
 // Use the rendered drop area under the pointer. Collision detection can also
 // report an overlapping tile when the pointer itself is outside the group.
-export function readTileDrop(event: Parameters<DragEndEvent>[0]) {
+function readTileDrop(event: Parameters<DragEndEvent>[0]) {
   if (event.canceled) return null;
 
   const data = event.operation.source?.data;
@@ -122,4 +208,20 @@ export function readTileDrop(event: Parameters<DragEndEvent>[0]) {
     destination.insertion = { targetInstanceId: target.instanceId, placement: 'before' };
   }
   return { source, destination };
+}
+
+function editForDrop(event: Parameters<DragEndEvent>[0]): HandEdit | null {
+  const drop = readTileDrop(event);
+  if (!drop) return null;
+  const { source, destination } = drop;
+
+  if (source.kind === 'palette-tile') {
+    return destination && { type: 'place-tile', tile: createHandTile(source.tileId), group: destination.group };
+  }
+  if (!destination) {
+    return { type: 'remove-tile', group: source.group, instanceId: source.instanceId, dropped: true };
+  }
+
+  const { group, insertion } = destination;
+  return { type: 'move-tile', instanceId: source.instanceId, from: source.group, to: group, insertion };
 }
