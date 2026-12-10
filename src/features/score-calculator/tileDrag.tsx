@@ -57,8 +57,17 @@ export function TileDragProvider({ t, onEdit, children }: {
       onDragEnd={(event, manager) => {
         const edit = editForDrop(event);
         const feedback = manager.plugins.find((plugin) => plugin instanceof Feedback);
-        // The drop animation reserves the tile's old space until it finishes.
-        if (feedback) feedback.dropAnimation = edit?.type === 'remove-tile' ? null : undefined;
+        if (feedback) {
+          // The drop animation reserves the tile's old space until it finishes.
+          feedback.dropAnimation = edit?.type === 'remove-tile' ? null : undefined;
+          const draggedTile = event.operation.source?.element;
+          if (draggedTile && edit?.type === 'move-tile' && edit.from !== edit.to) {
+            // After React renders the edit, a rejected transfer still has its original tile element.
+            void manager.renderer.rendering.then(() => {
+              if (!draggedTile.isConnected) feedback.dropAnimation = null;
+            });
+          }
+        }
         if (edit) onEdit(edit);
       }}
     >
