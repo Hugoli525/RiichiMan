@@ -1,6 +1,4 @@
 import { useMemo, useReducer, useState, type Dispatch } from 'react';
-import { DragDropProvider, useDraggable, type DragEndEvent } from '@dnd-kit/react';
-import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import { getTile, TILE_GROUPS, type TileDefinition } from '../../mahjong/tiles';
 import { createHandTile, newInstanceId } from '../../mahjong/hand';
 import TileFace from '../../ui/TileFace';
@@ -16,7 +14,7 @@ import {
   type MeldType,
 } from '../../mahjong/melds';
 import { editHand, emptyHandEditor, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from '../../mahjong/state';
-import { readTileDrop, useTileDragPlugins, useTileDropTarget } from './tileDrag';
+import { TileDragProvider, usePlacedTileDrag, useTileGroupDrop, useWallTileDrag } from './tileDrag';
 import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from '../../mahjong/scoring';
 
 const emptyScoreContext: ScoreContext = {
@@ -52,20 +50,14 @@ function PaletteTile({
   activeMeld: boolean;
 }) {
   const { t } = useLanguage();
-  const { ref, isDragging } = useDraggable({
-    id: `palette-${tile.id}`,
-    type: 'palette-tile',
-    data: { kind: 'palette-tile', tileId: tile.id },
-  });
+  const { elementProps, isDragging } = useWallTileDrag(tile.id);
   const destination = t(activeMeld ? 'the selected meld' : 'the hand area');
   const tileName = t(tile.label);
   return (
     <button
-      ref={ref}
+      {...elementProps}
       type="button"
       className={`palette-tile${isDragging ? ' is-dragging' : ''}`}
-      aria-describedby="tile-drag-instructions"
-      aria-roledescription={t('draggable')}
       aria-label={t('Add {tile} to {destination}. Drag to place.', { tile: tileName, destination })}
       title={t('Tap to add {tile}; drag to {destination}', { tile: tileName, destination })}
       onClick={() => add(tile.id)}
@@ -115,22 +107,13 @@ function HandTile({
 }) {
   const { t } = useLanguage();
   const tileName = t(item.definition.label);
-  const drag = useDraggable({
-    id: `hand-source-${item.instanceId}`,
-    type: 'selected-tile',
-    data: { kind: 'selected-tile', group: null, instanceId: item.instanceId, tileId: item.definition.id },
+  const { elementProps, isDragging } = usePlacedTileDrag(null, {
+    instanceId: item.instanceId, tileId: item.definition.id,
   });
-  const drop = useTileDropTarget(null, item.instanceId);
   return (
     <li
-      {...drop.attributes}
-      ref={(element) => {
-        drag.ref(element);
-        drop.ref(element);
-      }}
-      className={`hand-tile${drag.isDragging ? ' is-dragging' : ''}`}
-      aria-describedby="tile-drag-instructions"
-      aria-roledescription={t('draggable')}
+      {...elementProps}
+      className={`hand-tile${isDragging ? ' is-dragging' : ''}`}
       title={t('Drag to rearrange or move this tile')}
     >
       <TileFace tile={item.definition} compact />
@@ -159,12 +142,11 @@ function HandArea({
   activeMeldId: string | null;
 }) {
   const { t } = useLanguage();
-  const { ref, isDropTarget, attributes } = useTileDropTarget(null);
+  const { elementProps, isDropTarget } = useTileGroupDrop(null);
   const active = activeMeldId !== null;
   return (
     <section
-      {...attributes}
-      ref={ref}
+      {...elementProps}
       className={`hand-area${isDropTarget ? ' is-drop-target' : ''}${state.concealed.length ? ' has-tiles' : ''}`}
       aria-label={t('Concealed hand area')}
       aria-describedby="hand-hint"
@@ -208,23 +190,12 @@ function MeldTile({
 }) {
   const { t } = useLanguage();
   const tile = getTile(item.tileId)!;
-  const drag = useDraggable({
-    id: `meld-source-${meld.id}-${item.instanceId}`,
-    type: 'selected-tile',
-    data: { kind: 'selected-tile', group: meld.id, instanceId: item.instanceId, tileId: tile.id },
-  });
-  const drop = useTileDropTarget(meld.id, item.instanceId);
+  const { elementProps, isDragging } = usePlacedTileDrag(meld.id, item);
   return (
     <button
-      {...drop.attributes}
-      ref={(element) => {
-        drag.ref(element);
-        drop.ref(element);
-      }}
+      {...elementProps}
       type="button"
-      className={`meld-slot filled${drag.isDragging ? ' is-dragging' : ''}`}
-      aria-describedby="tile-drag-instructions"
-      aria-roledescription={t('draggable')}
+      className={`meld-slot filled${isDragging ? ' is-dragging' : ''}`}
       aria-label={t(hidden ? 'Remove concealed {tile} from meld' : 'Remove {tile} from meld', { tile: t(tile.label) })}
       title={t('Drag to rearrange or move; click to remove')}
       onClick={remove}
@@ -254,15 +225,14 @@ function MeldCard({
   changeType: (type: MeldType) => void;
 }) {
   const { t } = useLanguage();
-  const { ref, isDropTarget, attributes } = useTileDropTarget(meld.id);
+  const { elementProps, isDropTarget } = useTileGroupDrop(meld.id);
   const errors = validateMeld(meld, t);
   const size = meldSize(meld.type);
   const title = t(meldLabel(meld.type));
   const showTileBacks = meld.type === 'ankan' && errors.length === 0;
   return (
     <article
-      {...attributes}
-      ref={ref}
+      {...elementProps}
       className={`meld-card${active ? ' is-editing' : ''}${isDropTarget ? ' is-drop-target' : ''}${errors.length && meld.tiles.length >= size ? ' is-invalid' : ''}`}
     >
       <div className="meld-card-heading">
@@ -530,7 +500,6 @@ function calculatorReducer(current: CalculatorState, action: CalculatorAction): 
 
 export default function ScoreCalculator() {
   const { t } = useLanguage();
-  const dragPlugins = useTileDragPlugins(t);
   const [{ editor, confirmation, feedback }, dispatchHand] = useReducer(
     calculatorReducer,
     undefined,
@@ -572,47 +541,9 @@ export default function ScoreCalculator() {
     });
   };
 
-  const handleDragEnd: DragEndEvent = (event) => {
-    const drop = readTileDrop(event);
-    if (!drop) return;
-    const { source, destination } = drop;
-
-    if (source.kind === 'palette-tile') {
-      if (destination) {
-        dispatchHand({ type: 'place-tile', tile: createHandTile(source.tileId), group: destination.group });
-      }
-      return;
-    }
-
-    if (!destination) {
-      dispatchHand({ type: 'remove-tile', group: source.group, instanceId: source.instanceId, dropped: true });
-      return;
-    }
-
-    const { group, insertion } = destination;
-    dispatchHand({ type: 'move-tile', instanceId: source.instanceId, from: source.group, to: group, insertion });
-  };
-
   return (
-    <DragDropProvider
-      plugins={dragPlugins}
-      sensors={(defaults) => [
-        ...defaults.filter((sensor) => sensor !== PointerSensor),
-        PointerSensor.configure({
-          activationConstraints(event) {
-            return event.pointerType === 'touch'
-              ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 8 })]
-              : [new PointerActivationConstraints.Distance({ value: 5 })];
-          },
-          preventActivation: () => false,
-        }),
-      ]}
-      onDragEnd={handleDragEnd}
-    >
+    <TileDragProvider t={t} onEdit={dispatchHand}>
       <>
-        <span id="tile-drag-instructions" hidden>
-          {t('Press Space to pick up a tile. Use the arrow keys to move it, Space to drop it, or Escape to cancel.')}
-        </span>
         <section className="intro" id="top">
           <div>
             <h1>{t('Score calculator')}</h1>
@@ -824,7 +755,7 @@ export default function ScoreCalculator() {
           {message}
         </p>
       </>
-    </DragDropProvider>
+    </TileDragProvider>
   );
 }
 
