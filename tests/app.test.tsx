@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
 });
@@ -75,6 +76,39 @@ describe('tile builder interface', () => {
     expect(document.querySelector('.hand-count strong')).toHaveTextContent('3');
     fireEvent.click(screen.getByRole('button', { name: /Clear hand/ }));
     expect(document.querySelector('.hand-count strong')).toHaveTextContent('0');
+  });
+
+  it('remembers Auto order and keeps the Concealed hand in Tile wall order while checked', () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    });
+    const calculator = render(<App />);
+    const autoOrder = screen.getByRole('checkbox', { name: 'Auto order' });
+    const add = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name: `Add ${name} to the hand area. Drag to place.` }));
+    const concealed = () => within(screen.getByRole('list', { name: 'Concealed tiles' }))
+      .getAllByRole('button', { name: /^Remove .+ from concealed hand$/ })
+      .map((tile) => tile.getAttribute('aria-label')?.replace(/^Remove | from concealed hand$/g, ''));
+
+    expect(autoOrder).not.toBeChecked();
+    for (const tile of ['White dragon', 'Red 5 Man', 'South wind', '5 Man']) add(tile);
+    expect(concealed()).toEqual(['White dragon', 'Red 5 Man', 'South wind', '5 Man']);
+
+    fireEvent.click(autoOrder);
+    expect(concealed()).toEqual(['5 Man', 'Red 5 Man', 'South wind', 'White dragon']);
+    add('4 Pin');
+    expect(concealed()).toEqual(['5 Man', 'Red 5 Man', '4 Pin', 'South wind', 'White dragon']);
+
+    calculator.unmount();
+    render(<App />);
+    const restored = screen.getByRole('checkbox', { name: 'Auto order' });
+    expect(restored).toBeChecked();
+    fireEvent.click(restored);
+    add('East wind');
+    add('1 Man');
+    expect(concealed()).toEqual(['East wind', '1 Man']);
   });
 
   it('keeps meld groups separate and fills the selected chi using the shared wall', () => {

@@ -311,6 +311,63 @@
   align-items: center;
   gap: 16px;
 }
+.workbench > .section-heading {
+  gap: 12px;
+}
+.hand-order-and-count {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+.hand-auto-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  color: #e0f0ec;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hand-auto-order input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid #a3c8bf;
+  border-radius: 3px;
+  background: #104c46;
+  cursor: inherit;
+}
+.hand-auto-order input:checked {
+  border-color: #fffefa;
+  background: #fffefa;
+}
+.hand-auto-order input:checked::before {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid #125951;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.hand-auto-order input:focus-visible {
+  outline: 2px solid #e0f0ec;
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .hand-auto-order input {
+    appearance: auto;
+    outline-color: Highlight;
+  }
+  .hand-auto-order input:checked::before {
+    content: none;
+  }
+}
 .melds-section,
 .score-setup {
   margin-top: 25px;
@@ -765,7 +822,19 @@
   }
 }
 @media (max-width: 480px) {
+  .workbench > .section-heading {
+    flex-wrap: wrap;
+  }
+  .workbench > .section-heading h2 {
+    white-space: nowrap;
+  }
   .hand-heading-actions {
+    flex: 1 0 min-content;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+  }
+  .hand-order-and-count {
     gap: 8px;
   }
   .hand-heading-actions .edit-meld {

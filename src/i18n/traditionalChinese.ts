@@ -137,6 +137,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'The hand': '手牌',
   'Select concealed hand': '選擇暗手',
   'TILES': '張',
+  'Auto order': '自動排序',
   'The concealed section includes your winning tile.': '暗手區包含你的和牌張。',
   'Clear hand': '清空暗手',
   'Melds': '副露',
