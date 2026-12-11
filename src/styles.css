@@ -9,11 +9,15 @@
   --red: #c34d3a;
   --mono: 'DM Mono', monospace;
   --ink: #183b39;
+  --secondary-ink: #476561;
   --green: #125951;
+  --focus-color: var(--green);
   --line: #cbdad6;
   --paper: #fff;
   --page-background: #eff5f3;
   --nav-highlight: #e4f0ed;
+  --control-border: #728985;
+  --small-text: max(14px, 0.875rem);
   --tile-fan-edge: #e4b75c;
   --topbar-height: 69px;
   color: var(--ink);
@@ -25,9 +29,60 @@
 }
 body {
   margin: 0;
+  font-size: max(16px, 1rem);
 }
 button {
   font: inherit;
+}
+select {
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background-color: var(--paper);
+  color: var(--ink);
+  font: var(--small-text) 'DM Sans', system-ui, sans-serif;
+}
+select:enabled {
+  cursor: pointer;
+}
+select:enabled:hover {
+  background-color: var(--nav-highlight);
+}
+select:disabled {
+  border-color: var(--line);
+  color: var(--secondary-ink);
+  opacity: 1;
+}
+select option {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    align-items: center;
+  }
+  select::picker(select) {
+    max-block-size: min(22rem, 60vh);
+    border: 1px solid var(--control-border);
+    border-radius: 5px;
+    background-color: var(--paper);
+  }
+  select option {
+    padding: 7px 10px;
+    font-size: var(--small-text);
+  }
+  select option:enabled {
+    cursor: pointer;
+  }
+  select option:is(:checked, :focus-visible, :enabled:hover) {
+    background-color: var(--nav-highlight);
+    color: var(--green);
+  }
 }
 .page-shell {
   --page-gutter: 54px;
@@ -58,8 +113,6 @@ button {
 .topbar-inner {
   display: flex;
   align-items: center;
-  font: 500 10px var(--mono);
-  letter-spacing: 0.12em;
   gap: clamp(14px, 4vw, 56px);
   height: 100%;
 }
@@ -98,7 +151,7 @@ button {
   color: #476561;
   text-decoration: none;
   white-space: nowrap;
-  font: 650 14px 'DM Sans', system-ui, sans-serif;
+  font: 650 var(--small-text) 'DM Sans', system-ui, sans-serif;
   letter-spacing: 0;
   border-bottom: 3px solid transparent;
 }
@@ -159,7 +212,7 @@ button {
   padding: 11px 13px;
   border-radius: 5px;
   color: var(--ink);
-  font: 650 14px 'DM Sans', system-ui, sans-serif;
+  font: 650 var(--small-text) 'DM Sans', system-ui, sans-serif;
   letter-spacing: 0;
   text-decoration: none;
 }
@@ -221,7 +274,7 @@ button {
   border-radius: 5px;
   background: transparent;
   color: var(--ink);
-  font: 650 14px system-ui, sans-serif;
+  font: 650 var(--small-text) system-ui, sans-serif;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -230,17 +283,18 @@ button {
   background: var(--nav-highlight);
   color: var(--green);
 }
-@media (max-width: 700px) {
-  .topbar-inner {
-    gap: 12px;
+@media (max-width: 850px) {
+  .topbar:not(.mobile-topbar) .topbar-inner {
+    width: calc(100% - 32px);
+    margin-inline: 16px;
+    gap: clamp(7px, 1.5vw, 14px);
   }
   .desktop-navigation {
-    gap: 0;
+    gap: clamp(0px, (100vw - 560px) / 30, 8px);
   }
   .desktop-navigation > a,
   .practice-navigation > button {
-    padding-inline: 5px;
-    font-size: 13px;
+    padding-inline: clamp(4px, 0.7vw, 8px);
   }
 }
 .mobile-menu-toggle span {
@@ -298,7 +352,7 @@ button {
 }
 .mobile-sidebar a:hover,
 .mobile-sidebar button:hover {
-  background: #f3f8f7;
+  background: var(--nav-highlight);
 }
 .mobile-sidebar a[aria-current='page'],
 .mobile-sidebar button[data-active='true'] {
@@ -315,7 +369,7 @@ button {
 .eyebrow {
   margin: 0 0 10px;
   color: #758372;
-  font: 500 9px var(--mono);
+  font: 500 var(--small-text) var(--mono);
   letter-spacing: 0.17em;
 }
 .intro h1 {
@@ -327,10 +381,11 @@ button {
   margin: 13px 0 0;
   line-height: 1.6;
   color: #476561;
-  font-size: 15px;
+  font-size: max(15px, 0.9375rem);
   max-width: 48ch;
 }
 .workbench {
+  --focus-color: #e0f0ec;
   padding: 25px 28px 15px;
   box-shadow: 0 3px 12px rgba(48, 45, 34, 0.025);
   background: #125951;
@@ -389,7 +444,7 @@ button {
   position: absolute;
   right: 4px;
   bottom: 2px;
-  font-size: 10px;
+  font-size: var(--small-text);
   color: #789077;
 }
 .pinzu .tile-number {
@@ -414,18 +469,19 @@ button {
   height: 62px;
 }
 :focus-visible {
-  outline: 3px solid #bc750b;
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .page-footer {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin-top: 37px;
   padding: 16px 0 25px;
   border-top: 1px solid var(--line);
-  color: #99998d;
-  font: 9px var(--mono);
-  letter-spacing: 0.09em;
+  color: var(--secondary-ink);
+  font: 500 var(--small-text)/1.45 'DM Sans', system-ui, sans-serif;
 }
 .sr-only {
   position: absolute;
@@ -468,9 +524,6 @@ button {
   .tile-face.compact .tile-number {
     font-size: 18px;
   }
-  .tile-face.compact .tile-suit {
-    font-size: 8px;
-  }
   .tile-face {
     width: 35px;
     height: 51px;
@@ -481,15 +534,9 @@ button {
   .tile-suit {
     right: 3px;
     bottom: 1px;
-    font-size: 8px;
   }
   .honors .tile-number {
     font-size: 16px;
-  }
-  .page-footer {
-    font-size: 7px;
-    gap: 12px;
-    letter-spacing: 0.04em;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -532,19 +579,16 @@ button {
   align-items: baseline;
   gap: 6px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--small-text);
   font-weight: 650;
 }
 .yaku-romaji {
   color: #476561;
-  font-size: 11px;
+  font-size: var(--small-text);
   font-weight: 500;
 }
 @media (max-width: 600px) {
   .intro {
     padding: 28px 0;
-  }
-  .intro-copy {
-    font-size: 13px;
   }
 }

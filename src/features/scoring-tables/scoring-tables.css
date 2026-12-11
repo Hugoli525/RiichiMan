@@ -15,7 +15,7 @@
   border-radius: 6px;
   background: var(--ink);
   color: var(--paper);
-  font-size: 13px;
+  font-size: var(--small-text);
   line-height: 1.4;
 }
 
@@ -122,7 +122,7 @@
   padding: 11px 5px;
   background: var(--green);
   color: white;
-  font-size: 13px;
+  font-size: var(--small-text);
   font-weight: 700;
 }
 
@@ -135,7 +135,7 @@
 
 .score-tables-scroll tbody th {
   background: #eaf3ef;
-  font: 500 12px var(--mono);
+  font: 500 var(--small-text) var(--mono);
   white-space: nowrap;
 }
 
@@ -164,7 +164,7 @@
 .score-tables-limit {
   margin-bottom: 4px;
   color: #705019;
-  font-size: 12px;
+  font-size: var(--small-text);
   font-weight: 700;
 }
 
@@ -175,7 +175,8 @@
 .score-tables-tsumo {
   margin-top: 3px;
   color: #476561;
-  font: 500 11px/1.25 var(--mono);
+  font: 500 var(--small-text)/1.25 var(--mono);
+  white-space: normal;
 }
 
 .score-tables-non-dealer {

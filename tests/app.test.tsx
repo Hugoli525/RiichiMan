@@ -66,16 +66,16 @@ describe('tile builder interface', () => {
     fireEvent.click(regularFive);
     fireEvent.click(regularFive);
     fireEvent.click(regularFive);
-    expect(document.querySelector('.hand-count strong')).toHaveTextContent('4');
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent(/^4 \/ 14$/);
     fireEvent.click(regularFive);
     expect(screen.getByRole('status')).toHaveTextContent(
       'You can use up to four copies of each tile across the hand, melds, and indicators.',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Red 5 Man from concealed hand' }));
-    expect(document.querySelector('.hand-count strong')).toHaveTextContent('3');
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent(/^3 \/ 14$/);
     fireEvent.click(screen.getByRole('button', { name: /Clear hand/ }));
-    expect(document.querySelector('.hand-count strong')).toHaveTextContent('0');
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent(/^0 \/ 14$/);
   });
 
   it('remembers Auto order and keeps the Concealed hand in Tile wall order while checked', () => {
@@ -119,8 +119,7 @@ describe('tile builder interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add 3 Man to the selected meld. Drag to place.' }));
     expect(screen.getByRole('heading', { name: 'Melds' })).toBeInTheDocument();
     expect(document.querySelectorAll('.meld-slot.filled')).toHaveLength(3);
-    expect(document.querySelector('.hand-count strong')).toHaveTextContent('0');
-    expect(document.querySelector('.hand-count')).toHaveTextContent('/ 11');
+    expect(document.querySelector('.hand-count strong')).toHaveTextContent(/^0 \/ 11$/);
   });
 
   it('offers ankan and displays a completed red-five ankan with two concealed backs', () => {
