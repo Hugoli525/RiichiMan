@@ -77,7 +77,7 @@ select option {
     inset-block-end: 8px;
     position-area: block-end span-inline-end;
     position-try-order: most-block-size;
-    position-try-fallbacks: --select-picker-above;
+    position-try-fallbacks: flip-inline, --select-picker-above, --select-picker-above flip-inline;
     overscroll-behavior-y: contain;
     border: 1px solid var(--control-border);
     border-radius: 5px;
@@ -267,7 +267,7 @@ select option {
 }
 .practice-navigation > ul,
 .language-options {
-  max-block-size: calc(100dvh - var(--topbar-clearance));
+  max-block-size: calc(100dvh - var(--topbar-height));
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }

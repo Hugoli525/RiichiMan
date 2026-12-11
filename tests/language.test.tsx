@@ -70,9 +70,14 @@ it('offers a keyboard-accessible switcher in the compact header and preserves th
   await user.keyboard('{Escape}');
   expect(globe).toHaveFocus();
   expect(globe).toHaveAttribute('aria-expanded', 'false');
-  await user.keyboard('{Enter}');
-  await user.tab();
-  await user.tab();
+  await user.keyboard('{Enter}{ArrowDown}');
+  expect(screen.getByRole('button', { name: 'English' })).toHaveFocus();
+  await user.keyboard('{End}');
+  expect(screen.getByRole('button', { name: '繁體中文' })).toHaveFocus();
+  await user.keyboard('{ArrowUp}');
+  expect(screen.getByRole('button', { name: 'English' })).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(screen.getByRole('button', { name: '繁體中文' })).toHaveFocus();
   await user.keyboard('{Enter}');
 
   expect(screen.getByRole('button', { name: '語言' })).toHaveFocus();
