@@ -222,7 +222,7 @@ function SiteLayout() {
   }, [pathname, t]);
 
   return (
-    <div className="page-shell">
+    <div className={matchPath(scoreCalculator.path, pathname) ? 'page-shell score-calculator-page' : 'page-shell'}>
       <SiteHeader pathname={pathname} />
       <main ref={main} tabIndex={-1}>
         <Routes>

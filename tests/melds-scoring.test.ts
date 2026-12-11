@@ -531,6 +531,23 @@ describe('winning structure and scoring', () => {
     expect(result.yaku.map((yaku) => yaku.name).sort()).toEqual(['Chiihou', 'Suuankou']);
   });
 
+  it('validates indicator copies against the hand and ignores ura dora without riichi', () => {
+    const state: HandState = {
+      concealed: handTiles(['m2', 'm2', 'm3', 'm3', 'm4', 'm4', 'm5', 'm5r',
+        'm6', 'm6', 'm7', 'm7', 'm8', 'm8']),
+      melds: [],
+    };
+    const context = { ...baseContext('m2'), doraIndicators: ['m5', 'm5'], uraIndicators: ['m5'] };
+
+    expect(validateAndScore(state, context).legalWin).toBe(true);
+    expect(validateAndScore(state, { ...context, riichi: 'riichi', uraIndicators: [] }).legalWin).toBe(true);
+    expect(validateAndScore(state, { ...context, riichi: 'riichi' })).toMatchObject({
+      structurallyComplete: true,
+      legalWin: false,
+      messages: ['More than four copies of 5 Man are present across the hand, melds, and indicators.'],
+    });
+  });
+
   it.each([
     { bonus: 'dora', indicators: { doraIndicators: ['m1'] } },
     { bonus: 'ura dora', indicators: { uraIndicators: ['m1'] } },

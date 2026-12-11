@@ -69,7 +69,7 @@ describe('tile builder interface', () => {
     expect(document.querySelector('.hand-count strong')).toHaveTextContent('4');
     fireEvent.click(regularFive);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'You can use up to four copies of each tile across the hand and melds.',
+      'You can use up to four copies of each tile across the hand, melds, and indicators.',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Red 5 Man from concealed hand' }));
@@ -226,6 +226,66 @@ describe('tile builder interface', () => {
     expect(screen.getByText('Hand needs attention')).toBeInTheDocument();
   });
 
+  it('reveals indicator tiles immediately and clears the ura dora row when riichi is deselected', () => {
+    render(<App />);
+    const dora = within(screen.getByRole('group', { name: 'Dora indicators' }));
+    expect(dora.getAllByRole('listitem')).toHaveLength(5);
+    const doraSelect = dora.getByRole('combobox');
+    fireEvent.change(doraSelect, { target: { value: 'p1' } });
+    fireEvent.change(doraSelect, { target: { value: 'p1' } });
+    expect(dora.getAllByRole('button', { name: /Remove 1 Pin/ })).toHaveLength(2);
+    fireEvent.click(dora.getByRole('button', { name: 'Remove 1 Pin (indicator 1)' }));
+    expect(dora.getByRole('button', { name: 'Remove 1 Pin (indicator 1)' })).toBeInTheDocument();
+    expect(dora.queryByRole('button', { name: 'Remove 1 Pin (indicator 2)' })).not.toBeInTheDocument();
+    expect(dora.getAllByRole('listitem')).toHaveLength(5);
+
+    const riichi = screen.getByRole('combobox', { name: 'Riichi' });
+    fireEvent.change(riichi, { target: { value: 'riichi' } });
+    const ura = within(screen.getByRole('group', { name: 'Ura dora indicators' }));
+    expect(ura.getAllByRole('listitem')).toHaveLength(5);
+    fireEvent.change(ura.getByRole('combobox'), { target: { value: 's8' } });
+    fireEvent.change(riichi, { target: { value: 'double-riichi' } });
+    expect(ura.getByRole('button', { name: 'Remove 8 Sou (indicator 1)' })).toBeInTheDocument();
+    fireEvent.change(riichi, { target: { value: 'none' } });
+    expect(screen.queryByRole('group', { name: 'Ura dora indicators' })).not.toBeInTheDocument();
+    fireEvent.change(riichi, { target: { value: 'riichi' } });
+    const reopened = within(screen.getByRole('group', { name: 'Ura dora indicators' }));
+    expect(reopened.getAllByRole('listitem')).toHaveLength(5);
+    expect(reopened.queryByRole('button')).not.toBeInTheDocument();
+    expect(dora.getByRole('button', { name: 'Remove 1 Pin (indicator 1)' })).toBeInTheDocument();
+  });
+
+  it('shares the four-copy limit between hand tiles, melds, and both indicator rows', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Red 5 Man to the hand area. Drag to place.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add meld' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 5 Man to the selected meld. Drag to place.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select concealed hand' }));
+
+    const dora = within(screen.getByRole('group', { name: 'Dora indicators' }));
+    const doraSelect = dora.getByRole('combobox');
+    const riichi = screen.getByRole('combobox', { name: 'Riichi' });
+    fireEvent.change(doraSelect, { target: { value: 'm5' } });
+    fireEvent.change(riichi, { target: { value: 'riichi' } });
+    const ura = within(screen.getByRole('group', { name: 'Ura dora indicators' }));
+    fireEvent.change(ura.getByRole('combobox'), { target: { value: 'm5' } });
+    expect(ura.getByRole('button', { name: 'Remove 5 Man (indicator 1)' })).toBeInTheDocument();
+
+    fireEvent.change(doraSelect, { target: { value: 'm5' } });
+    expect(dora.getByRole('status')).toHaveTextContent(/all four copies of 5 Man/i);
+    expect(dora.getAllByRole('button', { name: /Remove 5 Man/ })).toHaveLength(1);
+
+    const addToHand = screen.getByRole('button', { name: 'Add 5 Man to the hand area. Drag to place.' });
+    fireEvent.click(addToHand);
+    expect(within(screen.getByRole('region', { name: 'The hand' }))
+      .getByText('You can use up to four copies of each tile across the hand, melds, and indicators.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Remove 5 Man from concealed hand' })).not.toBeInTheDocument();
+
+    fireEvent.change(riichi, { target: { value: 'none' } });
+    fireEvent.click(addToHand);
+    expect(screen.getByRole('button', { name: 'Remove 5 Man from concealed hand' })).toBeInTheDocument();
+  });
+
   it('keeps the confirmed result after a rejected add and clears it after a real edit', () => {
     render(<App />);
     const tile = screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' });
@@ -251,8 +311,8 @@ describe('tile builder interface', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Winning method' }), { target: { value: 'tsumo' } });
     const riichi = screen.getByRole('combobox', { name: 'Riichi' });
     fireEvent.change(riichi, { target: { value: 'double-riichi' } });
-    const chiihou = screen.getByRole('checkbox', { name: 'Chiihou' });
-    const haitei = screen.getByRole('checkbox', { name: 'Haitei' });
+    const chiihou = screen.getByRole('checkbox', { name: 'Blessing of Earth Chiihou' });
+    const haitei = screen.getByRole('checkbox', { name: 'Under the Sea Haitei' });
     fireEvent.click(chiihou);
     fireEvent.click(haitei);
 
