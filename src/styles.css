@@ -25,6 +25,10 @@
   background: var(--page-background);
   scroll-padding-top: var(--topbar-clearance);
 }
+/* Header controls are already inside the sticky area reserved for page content. */
+:root:has(.topbar:focus-within) {
+  scroll-padding-top: 0;
+}
 * {
   box-sizing: border-box;
 }
@@ -68,9 +72,22 @@ select option {
     align-items: center;
   }
   select::picker(select) {
+    max-block-size: 100%;
+    max-block-size: stretch;
+    inset-block-end: 8px;
+    position-area: block-end span-inline-end;
+    position-try-order: most-block-size;
+    position-try-fallbacks: --select-picker-above;
+    overscroll-behavior-y: contain;
     border: 1px solid var(--control-border);
     border-radius: 5px;
     background-color: var(--paper);
+  }
+  @position-try --select-picker-above {
+    position-area: block-start span-inline-end;
+    /* Keep options below the sticky header when the picker opens upward. */
+    inset-block-start: var(--topbar-clearance);
+    inset-block-end: auto;
   }
   select option {
     padding: 7px 10px;
@@ -247,6 +264,12 @@ select option {
   position: relative;
   flex: none;
   margin-inline-start: auto;
+}
+.practice-navigation > ul,
+.language-options {
+  max-block-size: calc(100dvh - var(--topbar-clearance));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 .language-options {
   position: absolute;
