@@ -1,4 +1,4 @@
-import { countTileIdentities, getTile, MAX_TILE_COPIES } from './tiles';
+import { getTile, hasAvailableTileCopy } from './tiles';
 
 export interface HandTile {
   instanceId: string;
@@ -11,8 +11,7 @@ export function checkTileAdmission(hand: HandTile[], tileId: string, indicators:
   const tile = getTile(tileId);
   if (!tile) return 'unknown-tile';
   if (tile.red && hand.some((item) => item.tileId === tile.id)) return 'duplicate-red-five';
-  const counts = countTileIdentities([...hand.map((item) => item.tileId), ...indicators]);
-  return (counts.get(tile.copyType) ?? 0) >= MAX_TILE_COPIES ? 'copy-limit' : 'ok';
+  return hasAvailableTileCopy([...hand.map((item) => item.tileId), ...indicators], tile) ? 'ok' : 'copy-limit';
 }
 
 export function newInstanceId(prefix: string) {

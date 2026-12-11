@@ -23,6 +23,10 @@ export function countTileIdentities(tileIds: readonly string[]): Map<string, num
   return counts;
 }
 
+export function hasAvailableTileCopy(tileIds: readonly string[], tile: TileDefinition): boolean {
+  return (countTileIdentities(tileIds).get(tile.copyType) ?? 0) < MAX_TILE_COPIES;
+}
+
 const tileAssetFile: Record<string, string> = {
   east: 'Ton.svg',
   south: 'Nan.svg',

@@ -7,6 +7,7 @@ import { expectedConcealedTileCount, meldSize, validateMeld } from './melds';
 export type Wind = 'east' | 'south' | 'west' | 'north';
 export type WinMethod = 'ron' | 'tsumo';
 export type RiichiState = 'none' | 'riichi' | 'double-riichi';
+export const MAX_INDICATORS_PER_ROW = 5;
 
 export interface ScoreContext {
   winningTileId: string;
@@ -517,7 +518,7 @@ export function validateAndScore(state: HandState, context: ScoreContext, t: Tra
   if (context.haitei && context.rinshan) contextErrors.push(t('Haitei cannot be combined with Rinshan Kaihou.'));
   if (context.houtei && context.chankan) contextErrors.push(t('Houtei cannot be combined with Chankan.'));
   const indicators = [...context.doraIndicators, ...context.uraIndicators];
-  if (context.doraIndicators.length > 5 || context.uraIndicators.length > 5)
+  if (context.doraIndicators.length > MAX_INDICATORS_PER_ROW || context.uraIndicators.length > MAX_INDICATORS_PER_ROW)
     contextErrors.push(t('A hand can have at most five dora indicators in each indicator row.'));
   if (indicators.some((tileId) => !getTile(tileId)))
     contextErrors.push(t('Dora indicators must be selected from the tile set.'));

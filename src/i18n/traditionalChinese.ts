@@ -108,6 +108,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Edit tiles': '編輯牌張',
   'Tap a tile in the Tile Wall to add it here. Drag a placed tile to move it, or tap it to remove it. Choose Select concealed hand to go back.': '點選牌池中的牌可加入這組副露。拖曳已加入的牌可移動，點選則可移除。選擇「選擇暗手」即可繼續編輯暗手。',
   'Choose a tile': '選擇一張牌',
+  'Press Space to open the tile list.': '按空白鍵開啟牌張清單。',
   'All indicator slots filled': '指示牌已滿五張',
   'Remove {tile} (indicator {index})': '移除第 {index} 張指示牌（{tile}）',
   'All four copies of {tile} are already used in the hand, melds, or indicators.': '{tile}共四張，已全部用於暗手、副露或指示牌。',

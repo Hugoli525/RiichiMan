@@ -277,7 +277,7 @@ describe('tile builder interface', () => {
 
     const addToHand = screen.getByRole('button', { name: 'Add 5 Man to the hand area. Drag to place.' });
     fireEvent.click(addToHand);
-    expect(within(screen.getByRole('region', { name: 'The hand' }))
+    expect(within(screen.getByRole('region', { name: 'Choose your tiles' }))
       .getByText('You can use up to four copies of each tile across the hand, melds, and indicators.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Remove 5 Man from concealed hand' })).not.toBeInTheDocument();
 
