@@ -651,6 +651,23 @@
 .indicator-picker select {
   width: 100%;
 }
+.indicator-picker select::picker(select) {
+  max-block-size: calc(100% - 8px);
+  max-block-size: stretch;
+  margin-block-end: 8px;
+  position-area: block-end span-inline-end;
+  position-try-order: most-block-size;
+  position-try-fallbacks: --indicator-list-above;
+  overscroll-behavior-y: contain;
+}
+@position-try --indicator-list-above {
+  position-area: block-start span-inline-end;
+  max-block-size: calc(100% - var(--topbar-clearance));
+  max-block-size: stretch;
+  /* Keep the first option below the sticky header so focusing it doesn't scroll the page. */
+  margin-block-start: var(--topbar-clearance);
+  margin-block-end: 0;
+}
 .indicator-error,
 .copy-limit-message {
   margin: 7px 0 0;

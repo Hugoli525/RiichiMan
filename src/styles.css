@@ -20,9 +20,10 @@
   --small-text: max(14px, 0.875rem);
   --tile-fan-edge: #e4b75c;
   --topbar-height: 69px;
+  --topbar-clearance: calc(var(--topbar-height) + 8px);
   color: var(--ink);
   background: var(--page-background);
-  scroll-padding-top: calc(var(--topbar-height) + 8px);
+  scroll-padding-top: var(--topbar-clearance);
 }
 * {
   box-sizing: border-box;
