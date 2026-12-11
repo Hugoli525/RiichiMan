@@ -105,7 +105,7 @@
 
 .practice-feedback p {
   margin: 4px 0 0;
-  color: #476561;
+  color: var(--secondary-ink);
   font-size: 15px;
 }
 

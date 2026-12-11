@@ -174,7 +174,7 @@
 
 .score-tables-tsumo {
   margin-top: 3px;
-  color: #476561;
+  color: var(--secondary-ink);
   font: 500 var(--small-text)/1.25 var(--mono);
   white-space: normal;
 }
@@ -199,7 +199,7 @@
 .score-tables-fu-note {
   max-width: 740px;
   margin: 0 0 14px;
-  color: #476561;
+  color: var(--secondary-ink);
   font-size: 14px;
   line-height: 1.55;
 }
