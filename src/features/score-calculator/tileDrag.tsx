@@ -46,12 +46,15 @@ export function TileDragProvider({ t, onEdit, children }: {
       sensors={(defaults) => [
         ...defaults.filter((sensor) => sensor !== PointerSensor),
         PointerSensor.configure({
-          activationConstraints(event) {
-            return event.pointerType === 'touch'
-              ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 8 })]
-              : [new PointerActivationConstraints.Distance({ value: 5 })];
+          activationConstraints() {
+            return [new PointerActivationConstraints.Distance({ value: 5 })];
           },
-          preventActivation: () => false,
+          preventActivation(event, source) {
+            // Mobile browsers can redirect a touch in a gap to a nearby button.
+            if (event.pointerType !== 'touch' || !source.element) return false;
+            const { left, right, top, bottom } = source.element.getBoundingClientRect();
+            return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+          },
         }),
       ]}
       onDragEnd={(event, manager) => {
