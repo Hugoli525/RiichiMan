@@ -178,18 +178,15 @@
   border-radius: 4px;
   /* background: transparent; */
   background-color: #ffffff;
-  cursor: grab;
-  touch-action: pan-y;
   transition:
     background 0.15s,
     transform 0.15s;
 }
-.palette-tile:hover {
-  background: #eae8dd;
-  transform: translateY(-2px);
-}
-.palette-tile:active {
-  cursor: grabbing;
+@media (hover: hover) {
+  .palette-tile:hover {
+    background: #eae8dd;
+    transform: translateY(-2px);
+  }
 }
 .palette-tile.is-dragging {
   opacity: 0.42;
@@ -228,11 +225,9 @@
     margin-bottom: 9px;
   }
 }
-/* Hold and drag from the tile face; the padding around it stays available for page scrolling. */
 .palette-tile .tile-face {
   width: 100%;
   height: 100%;
-  touch-action: none;
 }
 .hand-tile .tile-face,
 .meld-slot.filled .tile-face,
@@ -256,9 +251,21 @@
 .hand-tile,
 .meld-slot.filled {
   --tile-edge: var(--tile-fan-edge);
-  cursor: grab;
-  touch-action: none;
 }
+.palette-tile,
+.hand-tile,
+.meld-slot.filled {
+  cursor: grab;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.palette-tile .tile-face,
+.hand-tile .tile-face,
+.meld-slot.filled .tile-face {
+  pointer-events: none;
+}
+.palette-tile:active,
 .hand-tile:active,
 .meld-slot.filled:active {
   cursor: grabbing;
