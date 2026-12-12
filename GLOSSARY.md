@@ -41,6 +41,12 @@ _Avoid_: tile group, set
 
 ## Scoring
 
+**Dora indicator**:
+A tile that identifies the next **Tile identity** in its suit or honour cycle as dora.
+
+**Ura dora indicator**:
+A **Dora indicator** from the underside of the dead wall that applies to a winning hand with Riichi or Double Riichi.
+
 **Yaku**:
 A scoring pattern or win condition that a winning hand can satisfy. A hand must qualify for at least one yaku to win.
 

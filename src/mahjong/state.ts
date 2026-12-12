@@ -7,6 +7,10 @@ export interface HandState {
   melds: Meld[];
 }
 
+export function handTileIds(hand: HandState): string[] {
+  return [...hand.concealed, ...hand.melds.flatMap((meld) => meld.tiles)].map((tile) => tile.tileId);
+}
+
 // A null group ID identifies the Concealed hand. Other IDs identify Melds.
 export type TileGroupId = string | null;
 export type TileInsertion = { targetInstanceId: string; placement: 'before' | 'after' };
@@ -101,9 +105,15 @@ function moveTile(state: HandState, action: Extract<HandEdit, { type: 'move-tile
   };
 }
 
-function addTileToGroup(state: HandState, tile: HandTile, group: TileGroupId, insertion?: TileInsertion): HandState | EditRejection {
+function addTileToGroup(
+  state: HandState,
+  tile: HandTile,
+  group: TileGroupId,
+  indicators: readonly string[],
+  insertion?: TileInsertion,
+): HandState | EditRejection {
   const allTiles = [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)];
-  const admission = checkTileAdmission(allTiles, tile.tileId);
+  const admission = checkTileAdmission(allTiles, tile.tileId, indicators);
   if (admission !== 'ok') return admission;
   if (tileGroupIsFull(state, group)) return 'meld-full';
 
@@ -183,7 +193,7 @@ function finishHandChange(
   };
 }
 
-export function editHand(state: HandEditorState, edit: HandEdit): HandEditResult {
+export function editHand(state: HandEditorState, edit: HandEdit, indicators: readonly string[] = []): HandEditResult {
   const { hand, activeMeldId, winningTileId } = state;
   const unchanged = { state, invalidateScore: false };
 
@@ -204,7 +214,7 @@ export function editHand(state: HandEditorState, edit: HandEdit): HandEditResult
     case 'place-tile': {
       const group = edit.type === 'place-tile' ? edit.group : activeMeldId;
       const insertion = edit.type === 'place-tile' ? edit.insertion : undefined;
-      return finishHandChange(state, addTileToGroup(hand, edit.tile, group, insertion), {
+      return finishHandChange(state, addTileToGroup(hand, edit.tile, group, indicators, insertion), {
         placedIn: group,
         feedback: { type: 'tile-added', tileId: edit.tile.tileId, destination: group },
       });

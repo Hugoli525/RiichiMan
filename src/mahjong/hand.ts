@@ -1,4 +1,4 @@
-import { getTile, type TileDefinition } from './tiles';
+import { getTile, hasAvailableTileCopy } from './tiles';
 
 export interface HandTile {
   instanceId: string;
@@ -7,18 +7,11 @@ export interface HandTile {
 
 type TileRejection = 'unknown-tile' | 'copy-limit' | 'duplicate-red-five';
 
-function countCopies(hand: HandTile[], tile: TileDefinition): number {
-  return hand.reduce((count, item) => {
-    const existingTile = getTile(item.tileId);
-    return count + (existingTile?.copyType === tile.copyType ? 1 : 0);
-  }, 0);
-}
-
-export function checkTileAdmission(hand: HandTile[], tileId: string): 'ok' | TileRejection {
+export function checkTileAdmission(hand: HandTile[], tileId: string, indicators: readonly string[] = []): 'ok' | TileRejection {
   const tile = getTile(tileId);
   if (!tile) return 'unknown-tile';
   if (tile.red && hand.some((item) => item.tileId === tile.id)) return 'duplicate-red-five';
-  return countCopies(hand, tile) >= 4 ? 'copy-limit' : 'ok';
+  return hasAvailableTileCopy([...hand.map((item) => item.tileId), ...indicators], tile) ? 'ok' : 'copy-limit';
 }
 
 export function newInstanceId(prefix: string) {

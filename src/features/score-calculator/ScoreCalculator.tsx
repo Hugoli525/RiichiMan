@@ -1,5 +1,5 @@
-import { useMemo, useReducer, useState, type Dispatch } from 'react';
-import { getTile, TILE_GROUPS, type TileDefinition } from '../../mahjong/tiles';
+import { useId, useMemo, useReducer, useRef, useState, type Dispatch } from 'react';
+import { ALL_TILES, getTile, hasAvailableTileCopy, TILE_GROUPS, type TileDefinition } from '../../mahjong/tiles';
 import { createHandTile, newInstanceId } from '../../mahjong/hand';
 import TileFace from '../../ui/TileFace';
 import YakuName from '../../ui/YakuName';
@@ -13,9 +13,9 @@ import {
   type Meld,
   type MeldType,
 } from '../../mahjong/melds';
-import { editHand, emptyHandEditor, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from '../../mahjong/state';
+import { editHand, emptyHandEditor, handTileIds, type HandEdit, type HandEditFeedback, type HandEditorState, type HandState } from '../../mahjong/state';
 import { TileDragProvider, usePlacedTileDrag, useTileGroupDrop, useWallTileDrag } from './tileDrag';
-import { validateAndScore, type ScoreContext, type ScoreResult, type Wind } from '../../mahjong/scoring';
+import { MAX_INDICATORS_PER_ROW, validateAndScore, type ScoreContext, type ScoreResult, type Wind } from '../../mahjong/scoring';
 
 const emptyScoreContext: ScoreContext = {
   winningTileId: '',
@@ -67,7 +67,11 @@ function PaletteTile({
   );
 }
 
-function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMeld: boolean }) {
+function TileWall({ add, activeMeld, rejection }: {
+  add: (tileId: string) => void;
+  activeMeld: boolean;
+  rejection?: { tileId: string; message: string };
+}) {
   const { t } = useLanguage();
   return (
     <section className="palette" aria-labelledby="palette-heading">
@@ -89,6 +93,9 @@ function TileWall({ add, activeMeld }: { add: (tileId: string) => void; activeMe
                 <PaletteTile key={tile.id} tile={tile} add={add} activeMeld={activeMeld} />
               ))}
             </div>
+            {rejection && getTile(rejection.tileId)?.group === name && (
+              <p className="copy-limit-message">{rejection.message}</p>
+            )}
           </section>
         ))}
       </div>
@@ -220,6 +227,7 @@ function MeldCard({
   remove,
   removeTile,
   changeType,
+  rejection,
 }: {
   meld: Meld;
   index: number;
@@ -228,6 +236,7 @@ function MeldCard({
   remove: () => void;
   removeTile: (instanceId: string) => void;
   changeType: (type: MeldType) => void;
+  rejection?: string;
 }) {
   const { t } = useLanguage();
   const { elementProps, isDropTarget } = useTileGroupDrop(meld.id);
@@ -288,6 +297,7 @@ function MeldCard({
           );
         })}
       </div>
+      {rejection && <p className="copy-limit-message">{rejection}</p>}
       {errors.length > 0 && (
         <p className={`meld-validation${meld.tiles.length < size ? ' is-incomplete' : ''}`} role="status">
           {errors[0]}
@@ -295,7 +305,7 @@ function MeldCard({
       )}
       {active && (
         <p className="meld-hint">
-          {t('Tap a Tile Wall tile to add it here. Drag a placed tile to move it, or click it to remove it.')}
+          {t('Tap a tile in the Tile Wall to add it here. Drag a placed tile to move it, or tap it to remove it. Choose Select concealed hand to go back.')}
         </p>
       )}
     </article>
@@ -305,62 +315,81 @@ function MeldCard({
 function IndicatorPicker({
   label,
   values,
-  options,
+  error,
   onAdd,
   onRemove,
 }: {
   label: string;
   values: string[];
-  options: string[];
+  error?: string;
   onAdd: (value: string) => void;
   onRemove: (index: number) => void;
 }) {
   const { t } = useLanguage();
-  const [selected, setSelected] = useState('');
+  const labelId = useId();
+  const keyboardHintId = useId();
+  const errorId = useId();
+  const select = useRef<HTMLSelectElement>(null);
+  const full = values.length >= MAX_INDICATORS_PER_ROW;
   return (
-    <div className="indicator-picker">
-      <label>
-        {t(label)}
-        <div className="indicator-control">
-          <select value={selected} onChange={(event) => setSelected(event.target.value)}>
-            <option value="">{t('Choose a tile')}</option>
-            {options.map((id) => (
-              <option value={id} key={id}>
-                {t(getTile(id)?.label ?? 'Tile')}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => {
-              if (selected && values.length < 5) {
-                onAdd(selected);
-                setSelected('');
-              }
-            }}
-            disabled={!selected || values.length >= 5}
-          >
-            {t('Add')}
-          </button>
-        </div>
-      </label>
-      {values.length > 0 && (
-        <ul className="indicator-list">
-          {values.map((id, index) => (
-            <li key={`${id}-${index}`}>
-              {t(getTile(id)?.label ?? 'Tile')}
-              <button
-                type="button"
-                aria-label={t('Remove {label} {index}', { label: t(label), index: index + 1 })}
-                onClick={() => onRemove(index)}
-              >
-                x
-              </button>
+    <fieldset className="indicator-picker">
+      <legend id={labelId}>{t(label)}</legend>
+      <ol className="indicator-tiles" role="list">
+        {Array.from({ length: MAX_INDICATORS_PER_ROW }, (_, index) => {
+          const tile = getTile(values[index] ?? '');
+          return (
+            <li key={index}>
+              {tile ? (
+                <button
+                  className="indicator-tile"
+                  type="button"
+                  aria-label={t('Remove {tile} (indicator {index})', { tile: t(tile.label), index: index + 1 })}
+                  onClick={() => {
+                    onRemove(index);
+                    // A full row re-enables the selector after the removal renders.
+                    requestAnimationFrame(() => select.current?.focus());
+                  }}
+                >
+                  <TileFace tile={tile} compact />
+                  <span className="indicator-remove" aria-hidden="true">×</span>
+                </button>
+              ) : (
+                <>
+                  <span className="tile-face compact tile-back" aria-hidden="true" />
+                  <span className="sr-only">{t('Empty tile slot {index}', { index: index + 1 })}</span>
+                </>
+              )}
             </li>
-          ))}
-        </ul>
-      )}
-    </div>
+          );
+        })}
+      </ol>
+      <select
+        ref={select}
+        aria-labelledby={labelId}
+        aria-describedby={error ? `${keyboardHintId} ${errorId}` : keyboardHintId}
+        value=""
+        disabled={full}
+        onKeyDown={(event) => {
+          if (event.altKey || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+          if (CSS.supports('selector(:open)') && event.currentTarget.matches(':open')) return;
+          // On a closed native select, arrow keys can commit a value instead of opening the list.
+          event.preventDefault();
+          try {
+            event.currentTarget.showPicker?.();
+          } catch {
+            // Browsers that restrict showPicker still support opening the native list with Space.
+          }
+        }}
+        onChange={(event) => {
+          if (event.currentTarget.value) onAdd(event.currentTarget.value);
+        }}
+      >
+        <option value="">{t(full ? 'All indicator slots filled' : 'Choose a tile')}</option>
+        {ALL_TILES.map((tile) => <option value={tile.id} key={tile.id}>{t(tile.label)}</option>)}
+      </select>
+      <span id={keyboardHintId} hidden>{t('Press Space to open the tile list.')}</span>
+      <p className="indicator-error" id={errorId} aria-live="polite" role={error ? 'status' : undefined}>{error}</p>
+    </fieldset>
   );
 }
 
@@ -383,7 +412,7 @@ function ScorePanel({ result }: { result: ScoreResult }) {
           </h3>
         </div>
         <span className={`result-badge${result.legalWin ? ' success' : ''}`}>
-          {t(result.structurallyComplete ? 'STRUCTURE COMPLETE' : 'INCOMPLETE')}
+          {t(result.structurallyComplete ? 'Structure complete' : 'Incomplete')}
         </span>
       </div>
       {!result.legalWin ? (
@@ -396,15 +425,15 @@ function ScorePanel({ result }: { result: ScoreResult }) {
         <>
           <div className="score-summary">
             <div>
-              <span>{t('HAN')}</span>
+              <span>{t('Han')}</span>
               <strong>{result.han}</strong>
             </div>
             <div>
-              <span>{t('FU')}</span>
+              <span>{t('Fu')}</span>
               <strong>{result.fu ?? '-'}</strong>
             </div>
             <div>
-              <span>{t('LIMIT')}</span>
+              <span>{t('Limit')}</span>
               <strong>{result.limit ? t(result.limit) : '-'}</strong>
               {result.cap && <span className="score-cap">{t('capped at {limit}', { limit: t(result.cap) })}</span>}
             </div>
@@ -480,9 +509,15 @@ const windOptions: { value: Wind; label: string }[] = [
 ];
 interface CalculatorState {
   editor: HandEditorState;
+  scoreContext: ScoreContext;
   confirmation: { hand: HandState; context: ScoreContext } | null;
-  feedback: HandEditFeedback | null;
+  feedback: (HandEditFeedback & { copyLimitLocation?: CopyLimitLocation }) | null;
+  rejectedIndicator?: { row: IndicatorRow; tileIdentity: string };
 }
+
+type IndicatorRow = 'doraIndicators' | 'uraIndicators';
+type ScoreSettings = Omit<ScoreContext, 'winningTileId' | IndicatorRow>;
+type CopyLimitLocation = { wallTileId: string } | { meldId: string };
 
 const autoOrderStorageKey = 'riichiman.auto-order';
 
@@ -495,30 +530,85 @@ function readAutoOrder(): boolean {
 }
 
 type CalculatorAction = HandEdit
-  | { type: 'scoring-input-changed' }
-  | { type: 'confirm-hand'; confirmation: NonNullable<CalculatorState['confirmation']> };
+  | { type: 'update-scoring-inputs'; changes: Partial<ScoreSettings> }
+  | { type: 'add-indicator'; row: IndicatorRow; tileId: string }
+  | { type: 'remove-indicator'; row: IndicatorRow; index: number }
+  | { type: 'confirm-hand' };
 
 function calculatorReducer(current: CalculatorState, action: CalculatorAction): CalculatorState {
+  const { editor, scoreContext } = current;
   if (action.type === 'confirm-hand') {
-    return { ...current, confirmation: action.confirmation, feedback: null };
+    return {
+      ...current,
+      confirmation: {
+        hand: editor.hand,
+        context: {
+          ...scoreContext,
+          winningTileId: editor.winningTileId || (editor.hand.concealed.at(-1)?.tileId ?? ''),
+        },
+      },
+      feedback: null,
+      rejectedIndicator: undefined,
+    };
   }
-  if (action.type === 'scoring-input-changed') return { ...current, confirmation: null };
+  if (action.type === 'update-scoring-inputs') {
+    const uraIndicators = action.changes.riichi === 'none' ? [] : scoreContext.uraIndicators;
+    return {
+      ...current,
+      scoreContext: { ...scoreContext, ...action.changes, uraIndicators },
+      confirmation: null,
+      rejectedIndicator: undefined,
+    };
+  }
+  if (action.type === 'remove-indicator') {
+    return {
+      ...current,
+      scoreContext: {
+        ...scoreContext,
+        [action.row]: scoreContext[action.row].filter((_, index) => index !== action.index),
+      },
+      confirmation: null,
+      rejectedIndicator: undefined,
+    };
+  }
+  const indicators = [...scoreContext.doraIndicators, ...scoreContext.uraIndicators];
+  if (action.type === 'add-indicator') {
+    const values = scoreContext[action.row];
+    const tile = getTile(action.tileId);
+    if (!tile || values.length >= MAX_INDICATORS_PER_ROW || (action.row === 'uraIndicators' && scoreContext.riichi === 'none')) return current;
+    if (!hasAvailableTileCopy([...handTileIds(editor.hand), ...indicators], tile)) {
+      return { ...current, rejectedIndicator: { row: action.row, tileIdentity: tile.copyType } };
+    }
+    return {
+      ...current,
+      scoreContext: { ...scoreContext, [action.row]: [...values, tile.id] },
+      confirmation: null,
+      rejectedIndicator: undefined,
+    };
+  }
 
-  const { state, invalidateScore, feedback } = editHand(current.editor, action);
-  if (state === current.editor && !feedback) return current;
+  const { state, invalidateScore, feedback } = editHand(editor, action, indicators);
+  if (state === editor && !feedback) return current;
+  let copyLimitLocation: CopyLimitLocation | undefined;
+  if (feedback?.type === 'rejected' && feedback.reason === 'copy-limit') {
+    if (action.type === 'add-wall-tile') copyLimitLocation = { wallTileId: action.tile.tileId };
+    if (action.type === 'place-tile' && action.group !== null) copyLimitLocation = { meldId: action.group };
+  }
   return {
+    ...current,
     editor: state,
     confirmation: invalidateScore ? null : current.confirmation,
-    feedback: feedback ?? (invalidateScore ? null : current.feedback),
+    feedback: feedback ? { ...feedback, copyLimitLocation } : invalidateScore ? null : current.feedback,
+    rejectedIndicator: invalidateScore ? undefined : current.rejectedIndicator,
   };
 }
 
 export default function ScoreCalculator() {
   const { t } = useLanguage();
-  const [{ editor, confirmation, feedback }, dispatchHand] = useReducer(
+  const [{ editor, scoreContext, confirmation, feedback, rejectedIndicator }, dispatch] = useReducer(
     calculatorReducer,
     undefined,
-    () => ({ editor: emptyHandEditor(readAutoOrder()), confirmation: null, feedback: null }),
+    () => ({ editor: emptyHandEditor(readAutoOrder()), scoreContext: emptyScoreContext, confirmation: null, feedback: null }),
   );
   // Score the submitted snapshot so a language change can regenerate diagnostics for the same winning tile.
   const scoreResult = useMemo(
@@ -527,7 +617,7 @@ export default function ScoreCalculator() {
   );
   const { hand: state, activeMeldId, autoOrder, winningTileId } = editor;
   const setAutoOrder = (enabled: boolean) => {
-    dispatchHand({ type: 'set-auto-order', enabled });
+    dispatch({ type: 'set-auto-order', enabled });
     try {
       window.localStorage.setItem(autoOrderStorageKey, String(enabled));
     } catch {
@@ -538,34 +628,25 @@ export default function ScoreCalculator() {
     ? 'Hand confirmed: legal win.'
     : 'Hand checked. Review the validation details below.';
   const message = feedback ? editMessage(feedback, t) : scoreResult ? t(scoreFeedback) : '';
+  const copyLimitLocation = feedback?.copyLimitLocation;
   const [newMeldType, setNewMeldType] = useState<MeldType>('chi');
-  const [scoreContext, setScoreContext] = useState<ScoreContext>(emptyScoreContext);
   const expectedCount = expectedConcealedTileCount(state.melds.length);
   const concealedTileIds = new Set(state.concealed.map((tile) => tile.tileId));
   const winningTileOptions = Array.from(concealedTileIds).flatMap((tileId) => {
     const tile = getTile(tileId);
     return tile ? [{ value: tile.id, label: tile.label }] : [];
   });
-  const setOption = <K extends keyof ScoreContext>(key: K, value: ScoreContext[K]) => {
+  const setOption = <K extends keyof ScoreSettings>(key: K, value: ScoreSettings[K]) => {
     if (Object.is(scoreContext[key], value)) return;
-    setScoreContext((current) => ({ ...current, [key]: value }));
-    dispatchHand({ type: 'scoring-input-changed' });
+    dispatch({ type: 'update-scoring-inputs', changes: { [key]: value } });
   };
-  const confirmHand = () => {
-    dispatchHand({
-      type: 'confirm-hand',
-      confirmation: {
-        hand: state,
-        context: {
-          ...scoreContext,
-          winningTileId: winningTileId || (state.concealed.at(-1)?.tileId ?? ''),
-        },
-      },
-    });
-  };
+  const indicatorError = rejectedIndicator && t(
+    'All four copies of {tile} are already used in the hand, melds, or indicators.',
+    { tile: t(getTile(rejectedIndicator.tileIdentity)?.label ?? 'Tile') },
+  );
 
   return (
-    <TileDragProvider t={t} onEdit={dispatchHand}>
+    <TileDragProvider t={t} onEdit={dispatch}>
       <>
         <section className="intro" id="top">
           <div>
@@ -585,7 +666,7 @@ export default function ScoreCalculator() {
             </div>
             <div className="hand-heading-actions">
               {activeMeldId && (
-                <button type="button" className="edit-meld" onClick={() => dispatchHand({ type: 'select-concealed' })}>
+                <button type="button" className="edit-meld" onClick={() => dispatch({ type: 'select-concealed' })}>
                   {t('Select concealed hand')}
                 </button>
               )}
@@ -600,20 +681,18 @@ export default function ScoreCalculator() {
                 </label>
                 <div className="hand-count" aria-live="polite">
                   <strong>{state.concealed.length}</strong>
-                  <span>
-                    / {expectedCount} <small>{t('TILES')}</small>
-                  </span>
+                  <span>/ {expectedCount} <small>{t('Tiles')}</small></span>
                 </div>
               </div>
             </div>
           </div>
-          <HandArea state={state} dispatch={dispatchHand} activeMeldId={activeMeldId} autoOrder={autoOrder} />
+          <HandArea state={state} dispatch={dispatch} activeMeldId={activeMeldId} autoOrder={autoOrder} />
           <div className="hand-footer">
-            <p>{message || t('The concealed section includes your winning tile.')}</p>
+            <p>{(!copyLimitLocation && message) || t('The concealed section includes your winning tile.')}</p>
             <button
               className="clear-button"
               type="button"
-              onClick={() => dispatchHand({ type: 'clear-concealed' })}
+              onClick={() => dispatch({ type: 'clear-concealed' })}
               disabled={!state.concealed.length}
             >
               {t('Clear hand')}
@@ -621,8 +700,9 @@ export default function ScoreCalculator() {
           </div>
         </section>
         <TileWall
-          add={(tileId) => dispatchHand({ type: 'add-wall-tile', tile: createHandTile(tileId) })}
+          add={(tileId) => dispatch({ type: 'add-wall-tile', tile: createHandTile(tileId) })}
           activeMeld={Boolean(activeMeldId)}
+          rejection={copyLimitLocation && 'wallTileId' in copyLimitLocation ? { tileId: copyLimitLocation.wallTileId, message } : undefined}
         />
         <section className="melds-section" aria-labelledby="melds-heading">
           <div className="melds-title-row">
@@ -644,13 +724,14 @@ export default function ScoreCalculator() {
                   meld={meld}
                   index={index}
                   active={activeMeldId === meld.id}
-                  setActive={() => dispatchHand({ type: 'toggle-active-meld', meldId: meld.id })}
-                  remove={() => dispatchHand({ type: 'remove-meld', meldId: meld.id })}
+                  rejection={copyLimitLocation && 'meldId' in copyLimitLocation && copyLimitLocation.meldId === meld.id ? message : undefined}
+                  setActive={() => dispatch({ type: 'toggle-active-meld', meldId: meld.id })}
+                  remove={() => dispatch({ type: 'remove-meld', meldId: meld.id })}
                   removeTile={(instanceId) =>
-                    dispatchHand({ type: 'remove-tile', group: meld.id, instanceId })
+                    dispatch({ type: 'remove-tile', group: meld.id, instanceId })
                   }
                   changeType={(meldType) =>
-                    dispatchHand({ type: 'change-meld-type', meldId: meld.id, meldType })
+                    dispatch({ type: 'change-meld-type', meldId: meld.id, meldType })
                   }
                 />
               ))}
@@ -671,17 +752,12 @@ export default function ScoreCalculator() {
             </select>
             <button
               type="button"
-              onClick={() => dispatchHand({ type: 'create-meld', meldType: newMeldType, id: newInstanceId('meld') })}
+              onClick={() => dispatch({ type: 'create-meld', meldType: newMeldType, id: newInstanceId('meld') })}
               disabled={state.melds.length >= 4}
             >
               {t('Add meld')}
             </button>
           </div>
-          {activeMeldId && (
-            <p className="active-meld-note">
-              {t('A meld is selected. Tap a wall tile to place it there; select the concealed area to return to hand building.')}
-            </p>
-          )}
         </section>
         <section className="score-setup" aria-labelledby="score-setup-heading">
           <div className="score-setup-heading">
@@ -692,7 +768,7 @@ export default function ScoreCalculator() {
               label="Winning tile"
               value={winningTileId}
               values={[{ value: '', label: 'Use last concealed tile' }, ...winningTileOptions]}
-              onChange={(tileId) => dispatchHand({ type: 'select-winning-tile', tileId })}
+              onChange={(tileId) => dispatch({ type: 'select-winning-tile', tileId })}
             />
             <FieldSelect
               label="Winning method"
@@ -720,8 +796,8 @@ export default function ScoreCalculator() {
               value={scoreContext.riichi}
               values={[
                 { value: 'none', label: 'Not declared' },
-                { value: 'riichi', label: 'Riichi - 1 han' },
-                { value: 'double-riichi', label: 'Double riichi - 2 han' },
+                { value: 'riichi', label: 'Riichi' },
+                { value: 'double-riichi', label: 'Double Riichi' },
               ]}
               onChange={(value) => setOption('riichi', value)}
             />
@@ -745,7 +821,7 @@ export default function ScoreCalculator() {
                   checked={scoreContext[key]}
                   onChange={(event) => setOption(key, event.target.checked)}
                 />
-                {t(label)}
+                <YakuName name={label} />
               </label>
             ))}
           </div>
@@ -753,32 +829,22 @@ export default function ScoreCalculator() {
             <IndicatorPicker
               label="Dora indicators"
               values={scoreContext.doraIndicators}
-              options={TILE_GROUPS.flatMap((group) => group.tiles.map((tile) => tile.id))}
-              onAdd={(id) => setOption('doraIndicators', [...scoreContext.doraIndicators, id])}
-              onRemove={(index) =>
-                setOption(
-                  'doraIndicators',
-                  scoreContext.doraIndicators.filter((_, itemIndex) => itemIndex !== index),
-                )
-              }
+              error={rejectedIndicator?.row === 'doraIndicators' ? indicatorError : undefined}
+              onAdd={(tileId) => dispatch({ type: 'add-indicator', row: 'doraIndicators', tileId })}
+              onRemove={(index) => dispatch({ type: 'remove-indicator', row: 'doraIndicators', index })}
             />
             {scoreContext.riichi !== 'none' && (
               <IndicatorPicker
-                label="Ura dora indicators - riichi only"
+                label="Ura dora indicators"
                 values={scoreContext.uraIndicators}
-                options={TILE_GROUPS.flatMap((group) => group.tiles.map((tile) => tile.id))}
-                onAdd={(id) => setOption('uraIndicators', [...scoreContext.uraIndicators, id])}
-                onRemove={(index) =>
-                  setOption(
-                    'uraIndicators',
-                    scoreContext.uraIndicators.filter((_, itemIndex) => itemIndex !== index),
-                  )
-                }
+                error={rejectedIndicator?.row === 'uraIndicators' ? indicatorError : undefined}
+                onAdd={(tileId) => dispatch({ type: 'add-indicator', row: 'uraIndicators', tileId })}
+                onRemove={(index) => dispatch({ type: 'remove-indicator', row: 'uraIndicators', index })}
               />
             )}
           </div>
           <div className="confirm-row">
-            <button type="button" className="confirm-button" onClick={confirmHand}>
+            <button type="button" className="confirm-button" onClick={() => dispatch({ type: 'confirm-hand' })}>
               {t('Confirm Hand')}
             </button>
           </div>
@@ -807,7 +873,7 @@ function editMessage(feedback: HandEditFeedback, t: Translate): string {
     case 'rejected':
       return t({
         'duplicate-red-five': 'A hand can contain only one red five of each suit.',
-        'copy-limit': 'You can use up to four copies of each tile across the hand and melds.',
+        'copy-limit': 'You can use up to four copies of each tile across the hand, melds, and indicators.',
         'unknown-tile': 'That tile is unavailable.',
         'meld-full': 'That meld has no empty tile slots.',
         'meld-limit': 'A hand can contain at most four declared meld groups.',

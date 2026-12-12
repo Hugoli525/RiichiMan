@@ -12,6 +12,21 @@ export interface TileDefinition {
   red?: boolean;
 }
 
+export const MAX_TILE_COPIES = 4;
+
+export function countTileIdentities(tileIds: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const id of tileIds) {
+    const tile = getTile(id);
+    if (tile) counts.set(tile.copyType, (counts.get(tile.copyType) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function hasAvailableTileCopy(tileIds: readonly string[], tile: TileDefinition): boolean {
+  return (countTileIdentities(tileIds).get(tile.copyType) ?? 0) < MAX_TILE_COPIES;
+}
+
 const tileAssetFile: Record<string, string> = {
   east: 'Ton.svg',
   south: 'Nan.svg',

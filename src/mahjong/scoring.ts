@@ -1,12 +1,13 @@
-import { getTile, type TileDefinition } from './tiles';
+import { countTileIdentities, getTile, MAX_TILE_COPIES, type TileDefinition } from './tiles';
 import { formatMessage, type Translate } from '../i18n/messages';
 import { enumerateDecompositions, getTypeTile, isSevenPairs, suitCode, tileRank, type Decomposition, type SetGroup } from './handShapes';
-import type { HandState } from './state';
+import { handTileIds, type HandState } from './state';
 import { expectedConcealedTileCount, meldSize, validateMeld } from './melds';
 
 export type Wind = 'east' | 'south' | 'west' | 'north';
 export type WinMethod = 'ron' | 'tsumo';
 export type RiichiState = 'none' | 'riichi' | 'double-riichi';
+export const MAX_INDICATORS_PER_ROW = 5;
 
 export interface ScoreContext {
   winningTileId: string;
@@ -73,21 +74,12 @@ const isTerminalOrHonor = (tile: TileDefinition) =>
 const isSimple = (tile: TileDefinition) =>
   tile.group !== 'Honors' && Number(tile.face) > 1 && Number(tile.face) < 9;
 
-function allTileIds(state: HandState) {
-  return [...state.concealed, ...state.melds.flatMap((meld) => meld.tiles)].map((tile) => tile.tileId);
-}
-
 function isClosedHand(state: HandState) {
   return state.melds.every((meld) => meld.type === 'ankan');
 }
 
-function countByType(tileIds: string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const id of tileIds) {
-    const tile = getTile(id);
-    if (tile) counts.set(tile.copyType, (counts.get(tile.copyType) ?? 0) + 1);
-  }
-  return counts;
+function activeIndicators(context: ScoreContext): string[] {
+  return context.riichi === 'none' ? context.doraIndicators : [...context.doraIndicators, ...context.uraIndicators];
 }
 
 function isKokushi(counts: Map<string, number>, meldCount: number) {
@@ -139,7 +131,7 @@ function waitFor(decomposition: Decomposition, winningType: string, setIndex?: n
 }
 
 function doraCount(state: HandState, indicatorIds: string[]) {
-  const physical = allTileIds(state)
+  const physical = handTileIds(state)
     .map((id) => getTile(id))
     .filter((tile): tile is TileDefinition => Boolean(tile));
   const indicatorTypes = indicatorIds
@@ -185,7 +177,7 @@ function identifyYaku(
   special: 'chiitoi' | null,
 ): YakuResult[] {
   const concealed = isClosedHand(state);
-  const physicalTiles = allTileIds(state)
+  const physicalTiles = handTileIds(state)
     .map((id) => getTile(id))
     .filter((tile): tile is TileDefinition => Boolean(tile));
   const tiles = physicalTiles;
@@ -325,10 +317,7 @@ function identifyYaku(
     yakuman.push({ name: 'Chuuren Poutou', han: 13, yakuman: true });
   if (yakuman.length) return yakuman;
 
-  const doraHan = doraCount(state, [
-    ...context.doraIndicators,
-    ...(context.riichi !== 'none' ? context.uraIndicators : []),
-  ]);
+  const doraHan = doraCount(state, activeIndicators(context));
   if (doraHan) add('Dora', doraHan);
   return yaku;
 }
@@ -437,8 +426,8 @@ export function calculatePayments({
 
 export function validateAndScore(state: HandState, context: ScoreContext, t: Translate = formatMessage): ScoreResult {
   const expected = expectedConcealedTileCount(state.melds.length);
-  const allTiles = allTileIds(state);
-  const allTileCounts = countByType(allTiles);
+  const allTiles = handTileIds(state);
+  const allTileCounts = countTileIdentities(allTiles);
   const tileCountComplete = state.concealed.length === expected;
   const meldErrors = state.melds.flatMap((meld, index) =>
     validateMeld(meld, t).map((error) => t('Meld {index}: {error}', { index: index + 1, error })),
@@ -447,7 +436,7 @@ export function validateAndScore(state: HandState, context: ScoreContext, t: Tra
   for (const tileId of allTiles) {
     const tile = getTile(tileId);
     if (!tile) copyErrors.add(t('The hand contains an unknown tile.'));
-    else if (allTileCounts.get(tile.copyType)! > 4)
+    else if (allTileCounts.get(tile.copyType)! > MAX_TILE_COPIES)
       copyErrors.add(t('More than four copies of {tile} are present across the hand and melds.', { tile: t(tile.label) }));
   }
   for (const redFive of allTiles
@@ -465,7 +454,7 @@ export function validateAndScore(state: HandState, context: ScoreContext, t: Tra
     );
   if (structureErrors.length) return emptyResult(context, structureErrors, tileCountComplete);
 
-  const counts = countByType(state.concealed.map((tile) => tile.tileId));
+  const counts = countTileIdentities(state.concealed.map((tile) => tile.tileId));
   const meldSetCount = state.melds.length;
   const decompositions = enumerateDecompositions(counts, 4 - meldSetCount);
   const sevenPairs = isSevenPairs(counts, meldSetCount);
@@ -529,10 +518,18 @@ export function validateAndScore(state: HandState, context: ScoreContext, t: Tra
   if (context.haitei && context.rinshan) contextErrors.push(t('Haitei cannot be combined with Rinshan Kaihou.'));
   if (context.houtei && context.chankan) contextErrors.push(t('Houtei cannot be combined with Chankan.'));
   const indicators = [...context.doraIndicators, ...context.uraIndicators];
-  if (context.doraIndicators.length > 5 || context.uraIndicators.length > 5)
+  if (context.doraIndicators.length > MAX_INDICATORS_PER_ROW || context.uraIndicators.length > MAX_INDICATORS_PER_ROW)
     contextErrors.push(t('A hand can have at most five dora indicators in each indicator row.'));
   if (indicators.some((tileId) => !getTile(tileId)))
     contextErrors.push(t('Dora indicators must be selected from the tile set.'));
+  const countsWithIndicators = countTileIdentities([...allTiles, ...activeIndicators(context)]);
+  for (const [tileId, count] of countsWithIndicators) {
+    if (count > MAX_TILE_COPIES) {
+      contextErrors.push(t('More than four copies of {tile} are present across the hand, melds, and indicators.', {
+        tile: t(getTile(tileId)!.label),
+      }));
+    }
+  }
   if (contextErrors.length)
     return { ...emptyResult(context, contextErrors, true), structurallyComplete: true };
 
