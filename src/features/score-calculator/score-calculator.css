@@ -1,41 +1,5 @@
 .score-calculator-page {
-  --calculator-small-text: max(14px, 0.875rem);
-  --calculator-muted: #476561;
-  --calculator-control-border: #728985;
   --calculator-error: #8e382d;
-  font-size: max(16px, 1rem);
-}
-.score-calculator-page .desktop-navigation > a,
-.score-calculator-page .practice-navigation > button,
-.score-calculator-page .practice-navigation a,
-.score-calculator-page .language-options button,
-.score-calculator-page .yaku-name,
-.score-calculator-page .yaku-romaji {
-  font-size: var(--calculator-small-text);
-}
-.score-calculator-page .page-footer {
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  color: var(--calculator-muted);
-  font: 500 var(--calculator-small-text)/1.45 'DM Sans', system-ui, sans-serif;
-  letter-spacing: normal;
-}
-.score-calculator-page .intro-copy {
-  font-size: max(15px, 0.9375rem);
-}
-@media (max-width: 850px) {
-  .score-calculator-page .topbar:not(.mobile-topbar) .topbar-inner {
-    width: calc(100% - 32px);
-    margin-inline: 16px;
-    gap: clamp(7px, 1.5vw, 14px);
-  }
-  .score-calculator-page .desktop-navigation {
-    gap: clamp(0px, (100vw - 560px) / 30, 8px);
-  }
-  .score-calculator-page .desktop-navigation > a,
-  .score-calculator-page .practice-navigation > button {
-    padding-inline: clamp(4px, 0.7vw, 8px);
-  }
 }
 .intro-tiles {
   display: flex;
@@ -73,23 +37,7 @@
   margin-bottom: 4px;
 }
 .hand-count {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   color: #e0f0ec;
-}
-.hand-count strong {
-  font:
-    500 25px 'Playfair Display',
-    serif;
-  color: #e0f0ec;
-}
-.hand-count span {
-  font-size: var(--calculator-small-text);
-}
-.hand-count small {
-  margin-left: 3px;
-  font-size: inherit;
 }
 .hand-area.is-drop-target {
   border: 1px solid #78907a;
@@ -102,7 +50,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   color: #e0f0ec;
 }
 .empty-icon {
@@ -150,7 +98,7 @@
   gap: 12px;
   min-height: 52px;
   padding-block: 6px;
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
 }
 .hand-footer p {
   margin: 0;
@@ -179,8 +127,8 @@
   padding: clamp(14px, 2.5vw, 28px);
 }
 .palette-tip {
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
 }
 .tile-groups {
   --palette-tile-width: 44px;
@@ -196,7 +144,7 @@
   gap: 7px;
   margin: 0 0 12px;
   color: var(--ink);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
 }
 .group-dot {
@@ -242,12 +190,6 @@
 }
 .palette-tile:active {
   cursor: grabbing;
-}
-.palette-tile:focus-visible,
-.remove-tile:focus-visible,
-.clear-button:focus-visible {
-  outline: 2px solid #637d65;
-  outline-offset: 3px;
 }
 .palette-tile.is-dragging {
   opacity: 0.42;
@@ -344,8 +286,11 @@
   align-items: center;
   gap: 7px;
   min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid #a3c8bf;
+  border-radius: 7px;
   color: #e0f0ec;
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 600;
   cursor: pointer;
 }
@@ -355,6 +300,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
   margin: 0;
   border: 1px solid #a3c8bf;
   border-radius: 3px;
@@ -373,10 +319,6 @@
   border: solid #125951;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
-}
-.hand-auto-order input:focus-visible {
-  outline: 2px solid #e0f0ec;
-  outline-offset: 3px;
 }
 @media (forced-colors: active) {
   .hand-auto-order input {
@@ -410,20 +352,24 @@
   font: 700 23px/1.2 'DM Sans', system-ui, sans-serif;
   letter-spacing: -0.04em;
 }
+.hand-count,
 .meld-count {
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
 }
 .meld-count strong {
   color: var(--ink);
-  font:
-    500 18px 'Playfair Display',
-    serif;
+}
+.meld-count {
+  color: var(--secondary-ink);
+}
+.hand-count strong,
+.meld-count strong {
+  font: 500 max(18px, 1.125rem) 'Playfair Display', serif;
 }
 .melds-description {
   margin: 8px 0 0;
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
 }
 .meld-list {
   display: grid;
@@ -476,11 +422,11 @@
 .edit-meld,
 .remove-meld {
   padding: 6px 9px;
-  border: 1px solid var(--calculator-control-border);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   background: var(--paper);
   color: var(--green);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
   cursor: pointer;
 }
@@ -496,7 +442,7 @@
 .remove-meld {
   min-width: 35px;
   padding: 3px 6px;
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
 }
 @container (max-width: 360px) {
   .meld-card-heading {
@@ -522,7 +468,7 @@
   width: 43px;
   height: 62px;
   padding: 0;
-  border: 1px dashed var(--calculator-control-border);
+  border: 1px dashed var(--control-border);
   border-radius: 3px;
   background: var(--page-background);
 }
@@ -537,15 +483,15 @@
 .meld-validation {
   margin: 10px 0 0;
   color: var(--calculator-error);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
 }
 .meld-validation.is-incomplete {
-  color: var(--calculator-muted);
+  color: var(--secondary-ink);
 }
 .meld-hint {
   margin: 10px 0 0;
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
   line-height: 1.5;
 }
 .add-meld-row {
@@ -557,20 +503,8 @@
 .add-meld-row > label,
 .indicator-picker legend {
   color: var(--ink);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
-}
-.add-meld-row select,
-.meld-type-select,
-.field-select select,
-.indicator-picker select {
-  min-height: 40px;
-  padding: 0 10px;
-  border: 1px solid var(--calculator-control-border);
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  font: var(--calculator-small-text) 'DM Sans', system-ui, sans-serif;
 }
 .add-meld-row button,
 .confirm-button {
@@ -580,18 +514,19 @@
   border-radius: 4px;
   background: var(--green);
   color: #fff;
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
   cursor: pointer;
 }
 .add-meld-row button:hover:not(:disabled),
+.edit-meld[aria-pressed='true']:hover,
 .confirm-button:hover {
   background: var(--ink);
 }
 .add-meld-row button:disabled {
   border-color: var(--line);
   background: var(--page-background);
-  color: var(--calculator-muted);
+  color: var(--secondary-ink);
   cursor: default;
 }
 .score-setup {
@@ -609,7 +544,7 @@
   gap: 6px;
   min-width: 0;
   color: var(--ink);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
 }
 .field-select select {
@@ -625,31 +560,35 @@
 .situation-options > span {
   flex-basis: 100%;
   color: var(--ink);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
 }
 .situation-options label {
   display: flex;
   align-items: baseline;
   gap: 7px;
+  cursor: pointer;
 }
 .situation-options input {
   align-self: start;
   flex: none;
   margin: 0.25em 0 0;
   accent-color: var(--green);
+  cursor: inherit;
 }
 .score-calculator-page .yaku-name {
   flex-wrap: wrap;
   gap: 0 6px;
 }
 .indicator-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
   margin-top: 22px;
 }
 .indicator-picker {
+  flex: 0 1 263px;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -663,8 +602,7 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 43px);
   gap: 7px;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
   margin: 8px 0;
   padding: 9px 9px 14px;
   border: 1px solid var(--line);
@@ -703,7 +641,7 @@
   border-radius: 4px 0 4px 0;
   background: var(--paper);
   color: var(--ink);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   line-height: 1;
 }
 .indicator-tile:hover .indicator-remove {
@@ -712,28 +650,15 @@
 }
 .indicator-picker select {
   width: 100%;
-  max-width: 16rem;
-}
-.indicator-picker select:disabled {
-  border-color: var(--line);
-  color: var(--calculator-muted);
-  opacity: 1;
 }
 .indicator-error,
 .copy-limit-message {
   margin: 7px 0 0;
   color: var(--calculator-error);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
 }
 .indicator-error:empty {
   margin: 0;
-}
-.score-calculator-page :is(.melds-section, .score-setup, .hand-heading-actions) :is(button, select, input):focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-.score-calculator-page .hand-heading-actions .edit-meld:focus-visible {
-  outline-color: var(--paper);
 }
 .yaku-list,
 .fu-list,
@@ -750,8 +675,8 @@
   gap: 8px;
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
 }
 .yaku-list li > strong,
 .fu-list li > strong {
@@ -792,7 +717,7 @@
   border: 1px solid currentColor;
   border-radius: 4px;
   color: var(--calculator-error);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
 }
 .result-badge.success {
   color: var(--green);
@@ -804,7 +729,7 @@
 }
 .validation-messages li {
   color: var(--calculator-error);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   line-height: 1.45;
 }
 .score-summary {
@@ -822,8 +747,8 @@
 }
 .score-summary span,
 .score-details h4 {
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
   font-weight: 650;
 }
 .score-summary strong {
@@ -847,7 +772,7 @@
 .yaku-list strong,
 .fu-list strong {
   color: var(--green);
-  font-size: var(--calculator-small-text);
+  font-size: var(--small-text);
   font-weight: 650;
 }
 .payment-line {
@@ -865,8 +790,8 @@
     serif;
 }
 .payment-line span {
-  color: var(--calculator-muted);
-  font-size: var(--calculator-small-text);
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
 }
 @media (max-width: 1060px) {
   .score-input-grid {
@@ -941,9 +866,6 @@
   }
   .score-input-grid .field-select:first-child {
     grid-column: 1/-1;
-  }
-  .indicator-grid {
-    grid-template-columns: 1fr;
   }
   .result-heading {
     align-items: flex-start;

@@ -680,8 +680,7 @@ export default function ScoreCalculator() {
                   {t('Auto order')}
                 </label>
                 <div className="hand-count" aria-live="polite">
-                  <strong>{state.concealed.length}</strong>
-                  <span>/ {expectedCount} <small>{t('Tiles')}</small></span>
+                  <strong>{state.concealed.length} / {expectedCount}</strong> {t('Tiles')}
                 </div>
               </div>
             </div>

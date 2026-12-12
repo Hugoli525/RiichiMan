@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEventHandler,
   type MouseEventHandler,
   type RefObject,
 } from 'react';
@@ -25,7 +26,20 @@ const practiceTools = [
   { path: '/practice/chinitsu', label: 'Chinitsu Practice', screen: <ChinitsuPractice /> },
 ];
 const tools = [scoreCalculator, ...practiceTools, scoringTables, yakuReference];
-const narrowNavigation = '(max-width: 560px)';
+const narrowNavigation = '(max-width: 560px), (max-width: 35em)';
+
+const keepPickerFocusVisible: KeyboardEventHandler<HTMLDivElement> = ({ key, target }) => {
+  if (!(target instanceof HTMLOptionElement) || !['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown'].includes(key)) return;
+
+  // Let the browser finish scrolling the picker before checking the focused option.
+  setTimeout(() => {
+    if (document.activeElement !== target) return;
+    const { left, right, top, bottom } = target.getBoundingClientRect();
+    if (document.elementFromPoint((left + right) / 2, (top + bottom) / 2) === target) return;
+    const scrollOptions = { block: 'nearest', inline: 'nearest', container: 'nearest' } as const;
+    target.scrollIntoView(scrollOptions);
+  });
+};
 
 function usesSidebar() {
   return window.matchMedia?.(narrowNavigation).matches ?? false;
@@ -222,7 +236,10 @@ function SiteLayout() {
   }, [pathname, t]);
 
   return (
-    <div className={matchPath(scoreCalculator.path, pathname) ? 'page-shell score-calculator-page' : 'page-shell'}>
+    <div
+      className={matchPath(scoreCalculator.path, pathname) ? 'page-shell score-calculator-page' : 'page-shell'}
+      onKeyUp={keepPickerFocusVisible}
+    >
       <SiteHeader pathname={pathname} />
       <main ref={main} tabIndex={-1}>
         <Routes>

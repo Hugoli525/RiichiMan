@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink } from 'react-router';
 import { useLanguage } from './i18n/language';
+import { navigateDropdown } from './navigateDropdown';
 
 export default function PracticeNavigation({
   tools,
@@ -13,6 +14,7 @@ export default function PracticeNavigation({
   const [openedBy, setOpenedBy] = useState<'hover' | 'activation' | null>(null);
   const disclosure = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const listId = useId();
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export default function PracticeNavigation({
     <div
       className="practice-navigation"
       ref={disclosure}
+      onKeyDown={(event) => navigateDropdown(event, list.current)}
       onPointerEnter={(event) => {
         if (event.pointerType !== 'touch') setOpenedBy((current) => current ?? 'hover');
       }}
@@ -62,7 +65,7 @@ export default function PracticeNavigation({
         {t('Practice')}
         <span className="practice-nav-chevron" aria-hidden="true" />
       </button>
-      <ul id={listId} hidden={!openedBy}>
+      <ul ref={list} id={listId} hidden={!openedBy}>
         {tools.map(({ path, label }) => (
           <li key={path}>
             <NavLink

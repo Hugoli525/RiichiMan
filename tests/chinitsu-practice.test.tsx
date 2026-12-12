@@ -37,7 +37,9 @@ it('opens the second navigation item on hover or keyboard activation', async () 
   expect(practice).toHaveFocus();
   expect(practice).toHaveAttribute('aria-expanded', 'false');
 
-  await user.keyboard('{Enter}{Tab}{Enter}');
+  await user.keyboard('{Enter}{ArrowDown}');
+  expect(link).toHaveFocus();
+  await user.keyboard('{Enter}');
   expect(window.location.pathname).toBe('/practice/chinitsu');
   expect(screen.getByRole('heading', { name: 'Chinitsu Practice' })).toBeVisible();
 

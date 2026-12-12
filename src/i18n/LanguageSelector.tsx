@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { navigateDropdown } from '../navigateDropdown';
 import { languageNames, useLanguage, type Language } from './language';
 
 const languages = Object.keys(languageNames) as Language[];
@@ -8,6 +9,7 @@ export default function LanguageSelector() {
   const [open, setOpen] = useState(false);
   const selector = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const optionsId = useId();
 
   useEffect(() => {
@@ -37,7 +39,9 @@ export default function LanguageSelector() {
         if (open && event.key === 'Escape') {
           event.stopPropagation();
           closeAndFocus();
+          return;
         }
+        navigateDropdown(event, list.current);
       }}
     >
       <button
@@ -55,7 +59,7 @@ export default function LanguageSelector() {
           <path d="M3 12h18" />
         </svg>
       </button>
-      <ul className="language-options" id={optionsId} hidden={!open}>
+      <ul ref={list} className="language-options" id={optionsId} hidden={!open}>
         {languages.map((option) => (
           <li key={option}>
             <button
