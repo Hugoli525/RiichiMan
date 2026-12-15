@@ -1,0 +1,25 @@
+{
+  "name": "riichiman-accounts-dev",
+  "main": "src/features/accounts/account-worker.ts",
+  "compatibility_date": "2026-12-12",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/account/*"]
+  },
+  "dev": {
+    "ip": "127.0.0.1",
+    "port": 8794
+  },
+  "vars": {
+    "ACCOUNT_AUTHORIZED_ORIGINS": "http://127.0.0.1:8794"
+  },
+  "d1_databases": [
+    {
+      "binding": "ACCOUNTS",
+      "database_name": "riichiman-accounts-local",
+      "database_id": "00000000-0000-4000-8000-000000000024",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

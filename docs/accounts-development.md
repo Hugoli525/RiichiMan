@@ -1,0 +1,20 @@
+# Run Accounts locally
+
+Use the Clerk Development instance. In Clerk, require a verified email address, a Username, and a password. Enable email verification by code during sign-up. Set Username length to 4–32 and allow all-digit Usernames. Production's Wrangler configuration remains independent of this local setup.
+
+Install the dependencies with `npm ci`. In an ignored file named `.env.clerk.local` at the repository root, set `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` to the matching Development keys from Clerk. Vite only receives the publishable key.
+
+Build the app and start the Worker from the same checkout. These commands use PowerShell:
+
+```powershell
+$env:VITE_CLERK_PUBLISHABLE_KEY = node --env-file=.env.clerk.local -p "process.env.CLERK_PUBLISHABLE_KEY"
+npm run build
+npm exec -- wrangler d1 migrations apply ACCOUNTS --local --config wrangler.accounts-dev.jsonc
+npm exec -- wrangler dev --local --config wrangler.accounts-dev.jsonc --env-file .env.clerk.local
+```
+
+Open [RiichiMan on the local Worker](http://127.0.0.1:8794/). In Clerk Development, a disposable address ending in `+clerk_test@example.com` accepts the verification code `424242`. Use a unique address and Username for each successful sign-up. Rebuild after frontend changes and reload the browser. The plain `npm run dev` command serves the tools without a Worker.
+
+The browser calls `/api/account/profile` with the active Clerk session token. The Worker verifies the token for the configured app origin, reads the current Username and verified primary email status from Clerk, and scopes D1 reads and writes to the verified Clerk subject. D1 stores RiichiMan's internal Account ID and Nickname. A unique Clerk subject and a single insert that ignores duplicate subjects make profile completion safe to retry.
+
+`npm test` exercises the app and the Worker HTTP handler with an isolated local D1 database. Live Clerk checks use only the isolated Development instance.

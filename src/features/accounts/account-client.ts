@@ -1,0 +1,30 @@
+export interface AccountAuth {
+  status: 'loading' | 'guest' | 'signedIn';
+  subject?: string;
+  beginSignup(email: string): Promise<void>;
+  verifyEmailCode(code: string): Promise<void>;
+  resendEmailCode(): Promise<void>;
+  finishSignup(username: string, password: string): Promise<{ subject: string; token: string | null }>;
+  getToken(): Promise<string | null>;
+}
+
+export interface AccountProfile {
+  nickname: string;
+  username: string;
+}
+
+export function requestAccountProfile(token: string, nickname?: string) {
+  const headers = new Headers({ Authorization: 'Bearer ' + token });
+  if (nickname === undefined) return fetch('/api/account/profile', { headers });
+  headers.set('Content-Type', 'application/json');
+  return fetch('/api/account/profile', { method: 'POST', headers, body: JSON.stringify({ nickname }) });
+}
+
+export async function readAccountProfile(response: Response): Promise<AccountProfile> {
+  if (!response.ok) throw new Error('Could not load the Account profile.');
+  const { nickname, username } = await response.json() as Partial<AccountProfile>;
+  if (typeof nickname !== 'string' || typeof username !== 'string') {
+    throw new Error('Invalid Account profile response.');
+  }
+  return { nickname, username };
+}

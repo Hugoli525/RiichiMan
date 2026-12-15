@@ -246,6 +246,8 @@ select option {
   gap: 12px;
 }
 .mobile-menu-toggle,
+.account-trigger,
+.account-close,
 .language-trigger {
   display: grid;
   place-items: center;
@@ -260,6 +262,9 @@ select option {
 }
 .mobile-menu-toggle:hover,
 .mobile-menu-toggle[aria-expanded='true'],
+.account-trigger:hover,
+.account-trigger[aria-expanded='true'],
+.account-close:hover,
 .language-trigger:hover,
 .language-trigger[aria-expanded='true'] {
   background: var(--nav-highlight);

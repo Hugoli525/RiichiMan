@@ -10,6 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@clerk/backend": "^3.39.1",
+    "@clerk/react": "^6.22.2",
     "@dnd-kit/dom": "^0.3.2",
     "@dnd-kit/react": "^0.3.2",
     "react": "^19.1.0",
@@ -17,6 +19,7 @@
     "react-router": "^7.18.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261214.1",
     "@testing-library/jest-dom": "^6.8.0",
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.1",
@@ -26,6 +29,7 @@
     "jsdom": "^26.1.0",
     "typescript": "~5.8.3",
     "vite": "^6.3.5",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "^4.173.1"
   }
 }
