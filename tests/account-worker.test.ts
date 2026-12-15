@@ -11,6 +11,10 @@ const worker = createAccountWorker(async (request) => {
     case 'Bearer other': return { subject: 'user_other', username: 'southwind' };
     case 'Bearer graphemes': return { subject: 'user_graphemes', username: 'grapheme-tester' };
     case 'Bearer bytes': return { subject: 'user_bytes', username: 'byte-tester' };
+    case 'Bearer editor': return { subject: 'user_editor', username: 'West-WIND' };
+    case 'Bearer bystander': return { subject: 'user_bystander', username: 'northwind' };
+    case 'Bearer new': return { subject: 'user_new', username: 'new-player' };
+    case 'Bearer update-limits': return { subject: 'user_update_limits', username: 'limits' };
     default: return null;
   }
 });
@@ -25,12 +29,12 @@ beforeAll(async () => {
 
 afterAll(async () => localWorker?.dispose());
 
-function profile(token?: string, body?: Record<string, string>) {
+function profile(token?: string, body?: Record<string, string>, method = body ? 'POST' : 'GET') {
   const headers = new Headers();
   if (token) headers.set('Authorization', 'Bearer ' + token);
   if (body) headers.set('Content-Type', 'application/json');
   return worker.fetch(new Request('https://example.test/api/account/profile', {
-    method: body ? 'POST' : 'GET',
+    method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   }), localWorker.env);
@@ -68,4 +72,46 @@ it('enforces the trimmed grapheme and UTF-8 limits at the profile endpoint', asy
   const bytes = await profile('bytes', { nickname: byteLimit });
   expect(bytes.status).toBe(201);
   expect(await bytes.json()).toMatchObject({ nickname: byteLimit });
+});
+
+it('updates only the signed-in caller’s Nickname and persists it across profile requests', async () => {
+  expect((await profile('editor', { nickname: '西風' })).status).toBe(201);
+  expect((await profile('bystander', { nickname: '北風' })).status).toBe(201);
+  expect((await profile(undefined, { nickname: 'Guest' }, 'PATCH')).status).toBe(401);
+  expect((await profile('new', { nickname: 'New player' }, 'PATCH')).status).toBe(404);
+  expect((await profile('new')).status).toBe(404);
+
+  const updated = await profile('editor', {
+    nickname: '  白い龍  ', subject: 'user_bystander', accountId: 'someone-else', username: 'ignored',
+  }, 'PATCH');
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toEqual({ nickname: '白い龍', username: 'west-wind' });
+  expect(await (await profile('bystander')).json()).toEqual({ nickname: '北風', username: 'northwind' });
+
+  const duplicate = await profile('bystander', { nickname: '白い龍' }, 'PATCH');
+  expect(duplicate.status).toBe(200);
+  expect(await duplicate.json()).toEqual({ nickname: '白い龍', username: 'northwind' });
+  expect(await (await profile('editor')).json()).toEqual({ nickname: '白い龍', username: 'west-wind' });
+});
+
+it('preserves the stored Nickname on invalid updates and saves drafts at both limits', async () => {
+  const token = 'update-limits';
+  const initial = await profile(token, { nickname: '秋' });
+  expect(initial.status).toBe(201);
+  const original = await initial.json();
+  const graphemes = '東'.repeat(30) + 'é👩‍👩‍👧‍👦';
+  const byteLimit = 'é' + '\u0301'.repeat(511);
+
+  for (const nickname of ['　 ', graphemes + '風', byteLimit + '\u0301']) {
+    const response = await profile(token, { nickname }, 'PATCH');
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'nicknameInvalid' });
+    expect(await (await profile(token)).json()).toEqual(original);
+  }
+
+  for (const nickname of [graphemes, byteLimit]) {
+    const response = await profile(token, { nickname: '　' + nickname + ' ' }, 'PATCH');
+    expect(response.status).toBe(200);
+    expect(await (await profile(token)).json()).toEqual({ nickname, username: 'limits' });
+  }
 });

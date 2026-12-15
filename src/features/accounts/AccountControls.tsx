@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLanguage } from '../../i18n/language';
+import AccountSettings from './AccountSettings';
 import AccountSignup, { type PendingAccountProfile } from './AccountSignup';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
@@ -8,6 +9,7 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [signingUp, setSigningUp] = useState(false);
+  const [settingsSubject, setSettingsSubject] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -57,6 +59,7 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
 
   function dismissDialog() {
     setSigningUp(false);
+    setSettingsSubject(null);
     trigger.current?.focus({ preventScroll: true });
   }
 
@@ -88,11 +91,17 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
           <button className="account-primary" type="button" onClick={startSignup}>{t('Create an account')}</button>
         )}
         {status === 'loading' && <p role="status">{t('Loading Account…')}</p>}
-        {status === 'signedIn' && (profile ? (
-          <dl className="account-profile">
-            <div><dt>{t('Nickname')}</dt><dd><bdi>{profile.nickname}</bdi></dd></div>
-            <div><dt>{t('Username')}</dt><dd><bdi>{profile.username}</bdi></dd></div>
-          </dl>
+        {status === 'signedIn' && (profile && subject ? (
+          <>
+            <dl className="account-profile">
+              <div><dt>{t('Nickname')}</dt><dd><bdi>{profile.nickname}</bdi></dd></div>
+              <div><dt>{t('Username')}</dt><dd><bdi>{profile.username}</bdi></dd></div>
+            </dl>
+            <button className="account-text-button" type="button" onClick={() => {
+              setOpen(false);
+              setSettingsSubject(subject);
+            }}>{t('Account settings')}</button>
+          </>
         ) : draft ? (
           <button className="account-primary" type="button" onClick={startSignup}>{t('Retry setup')}</button>
         ) : (
@@ -100,6 +109,12 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
             : profileStatus === 'missing' ? 'Your Account profile is incomplete.' : 'Your Account profile is unavailable.')}</p>
         ))}
       </section>
+      {profile && subject && settingsSubject === subject && (
+        <AccountSettings profile={profile} getToken={getToken} onDismiss={dismissDialog}
+          onProfileSaved={(nextProfile) => {
+            setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
+          }} />
+      )}
       {signingUp && (
         <AccountSignup auth={auth} pendingProfile={draft} onPendingProfile={setPendingProfile}
           onDismiss={dismissDialog} onComplete={(nextProfile, accountSubject) => {
