@@ -60,6 +60,90 @@ it('edits a Nickname from Account settings and shows the confirmed profile in th
   expect(profile.queryByText('東風')).toBeNull();
 });
 
+it('saves only the edited Username and displays the confirmed name in Account settings', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') return Response.json({ nickname: '東風', username: 'new-wind' });
+    return Response.json({ nickname: '東風', username: 'eastwind' });
+  });
+  vi.stubGlobal('fetch', fetchProfile);
+  const { user, dialog, settings } = await openSettings();
+  const username = settings.getByRole('textbox', { name: 'Username' });
+  expect(username).toHaveValue('eastwind');
+  fireEvent.change(username, { target: { value: 'New-Wind' } });
+  await user.click(settings.getByRole('button', { name: 'Save changes' }));
+  expect(await settings.findByRole('status')).toHaveTextContent('Username updated');
+  expect(username).toHaveValue('new-wind');
+  expect(settings.getByRole('textbox', { name: 'Nickname' })).toHaveValue('東風');
+  expect(dialog).toBeVisible();
+  const save = fetchProfile.mock.calls.find(([, request]) => request?.method === 'PATCH')?.[1];
+  expect(JSON.parse(String(save?.body))).toEqual({ username: 'new-wind' });
+});
+
+it('shows simultaneous field errors for a taken Username and an invalid Nickname without losing drafts', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') {
+      return Response.json({ error: 'validationFailed',
+        fieldErrors: { username: 'usernameTaken', nickname: 'nicknameInvalid' } }, { status: 422 });
+    }
+    return Response.json({ nickname: '東風', username: 'eastwind' });
+  });
+  vi.stubGlobal('fetch', fetchProfile);
+  const { user, settings } = await openSettings();
+  const username = settings.getByRole('textbox', { name: 'Username' });
+  const nickname = settings.getByRole('textbox', { name: 'Nickname' });
+  const save = settings.getByRole('button', { name: 'Save changes' });
+  fireEvent.change(nickname, { target: { value: '　' } });
+  fireEvent.change(username, { target: { value: '東風' } });
+  await user.click(save);
+  expect(settings.getByRole('alert')).toHaveTextContent('Use 4–32 English letters, digits, hyphens, or underscores.');
+  expect(settings.getByRole('alert')).toHaveTextContent('Enter a Nickname.');
+  expect(fetchProfile.mock.calls.filter(([, request]) => request?.method === 'PATCH')).toHaveLength(0);
+
+  fireEvent.change(username, { target: { value: 'South-Wind' } });
+  await user.click(save);
+  expect(await settings.findByText('This Username is already taken.')).toBeVisible();
+  expect(settings.getByRole('alert')).toHaveTextContent('Enter a Nickname.');
+  expect(username).toHaveAccessibleDescription('This Username is already taken.');
+  expect(nickname).toHaveAccessibleDescription('0 / 32 characters Enter a Nickname.');
+  expect(username).toHaveValue('South-Wind');
+  expect(nickname).toHaveValue('　');
+});
+
+it('confirms the saved Username and keeps the Nickname draft available for a manual retry', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const changes: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return Response.json({ nickname: '東風', username: 'eastwind' });
+    changes.push(JSON.parse(String(init.body)));
+    if (changes.length === 1) return Response.json({
+      error: 'nicknameUnavailableAfterUsernameSaved', profile: { nickname: '東風', username: 'new-wind' },
+    }, { status: 503 });
+    return Response.json({ nickname: '南風', username: 'new-wind' });
+  }));
+  const { user, dialog, settings } = await openSettings();
+  const username = settings.getByRole('textbox', { name: 'Username' });
+  const nickname = settings.getByRole('textbox', { name: 'Nickname' });
+  const save = settings.getByRole('button', { name: 'Save changes' });
+  fireEvent.change(username, { target: { value: 'New-Wind' } });
+  fireEvent.change(nickname, { target: { value: '  南風  ' } });
+  await user.click(save);
+
+  expect((await settings.findByRole('alert')).textContent)
+    .toBe('Your Username was saved. We couldn’t save your Nickname right now. Please try again later.');
+  expect(username).toHaveValue('new-wind');
+  expect(nickname).toHaveValue('  南風  ');
+  expect(dialog).toBeVisible();
+  expect(save).toBeEnabled();
+  expect(changes).toEqual([{ username: 'new-wind', nickname: '南風' }]);
+
+  await user.click(save);
+  expect(await settings.findByRole('status')).toHaveTextContent('Nickname updated');
+  expect(nickname).toHaveValue('南風');
+  expect(changes).toEqual([{ username: 'new-wind', nickname: '南風' }, { nickname: '南風' }]);
+});
+
 it('counts trimmed graphemes and rejects empty, overlength, and oversized Nickname drafts', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => {
