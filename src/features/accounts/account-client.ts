@@ -1,7 +1,15 @@
+export interface PasswordRecovery {
+  requestCode(email: string): Promise<void>;
+  resendCode(): Promise<void>;
+  verifyCode(code: string): Promise<void>;
+  finish(password: string): Promise<void>;
+}
+
 export interface AccountAuth {
   status: 'loading' | 'guest' | 'signedIn';
   subject?: string;
   signInWithPassword(identifier: string, password: string): Promise<void>;
+  passwordRecovery?: PasswordRecovery;
   signOut(): Promise<void>;
   beginSignup(email: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;

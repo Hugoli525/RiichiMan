@@ -147,7 +147,7 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
         <AccountSignOut signOut={auth.signOut} onDismiss={dismissDialog} onComplete={dismissDialog} />
       )}
       {dialog === 'signIn' && (
-        <AccountSignIn signIn={auth.signInWithPassword} onDismiss={dismissDialog} onComplete={() => {
+        <AccountSignIn signIn={auth.signInWithPassword} recovery={auth.passwordRecovery} onDismiss={dismissDialog} onComplete={() => {
           dismissDialog();
           setOpen(true);
         }} />

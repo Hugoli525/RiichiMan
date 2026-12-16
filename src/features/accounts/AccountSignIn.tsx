@@ -1,21 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
 import AccountDialog from './AccountDialog';
-import type { AccountAuth } from './account-client';
+import AccountRecovery from './AccountRecovery';
+import type { AccountAuth, PasswordRecovery } from './account-client';
 
 const messages: Record<string, string> = {
   invalidCredentials: 'Check your Username or email and password, then try again.',
   rateLimited: 'Too many attempts. Wait a moment and try again.',
 };
 
-export default function AccountSignIn({ signIn, onComplete, onDismiss }: {
+export default function AccountSignIn({ signIn, recovery, onComplete, onDismiss }: {
   signIn: AccountAuth['signInWithPassword'];
+  recovery?: PasswordRecovery;
   onComplete(): void;
   onDismiss(): void;
 }) {
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [recovering, setRecovering] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,6 +39,10 @@ export default function AccountSignIn({ signIn, onComplete, onDismiss }: {
     }
   }
 
+  if (recovering && recovery) {
+    return <AccountRecovery recovery={recovery} onComplete={onComplete} onDismiss={onDismiss} />;
+  }
+
   return (
     <AccountDialog title="Sign in" busy={busy} onDismiss={onDismiss}>
       <form className="account-form" onSubmit={submit} aria-busy={busy}>
@@ -51,6 +58,11 @@ export default function AccountSignIn({ signIn, onComplete, onDismiss }: {
         {error && <p className="account-error" role="alert">{t(error)}</p>}
         <button className="account-primary" type="submit" disabled={busy}>{t('Sign in')}</button>
       </form>
+      {recovery && (
+        <button className="account-text-button" type="button" disabled={busy} onClick={() => setRecovering(true)}>
+          {t('Forgot password?')}
+        </button>
+      )}
     </AccountDialog>
   );
 }

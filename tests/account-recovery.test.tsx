@@ -1,0 +1,146 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import App from '../src/App';
+import type { AccountAuth } from '../src/features/accounts/account-client';
+
+Object.assign(HTMLDialogElement.prototype, {
+  showModal(this: HTMLDialogElement) { this.open = true; },
+  close(this: HTMLDialogElement) { this.open = false; },
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const returningPlayer = { username: 'east_wind', nickname: 'East Wind' };
+const verifiedEmail = 'player@example.com';
+
+function renderTool() {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  vi.stubGlobal('fetch', async (path: string, options: RequestInit) => {
+    if (path === '/api/account/profile' && (options.method ?? 'GET') === 'GET'
+      && new Headers(options.headers).get('Authorization') === 'Bearer existing-session') {
+      return Response.json(returningPlayer);
+    }
+    return new Response(null, { status: 404 });
+  });
+
+  function TestApp() {
+    const [signedIn, setSignedIn] = useState(false);
+    let requestedEmail = '';
+    let currentCode = '';
+    let recoveryVerified = false;
+    const auth: AccountAuth = {
+      status: signedIn ? 'signedIn' : 'guest',
+      subject: signedIn ? 'clerk_returning_player' : undefined,
+      getToken: async () => signedIn ? 'existing-session' : null,
+      signInWithPassword: vi.fn(),
+      signOut: vi.fn(),
+      beginSignup: vi.fn(),
+      verifyEmailCode: vi.fn(),
+      resendEmailCode: vi.fn(),
+      finishSignup: vi.fn(),
+      passwordRecovery: {
+        async requestCode(email) {
+          currentCode = '123456';
+          requestedEmail = email;
+          recoveryVerified = false;
+        },
+        async resendCode() {
+          currentCode = '654321';
+        },
+        async verifyCode(code) {
+          if (requestedEmail !== verifiedEmail || currentCode !== code) throw new Error('verificationInvalid');
+          recoveryVerified = true;
+        },
+        async finish(password) {
+          if (!recoveryVerified || password !== 'replacement-password') throw new Error('passwordInvalid');
+          setSignedIn(true);
+        },
+      },
+    };
+    return <App accountAuth={auth} />;
+  }
+
+  render(<TestApp />);
+  return userEvent.setup();
+}
+
+async function openRecovery(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  await user.click(within(screen.getByRole('dialog', { name: 'Sign in' })).getByRole('button', { name: 'Forgot password?' }));
+  return within(screen.getByRole('dialog', { name: 'Reset your password' }));
+}
+
+it('opens recovery in the Account dialog and gives a neutral code confirmation', async () => {
+  const user = renderTool();
+  const recovery = await openRecovery(user);
+  const email = recovery.getByRole('textbox', { name: 'Email address' });
+  expect(email).toHaveFocus();
+  await user.type(email, verifiedEmail);
+  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
+
+  expect(await recovery.findByRole('status')).toHaveTextContent('If this email is associated with an Account, you’ll receive a recovery code.');
+  expect(recovery.getByRole('textbox', { name: 'Recovery code' })).toHaveFocus();
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+});
+
+it('lets a player change the email, resend the code, and retry an incorrect code', async () => {
+  const user = renderTool();
+  const recovery = await openRecovery(user);
+  const email = recovery.getByRole('textbox', { name: 'Email address' });
+  await user.type(email, 'missing@example.com');
+  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
+  expect(await recovery.findByRole('status')).toHaveTextContent('If this email is associated with an Account, you’ll receive a recovery code.');
+  await user.click(recovery.getByRole('button', { name: 'Change email' }));
+
+  const changedEmail = recovery.getByRole('textbox', { name: 'Email address' });
+  expect(changedEmail).toHaveFocus();
+  await user.clear(changedEmail);
+  await user.type(changedEmail, verifiedEmail);
+  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
+  const code = recovery.getByRole('textbox', { name: 'Recovery code' });
+  await user.type(code, '111111');
+  await user.click(recovery.getByRole('button', { name: 'Resend code' }));
+  expect(code).toHaveFocus();
+  expect(code).toHaveValue('');
+  expect(recovery.getByRole('status')).toHaveTextContent('If this email is associated with an Account, you’ll receive a recovery code.');
+
+  await user.type(code, '123456');
+  await user.click(recovery.getByRole('button', { name: 'Verify code' }));
+  expect(await recovery.findByRole('alert')).toHaveTextContent('Enter the latest verification code, or request a new one.');
+  await user.clear(code);
+  await user.type(code, '654321');
+  await user.click(recovery.getByRole('button', { name: 'Verify code' }));
+  expect(recovery.getByLabelText('New password')).toHaveFocus();
+});
+
+it('signs in to the existing Account with the new password and preserves the concealed hand', async () => {
+  const user = renderTool();
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
+  const recovery = await openRecovery(user);
+  await user.type(recovery.getByRole('textbox', { name: 'Email address' }), verifiedEmail);
+  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
+  await user.type(recovery.getByRole('textbox', { name: 'Recovery code' }), '123456');
+  await user.click(recovery.getByRole('button', { name: 'Verify code' }));
+  const password = recovery.getByLabelText('New password');
+
+  await user.type(password, 'weak');
+  await user.click(recovery.getByRole('button', { name: 'Save password and sign in' }));
+  expect(await recovery.findByRole('alert')).toHaveTextContent('Choose a stronger password and try again.');
+  await user.clear(password);
+  await user.type(password, 'replacement-password');
+  await user.click(recovery.getByRole('button', { name: 'Save password and sign in' }));
+
+  const profile = within(await screen.findByRole('region', { name: 'Account' }));
+  expect(await profile.findByText('East Wind')).toBeVisible();
+  expect(profile.getByText('east_wind')).toBeVisible();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveFocus();
+  expect(window.location.pathname).toBe('/');
+  expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+});
