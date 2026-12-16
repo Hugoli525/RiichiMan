@@ -13,3 +13,9 @@ export function nicknameDetails(value: string) {
   const overByteLimit = utf8.encode(nickname).length > nicknameByteLimit;
   return { nickname, count, overByteLimit };
 }
+
+export function nicknameIssue({ count, overByteLimit }: ReturnType<typeof nicknameDetails>) {
+  if (overByteLimit) return 'bytes';
+  if (count > nicknameLimit) return 'length';
+  if (count === 0) return 'required';
+}

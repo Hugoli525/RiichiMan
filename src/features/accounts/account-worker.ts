@@ -1,6 +1,6 @@
 import { createClerkClient } from '@clerk/backend';
 import type { D1Database } from '@cloudflare/workers-types/index';
-import { isUsername, nicknameDetails, nicknameLimit } from './account-policy';
+import { isUsername, nicknameDetails, nicknameIssue } from './account-policy';
 
 export interface AccountWorkerEnv {
   ACCOUNTS: D1Database;
@@ -49,8 +49,8 @@ export function createAccountWorker(authenticate: AuthenticateAccount = authenti
   return {
     async fetch(request: Request, env: AccountWorkerEnv): Promise<Response> {
       if (new URL(request.url).pathname !== '/api/account/profile') return json({ error: 'notFound' }, 404);
-      if (request.method !== 'GET' && request.method !== 'POST') {
-        return new Response(null, { status: 405, headers: { Allow: 'GET, POST', 'Cache-Control': 'no-store' } });
+      if (!['GET', 'POST', 'PATCH'].includes(request.method)) {
+        return new Response(null, { status: 405, headers: { Allow: 'GET, POST, PATCH', 'Cache-Control': 'no-store' } });
       }
 
       try {
@@ -58,7 +58,7 @@ export function createAccountWorker(authenticate: AuthenticateAccount = authenti
         if (!identity) return json({ error: 'unauthorized' }, 401);
         const username = identity.username.toLowerCase();
 
-        if (request.method === 'POST') {
+        if (request.method !== 'GET') {
           let body: unknown;
           try {
             body = await request.json();
@@ -68,8 +68,15 @@ export function createAccountWorker(authenticate: AuthenticateAccount = authenti
           const nickname = body && typeof body === 'object' && 'nickname' in body ? body.nickname : undefined;
           if (typeof nickname !== 'string') return json({ error: 'nicknameInvalid' }, 422);
           const details = nicknameDetails(nickname);
-          if (details.count < 1 || details.count > nicknameLimit || details.overByteLimit) {
+          if (nicknameIssue(details)) {
             return json({ error: 'nicknameInvalid' }, 422);
+          }
+
+          if (request.method === 'PATCH') {
+            const updated = await env.ACCOUNTS.prepare(
+              'UPDATE account_profiles SET nickname = ? WHERE clerk_user_id = ? RETURNING nickname',
+            ).bind(details.nickname, identity.subject).first<{ nickname: string }>();
+            return updated ? json({ nickname: updated.nickname, username }) : json({ error: 'profileMissing' }, 404);
           }
 
           const saved = await env.ACCOUNTS.prepare(

@@ -22,6 +22,14 @@ export function requestAccountProfile(token: string, nickname?: string) {
   return fetch('/api/account/profile', { method: 'POST', headers, body: JSON.stringify({ nickname }) });
 }
 
+export function updateAccountProfile(token: string, changes: Pick<AccountProfile, 'nickname'>) {
+  return fetch('/api/account/profile', {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+}
+
 export async function readAccountProfile(response: Response): Promise<AccountProfile> {
   if (!response.ok) throw new Error('Could not load the Account profile.');
   const { nickname, username } = await response.json() as Partial<AccountProfile>;
