@@ -243,7 +243,10 @@ select option {
   color: var(--green);
 }
 .mobile-topbar .topbar-inner {
-  gap: 12px;
+  gap: clamp(6px, 2.5vw, 12px);
+}
+.mobile-menu-toggle {
+  flex: none;
 }
 .mobile-menu-toggle,
 .account-trigger,

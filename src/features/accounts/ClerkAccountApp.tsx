@@ -1,40 +1,40 @@
 import { ClerkProvider, useAuth, useClerk, useSignIn, useSignUp } from '@clerk/react';
 import { isClerkAPIResponseError } from '@clerk/react/errors';
+import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
 import { useCallback, useRef } from 'react';
 import App from '../../App';
 
-type SignupOperation = 'email' | 'verification' | 'details';
+// With Clerk React 6.22.2, the Core 3 helper did not send a code after identifier-only sign-in on Development.
+// Passing the strategy at creation lets Clerk prepare the recovery email factor.
+const recoveryStrategy = 'reset_password_email_code';
 
-function checkError(result: { error: unknown }, operation: SignupOperation) {
-  if (!result.error) return;
-  if (isClerkAPIResponseError(result.error)) {
-    if (result.error.status === 429) throw new Error('rateLimited');
-    for (const { code } of result.error.errors) {
-      if (code === 'form_identifier_exists' || code.startsWith('form_identifier_exists__')) {
-        throw new Error(operation === 'details' ? 'usernameTaken' : 'emailUnavailable');
+type ClerkOperation = 'signIn' | 'signupEmail' | 'signupVerification' | 'signupDetails'
+  | 'recoveryRequest' | 'recoveryVerification' | 'recoveryPassword';
+
+function checkClerkError({ error }: { error: unknown }, operation: ClerkOperation) {
+  if (!error) return;
+  if (isClerkAPIResponseError(error)) {
+    if (error.status === 429) throw new Error('rateLimited');
+    for (const { code } of error.errors) {
+      if (operation === 'signIn' && (code === 'form_identifier_not_found' ||
+        code === 'form_password_incorrect' || code === 'form_identifier_invalid')) {
+        throw new Error('invalidCredentials');
       }
-      if (operation === 'verification' && (code.startsWith('verification_') || code === 'form_code_incorrect')) {
+      if (operation.startsWith('signup') &&
+        (code === 'form_identifier_exists' || code.startsWith('form_identifier_exists__'))) {
+        throw new Error(operation === 'signupDetails' ? 'usernameTaken' : 'emailUnavailable');
+      }
+      if ((operation === 'signupVerification' || operation === 'recoveryVerification') &&
+        (code.startsWith('verification_') || code === 'form_code_incorrect')) {
         throw new Error('verificationInvalid');
       }
-      if (operation === 'details' && code.startsWith('form_password_')) throw new Error('passwordInvalid');
-      if (operation === 'details' && code.startsWith('form_username_')) throw new Error('usernameInvalid');
-    }
-  }
-  throw result.error;
-}
-
-function checkRecoveryError(result: { error: unknown }, operation: 'request' | 'verify' | 'password') {
-  if (!result.error) return;
-  if (isClerkAPIResponseError(result.error)) {
-    if (result.error.status === 429) throw new Error('rateLimited');
-    for (const { code } of result.error.errors) {
-      if (operation === 'verify' && (code.startsWith('verification_') || code === 'form_code_incorrect')) {
-        throw new Error('verificationInvalid');
+      if ((operation === 'signupDetails' || operation === 'recoveryPassword') && code.startsWith('form_password_')) {
+        throw new Error('passwordInvalid');
       }
-      if (operation === 'password' && code.startsWith('form_password_')) throw new Error('passwordInvalid');
+      if (operation === 'signupDetails' && code.startsWith('form_username_')) throw new Error('usernameInvalid');
     }
   }
-  throw result.error;
+  throw error;
 }
 
 function ConnectedApp() {
@@ -46,76 +46,89 @@ function ConnectedApp() {
   }, [clerk, userId]);
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
-  const canVerifyRecovery = useRef(false);
+  const recovery = useRecoverySignIn();
+  const recoveryAttempt = useRef<NonNullable<typeof recovery.signIn> | null>(null);
 
   return <App accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
     getToken,
     async signInWithPassword(identifier, password) {
-      const { error } = await signIn.password({ identifier, password });
-      if (isClerkAPIResponseError(error)) {
-        if (error.status === 429) throw new Error('rateLimited');
-        if (error.errors.some(({ code }) => code === 'form_identifier_not_found' ||
-          code === 'form_password_incorrect' || code === 'form_identifier_invalid')) {
-          throw new Error('invalidCredentials');
-        }
-      }
-      if (error) throw error;
+      checkClerkError(await signIn.password({ identifier, password }), 'signIn');
       if (signIn.status !== 'complete') throw new Error('Sign-in is incomplete.');
       const result = await signIn.finalize();
       if (result.error) throw result.error;
     },
-    passwordRecovery: {
+    passwordRecovery: recovery.isLoaded ? {
       async requestCode(email) {
-        canVerifyRecovery.current = false;
-        checkRecoveryError(await signIn.reset(), 'request');
-        const result = await signIn.create({ identifier: email });
-        if (isClerkAPIResponseError(result.error) && result.error.errors.some(({ code }) =>
-          code === 'form_identifier_not_found' || code === 'form_identifier_invalid')) return;
-        checkRecoveryError(result, 'request');
-        checkRecoveryError(await signIn.resetPasswordEmailCode.sendCode(), 'request');
-        canVerifyRecovery.current = true;
+        recoveryAttempt.current = null;
+        try {
+          recoveryAttempt.current = await recovery.signIn.create({ identifier: email, strategy: recoveryStrategy });
+        } catch (error) {
+          if (isClerkAPIResponseError(error) && error.errors.some(({ code }) =>
+            code === 'form_identifier_not_found' || code === 'form_identifier_invalid')) return;
+          checkClerkError({ error }, 'recoveryRequest');
+        }
       },
       async resendCode() {
-        if (canVerifyRecovery.current) {
-          checkRecoveryError(await signIn.resetPasswordEmailCode.sendCode(), 'request');
+        const attempt = recoveryAttempt.current;
+        if (!attempt) return;
+        const factor = attempt.supportedFirstFactors?.find((factor) => factor.strategy === recoveryStrategy);
+        if (!factor) throw new Error('Recovery email unavailable.');
+        try {
+          recoveryAttempt.current = await attempt.prepareFirstFactor({
+            strategy: recoveryStrategy, emailAddressId: factor.emailAddressId,
+          });
+        } catch (error) {
+          checkClerkError({ error }, 'recoveryRequest');
         }
       },
       async verifyCode(code) {
-        if (!canVerifyRecovery.current) throw new Error('verificationInvalid');
-        checkRecoveryError(await signIn.resetPasswordEmailCode.verifyCode({ code }), 'verify');
-        if (signIn.status !== 'needs_new_password') throw new Error('verificationInvalid');
-        canVerifyRecovery.current = false;
+        const attempt = recoveryAttempt.current;
+        if (!attempt) throw new Error('verificationInvalid');
+        try {
+          const verified = await attempt.attemptFirstFactor({ strategy: recoveryStrategy, code });
+          if (verified.status !== 'needs_new_password') throw new Error('verificationInvalid');
+          recoveryAttempt.current = verified;
+        } catch (error) {
+          checkClerkError({ error }, 'recoveryVerification');
+        }
       },
       async finish(password) {
-        if (signIn.status === 'needs_new_password') {
-          checkRecoveryError(await signIn.resetPasswordEmailCode.submitPassword({ password }), 'password');
+        try {
+          let attempt = recoveryAttempt.current;
+          if (attempt?.status === 'needs_new_password') {
+            attempt = await attempt.resetPassword({ password });
+            recoveryAttempt.current = attempt;
+          }
+          if (attempt?.status !== 'complete' || !attempt.createdSessionId) throw new Error('Password reset is incomplete.');
+          await recovery.setActive({ session: attempt.createdSessionId });
+          recoveryAttempt.current = null;
+        } catch (error) {
+          checkClerkError({ error }, 'recoveryPassword');
         }
-        if (signIn.status !== 'complete') throw new Error('Password reset is incomplete.');
-        checkRecoveryError(await signIn.finalize(), 'password');
       },
-    },
+    } : undefined,
     async signOut() {
       await clerk.signOut(() => {});
     },
     async beginSignup(email) {
-      checkError(await signUp.reset(), 'email');
-      checkError(await signUp.create({ emailAddress: email }), 'email');
-      checkError(await signUp.verifications.sendEmailCode(), 'email');
+      checkClerkError(await signUp.reset(), 'signupEmail');
+      checkClerkError(await signUp.create({ emailAddress: email }), 'signupEmail');
+      checkClerkError(await signUp.verifications.sendEmailCode(), 'signupEmail');
     },
     async verifyEmailCode(code) {
-      checkError(await signUp.verifications.verifyEmailCode({ code }), 'verification');
+      checkClerkError(await signUp.verifications.verifyEmailCode({ code }), 'signupVerification');
       if (signUp.verifications.emailAddress.status !== 'verified') throw new Error('verificationInvalid');
     },
     async resendEmailCode() {
-      checkError(await signUp.verifications.sendEmailCode(), 'verification');
+      checkClerkError(await signUp.verifications.sendEmailCode(), 'signupVerification');
     },
     async finishSignup(username, password) {
-      checkError(await signUp.update({ username, password }), 'details');
+      checkClerkError(await signUp.update({ username, password }), 'signupDetails');
       const subject = signUp.createdUserId;
       if (signUp.status !== 'complete' || !subject) throw new Error('Signup is incomplete.');
-      checkError(await signUp.finalize(), 'details');
+      checkClerkError(await signUp.finalize(), 'signupDetails');
       const session = clerk.session;
       const token = session?.user.id === subject ? await session.getToken().catch(() => null) : null;
       return { subject, token };

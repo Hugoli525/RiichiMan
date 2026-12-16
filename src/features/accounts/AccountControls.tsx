@@ -62,10 +62,6 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
       setOpen(false);
       setDialog('setup');
     }
-    if (draft) {
-      offerSetupAfterSignIn();
-      return;
-    }
     let active = true;
     setProfileLookup(null);
     async function loadProfile(accountSubject: string) {
@@ -81,7 +77,11 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
           return;
         }
         const fetchedProfile = await readAccountProfile(response);
-        if (active) setSavedProfile({ subject: accountSubject, profile: fetchedProfile });
+        if (active) {
+          clearProfileDraft(accountSubject);
+          setPendingProfile((current) => current?.subject === accountSubject ? null : current);
+          setSavedProfile({ subject: accountSubject, profile: fetchedProfile });
+        }
       } catch {
         if (active) {
           resumeAfterSignIn.current = false;
@@ -91,7 +91,7 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
     }
     void loadProfile(subject);
     return () => { active = false; };
-  }, [open, status, subject, getToken, profile, draft]);
+  }, [open, status, subject, getToken, profile]);
 
   function showDialog(next: Dialog) {
     resumeAfterSignIn.current = false;
@@ -151,9 +151,10 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
               {t('Account settings')}
             </button>
           </>
-        ) : draft || profileStatus === 'missing' ? (
+        ) : profileStatus === 'missing' || (profileStatus === 'unavailable' && draft) ? (
           <div className="account-panel-actions">
-            <p role="status">{t('Your Account profile is incomplete.')}</p>
+            <p role="status">{t(profileStatus === 'missing'
+              ? 'Your Account profile is incomplete.' : 'Your Account profile is unavailable.')}</p>
             <button className="account-primary" type="button" onClick={() => showDialog('setup')}>
               {t(draft ? 'Retry setup' : 'Finish setup')}
             </button>

@@ -34,4 +34,3 @@ export function clearProfileDraft(subject: string) {
     // No stored draft can be removed while browser storage is unavailable.
   }
 }
-

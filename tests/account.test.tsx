@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
@@ -62,6 +62,59 @@ it('uses compact navigation where the desktop navigation and Account controls ca
   }} />);
   expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Account' })).toBeVisible();
+});
+
+it('keeps an edited Account dialog open and focused when the header becomes compact', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const media = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal('matchMedia', () => media);
+  const user = userEvent.setup();
+  render(<App accountAuth={{
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
+    verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  await user.type(screen.getByRole('textbox', { name: 'Email address' }), 'draft@example.com');
+
+  act(() => {
+    media.matches = true;
+    media.dispatchEvent(new Event('change'));
+  });
+
+  expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
+  const dialog = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  const email = dialog.getByRole('textbox', { name: 'Email address' });
+  expect(email).toHaveValue('draft@example.com');
+  expect(email).toHaveFocus();
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveFocus();
+});
+
+it('shows the submitted email when the address is edited while a code is being sent', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  let finishSending!: () => void;
+  const sending = new Promise<void>((resolve) => { finishSending = resolve; });
+  const beginSignup = vi.fn().mockReturnValue(sending);
+  const user = userEvent.setup();
+  render(<App accountAuth={{
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup,
+    verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const email = screen.getByRole('textbox', { name: 'Email address' });
+  await user.type(email, 'submitted@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send verification code' }));
+  expect(beginSignup).toHaveBeenCalledWith('submitted@example.com');
+  fireEvent.change(email, { target: { value: 'edited@example.com' } });
+
+  finishSending();
+
+  const dialog = within(await screen.findByRole('dialog', { name: 'Verify your email' }));
+  expect(dialog.getByText('Enter the code sent to submitted@example.com.')).toBeVisible();
 });
 
 it('verifies the current email first, keeps the drafts on a Username collision, and returns to the same hand', async () => {

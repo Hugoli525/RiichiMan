@@ -45,4 +45,3 @@ it('resumes a failed profile write and returns the completed profile on repeated
     await local.dispose();
   }
 });
-

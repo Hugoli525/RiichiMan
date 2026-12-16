@@ -1,5 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { isUsername, nicknameDetails, nicknameIssue, nicknameLimit } from './account-policy';
+import AccountDialog from './AccountDialog';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
@@ -28,13 +29,11 @@ interface SaveFeedback {
 
 export default function AccountSettings({ profile, getToken, onProfileSaved, onDismiss }: SettingsProps) {
   const { t } = useLanguage();
-  const titleId = useId();
   const usernameId = useId();
   const nicknameId = useId();
   const countId = useId();
   const usernameErrorId = useId();
   const nicknameErrorId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const usernameInput = useRef<HTMLInputElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
   const [username, setUsername] = useState(profile.username);
@@ -44,21 +43,6 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   const details = nicknameDetails(nickname);
   const issue = nicknameIssue(details);
   const overLimit = issue === 'length' || issue === 'bytes';
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    nicknameInput.current?.focus();
-    return () => {
-      if (element?.open) element.close();
-    };
-  }, []);
-
-  function dismiss() {
-    if (busy) return;
-    dialog.current?.close();
-    onDismiss();
-  }
 
   function showErrors(errors: Omit<SaveFeedback, 'kind'>) {
     setFeedback({ kind: 'error', ...errors });
@@ -129,53 +113,42 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   }
 
   return (
-    <dialog ref={dialog} className="account-dialog" aria-labelledby={titleId} onCancel={(event) => {
-      event.preventDefault();
-      dismiss();
-    }}>
-      <div className="account-flow">
-        <div className="account-dialog-heading">
-          <h2 id={titleId}>{t('Account settings')}</h2>
-          <button type="button" className="account-close" aria-label={t('Close')} disabled={busy} onClick={dismiss}>
-            <span aria-hidden="true">×</span>
-          </button>
+    <AccountDialog title="Account settings" busy={busy} onDismiss={onDismiss}>
+      <form className="account-form" onSubmit={submit} aria-busy={busy}>
+        <div className="account-field">
+          <label htmlFor={nicknameId}>{t('Nickname')}</label>
+          <input id={nicknameId} ref={nicknameInput} data-account-initial type="text" autoComplete="nickname" dir="auto"
+            value={nickname} readOnly={busy} aria-required="true" aria-invalid={Boolean(feedback?.nickname) || overLimit}
+            aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
+              setNickname(event.target.value);
+              setFeedback(undefined);
+            }} />
+          <div className="account-field-meta">
+            <small id={countId} className={overLimit ? 'account-error' : undefined}>
+              {t('{count} / {limit} characters', { count: details.count, limit: nicknameLimit })}
+            </small>
+          </div>
         </div>
-        <form className="account-form" onSubmit={submit} aria-busy={busy}>
-          <div className="account-field">
-            <label htmlFor={nicknameId}>{t('Nickname')}</label>
-            <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
-              value={nickname} readOnly={busy} aria-required="true" aria-invalid={Boolean(feedback?.nickname) || overLimit}
-              aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
-                setNickname(event.target.value);
-                setFeedback(undefined);
-              }} />
-            <div className="account-field-meta">
-              <small id={countId} className={overLimit ? 'account-error' : undefined}>
-                {t('{count} / {limit} characters', { count: details.count, limit: nicknameLimit })}
-              </small>
-            </div>
+        <div className="account-field">
+          <label htmlFor={usernameId}>{t('Username')}</label>
+          <input id={usernameId} ref={usernameInput} type="text" autoComplete="username" autoCapitalize="none"
+            spellCheck={false} value={username} readOnly={busy} aria-required="true"
+            aria-invalid={Boolean(feedback?.username)} aria-describedby={feedback?.username ? usernameErrorId : undefined}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setFeedback(undefined);
+            }} />
+        </div>
+        {feedback && (
+          <div className={feedback.kind === 'error' ? 'account-error' : 'account-copy'}
+            role={feedback.kind === 'error' ? 'alert' : 'status'}>
+            {feedback.nickname && <div id={nicknameErrorId}>{t(feedback.nickname)}</div>}
+            {feedback.username && <div id={usernameErrorId}>{t(feedback.username)}</div>}
+            {feedback.message && <div>{t(feedback.message)}</div>}
           </div>
-          <div className="account-field">
-            <label htmlFor={usernameId}>{t('Username')}</label>
-            <input id={usernameId} ref={usernameInput} type="text" autoComplete="username" autoCapitalize="none"
-              spellCheck={false} value={username} readOnly={busy} aria-required="true"
-              aria-invalid={Boolean(feedback?.username)} aria-describedby={feedback?.username ? usernameErrorId : undefined}
-              onChange={(event) => {
-                setUsername(event.target.value);
-                setFeedback(undefined);
-              }} />
-          </div>
-          {feedback && (
-            <div className={feedback.kind === 'error' ? 'account-error' : 'account-copy'}
-              role={feedback.kind === 'error' ? 'alert' : 'status'}>
-              {feedback.nickname && <div id={nicknameErrorId}>{t(feedback.nickname)}</div>}
-              {feedback.username && <div id={usernameErrorId}>{t(feedback.username)}</div>}
-              {feedback.message && <div>{t(feedback.message)}</div>}
-            </div>
-          )}
-          <button className="account-primary" type="submit" disabled={busy}>{t('Save changes')}</button>
-        </form>
-      </div>
-    </dialog>
+        )}
+        <button className="account-primary" type="submit" disabled={busy}>{t('Save changes')}</button>
+      </form>
+    </AccountDialog>
   );
 }
