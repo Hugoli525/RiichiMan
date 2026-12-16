@@ -179,11 +179,12 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
         <AccountSignOut signOut={auth.signOut} onDismiss={dismissDialog} onComplete={dismissDialog} />
       )}
       {dialog === 'signIn' && (
-        <AccountSignIn signIn={auth.signInWithPassword} onDismiss={dismissDialog} onComplete={() => {
-          resumeAfterSignIn.current = true;
-          dismissDialog();
-          setOpen(true);
-        }} />
+        <AccountSignIn signIn={auth.signInWithPassword} recovery={auth.passwordRecovery}
+          onDismiss={dismissDialog} onComplete={() => {
+            resumeAfterSignIn.current = true;
+            dismissDialog();
+            setOpen(true);
+          }} />
       )}
       {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
         <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft}
