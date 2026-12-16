@@ -8,11 +8,12 @@ import {
   useSyncExternalStore,
   type KeyboardEventHandler,
   type MouseEventHandler,
-  type RefObject,
 } from 'react';
 import { BrowserRouter, Link, matchPath, NavLink, Route, Routes, useLocation } from 'react-router';
 import ChinitsuPractice from './features/chinitsu-practice/ChinitsuPractice';
 import LanguageSelector from './i18n/LanguageSelector';
+import AccountControls from './features/accounts/AccountControls';
+import type { AccountAuth } from './features/accounts/account-client';
 import PracticeNavigation from './PracticeNavigation';
 import ScoreCalculator from './features/score-calculator/ScoreCalculator';
 import ScoringTables from './features/scoring-tables/ScoringTables';
@@ -27,6 +28,7 @@ const practiceTools = [
 ];
 const tools = [scoreCalculator, ...practiceTools, scoringTables, yakuReference];
 const narrowNavigation = '(max-width: 560px), (max-width: 35em)';
+const narrowAccountNavigation = '(max-width: 620px), (max-width: 38.75em)';
 
 const keepPickerFocusVisible: KeyboardEventHandler<HTMLDivElement> = ({ key, target }) => {
   if (!(target instanceof HTMLOptionElement) || !['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown'].includes(key)) return;
@@ -41,10 +43,6 @@ const keepPickerFocusVisible: KeyboardEventHandler<HTMLDivElement> = ({ key, tar
   });
 };
 
-function usesSidebar() {
-  return window.matchMedia?.(narrowNavigation).matches ?? false;
-}
-
 function isPracticePath(pathname: string) {
   return practiceTools.some(({ path }) => Boolean(matchPath(path, pathname)));
 }
@@ -58,8 +56,41 @@ function Brand({ onClick }: { onClick?: MouseEventHandler<HTMLAnchorElement> }) 
   );
 }
 
-function MobileHeader({ pathname, header }: { pathname: string; header: RefObject<HTMLElement | null> }) {
+function SiteHeader({ pathname, accountAuth }: { pathname: string; accountAuth?: AccountAuth }) {
   const { t } = useLanguage();
+  const header = useRef<HTMLElement>(null);
+  const navigationQuery = accountAuth ? narrowAccountNavigation : narrowNavigation;
+  const usesSidebar = useCallback(() => window.matchMedia?.(navigationQuery).matches ?? false, [navigationQuery]);
+  const focusAfterResize = useRef<'language' | 'navigation' | null>(null);
+  const subscribeToWidth = useCallback((onChange: () => void) => {
+    const media = window.matchMedia?.(navigationQuery);
+    function onWidthChange() {
+      const focused = document.activeElement;
+      if (focused?.closest('.language-selector')) focusAfterResize.current = 'language';
+      else if (focused?.closest('.desktop-navigation, .mobile-menu-toggle, .mobile-sidebar')) {
+        focusAfterResize.current = 'navigation';
+      }
+      onChange();
+    }
+    media?.addEventListener('change', onWidthChange);
+    return () => media?.removeEventListener('change', onWidthChange);
+  }, [navigationQuery]);
+  const compact = useSyncExternalStore(subscribeToWidth, usesSidebar);
+
+  useLayoutEffect(() => {
+    const previousFocus = focusAfterResize.current;
+    focusAfterResize.current = null;
+    if (!previousFocus) return;
+
+    const brand = header.current?.querySelector<HTMLElement>('.brand');
+    const navigationSelector = compact
+      ? '.mobile-menu-toggle'
+      : '.desktop-navigation > [aria-current="page"], .practice-navigation > [data-active="true"]';
+    const focusSelector = previousFocus === 'language' ? '.language-trigger' : navigationSelector;
+    const nextFocus = header.current?.querySelector<HTMLElement>(focusSelector) ?? brand;
+    nextFocus?.focus({ preventScroll: true });
+  }, [compact]);
+
   const [level, setLevel] = useState<'closed' | 'main' | 'practice'>('closed');
   const open = level !== 'closed';
   const menuId = useId();
@@ -67,6 +98,10 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
   const practiceButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const wasInPractice = useRef(false);
+
+  useLayoutEffect(() => {
+    setLevel('closed');
+  }, [compact, pathname]);
 
   useLayoutEffect(() => {
     const returningFromPractice = wasInPractice.current;
@@ -81,7 +116,7 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
   }
 
   const dismissOnCurrentLink: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    if (open && event.currentTarget.pathname === pathname && event.button === 0 &&
+    if (compact && open && event.currentTarget.pathname === pathname && event.button === 0 &&
         !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       dismiss();
     }
@@ -98,126 +133,89 @@ function MobileHeader({ pathname, header }: { pathname: string; header: RefObjec
   return (
     <header
       ref={header}
-      className="topbar mobile-topbar"
+      className={compact ? 'topbar mobile-topbar' : 'topbar'}
       onClick={(event) => {
-        if (open && event.target instanceof Element && event.target.closest('.language-selector')) {
+        if (compact && open && event.target instanceof Element && event.target.closest('.header-utilities')) {
           setLevel('closed');
         }
-        if (open && (event.target === event.currentTarget ||
+        if (compact && open && (event.target === event.currentTarget ||
             (event.target instanceof Element && event.target.matches('.topbar-inner')))) {
           dismiss();
         }
       }}
       onKeyDown={(event) => {
-        if (open && event.key === 'Escape') dismiss();
+        if (compact && open && event.key === 'Escape') dismiss();
       }}
       onBlur={(event) => {
-        if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+        if (compact && open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
           setLevel('closed');
         }
       }}
     >
       <div className="topbar-inner">
-        <button
-          ref={menuButton}
-          type="button"
-          className="mobile-menu-toggle"
-          aria-label={t('Menu')}
-          aria-expanded={open}
-          aria-controls={menuId}
-          onClick={(event) => {
-            event.currentTarget.focus();
-            setLevel(open ? 'closed' : 'main');
-          }}
-        >
-          <span aria-hidden="true" />
-        </button>
-        {open && <div className="navigation-backdrop" aria-hidden="true" onClick={dismiss} />}
-        <nav id={menuId} className="mobile-sidebar" aria-label={t('Main navigation')} hidden={!open}>
-          {level === 'practice' ? (
-            <>
-              <button ref={backButton} type="button" onClick={() => setLevel('main')}>{t('< Back')}</button>
-              <ul className="sidebar-practice-list">
-                {practiceTools.map((tool) => <li key={tool.path}>{sidebarLink(tool)}</li>)}
-              </ul>
-            </>
-          ) : (
-            <>
-              {sidebarLink(scoreCalculator)}
-              <button
-                ref={practiceButton}
-                type="button"
-                data-active={isPracticePath(pathname)}
-                onClick={() => setLevel('practice')}
-              >
-                {t('Practice')}
-                <span className="practice-nav-chevron" aria-hidden="true" />
-              </button>
-              {sidebarLink(scoringTables)}
-              {sidebarLink(yakuReference)}
-            </>
-          )}
-        </nav>
+        {compact && (
+          <>
+            <button
+              ref={menuButton}
+              type="button"
+              className="mobile-menu-toggle"
+              aria-label={t('Menu')}
+              aria-expanded={open}
+              aria-controls={menuId}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setLevel(open ? 'closed' : 'main');
+              }}
+            >
+              <span aria-hidden="true" />
+            </button>
+            {open && <div className="navigation-backdrop" aria-hidden="true" onClick={dismiss} />}
+            <nav id={menuId} className="mobile-sidebar" aria-label={t('Main navigation')} hidden={!open}>
+              {level === 'practice' ? (
+                <>
+                  <button ref={backButton} type="button" onClick={() => setLevel('main')}>{t('< Back')}</button>
+                  <ul className="sidebar-practice-list">
+                    {practiceTools.map((tool) => <li key={tool.path}>{sidebarLink(tool)}</li>)}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  {sidebarLink(scoreCalculator)}
+                  <button
+                    ref={practiceButton}
+                    type="button"
+                    data-active={isPracticePath(pathname)}
+                    onClick={() => setLevel('practice')}
+                  >
+                    {t('Practice')}
+                    <span className="practice-nav-chevron" aria-hidden="true" />
+                  </button>
+                  {sidebarLink(scoringTables)}
+                  {sidebarLink(yakuReference)}
+                </>
+              )}
+            </nav>
+          </>
+        )}
         <Brand onClick={dismissOnCurrentLink} />
-        <LanguageSelector />
+        {!compact && (
+          <nav className="desktop-navigation" aria-label={t('Main navigation')}>
+            <NavLink to={scoreCalculator.path} end>{t(scoreCalculator.label)}</NavLink>
+            <PracticeNavigation key={pathname} tools={practiceTools} active={isPracticePath(pathname)} />
+            <NavLink to={scoringTables.path} end>{t(scoringTables.label)}</NavLink>
+            <NavLink to={yakuReference.path} end>{t(yakuReference.label)}</NavLink>
+          </nav>
+        )}
+        <div className="header-utilities" key={pathname}>
+          {accountAuth && <AccountControls auth={accountAuth} />}
+          <LanguageSelector key={compact ? 'compact' : 'desktop'} />
+        </div>
       </div>
     </header>
   );
 }
 
-function SiteHeader({ pathname }: { pathname: string }) {
-  const { t } = useLanguage();
-  const header = useRef<HTMLElement>(null);
-  const focusAfterResize = useRef<'brand' | 'language' | 'navigation' | null>(null);
-  const subscribeToWidth = useCallback((onChange: () => void) => {
-    const media = window.matchMedia?.(narrowNavigation);
-    function onWidthChange() {
-      const focused = document.activeElement;
-      if (focused && header.current?.contains(focused)) {
-        focusAfterResize.current = focused.matches('.brand') ? 'brand'
-          : focused.closest('.language-selector') ? 'language' : 'navigation';
-      }
-      onChange();
-    }
-    media?.addEventListener('change', onWidthChange);
-    return () => media?.removeEventListener('change', onWidthChange);
-  }, []);
-  const compact = useSyncExternalStore(subscribeToWidth, usesSidebar);
-
-  useLayoutEffect(() => {
-    const previousFocus = focusAfterResize.current;
-    focusAfterResize.current = null;
-    if (!previousFocus) return;
-
-    const brand = header.current?.querySelector<HTMLElement>('.brand');
-    const navigationSelector = compact
-      ? '.mobile-menu-toggle'
-      : '.desktop-navigation > [aria-current="page"], .practice-navigation > [data-active="true"]';
-    const focusSelector = previousFocus === 'brand' ? '.brand'
-      : previousFocus === 'language' ? '.language-trigger' : navigationSelector;
-    const nextFocus = header.current?.querySelector<HTMLElement>(focusSelector) ?? brand;
-    nextFocus?.focus({ preventScroll: true });
-  }, [compact]);
-
-  if (compact) return <MobileHeader key={pathname} pathname={pathname} header={header} />;
-
-  return (
-    <header ref={header} className="topbar">
-      <div className="topbar-inner">
-        <Brand />
-        <nav className="desktop-navigation" aria-label={t('Main navigation')}>
-          <NavLink to={scoreCalculator.path} end>{t(scoreCalculator.label)}</NavLink>
-          <PracticeNavigation key={pathname} tools={practiceTools} active={isPracticePath(pathname)} />
-          <NavLink to={scoringTables.path} end>{t(scoringTables.label)}</NavLink>
-          <NavLink to={yakuReference.path} end>{t(yakuReference.label)}</NavLink>
-        </nav>
-        <LanguageSelector key={pathname} />
-      </div>
-    </header>
-  );
-}
-
-function SiteLayout() {
+function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
   const { t } = useLanguage();
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
@@ -240,7 +238,7 @@ function SiteLayout() {
       className={matchPath(scoreCalculator.path, pathname) ? 'page-shell score-calculator-page' : 'page-shell'}
       onKeyUp={keepPickerFocusVisible}
     >
-      <SiteHeader pathname={pathname} />
+      <SiteHeader pathname={pathname} accountAuth={accountAuth} />
       <main ref={main} tabIndex={-1}>
         <Routes>
           {tools.map(({ path, screen }) => <Route key={path} path={path} element={screen} />)}
@@ -255,11 +253,11 @@ function SiteLayout() {
   );
 }
 
-export default function App() {
+export default function App({ accountAuth }: { accountAuth?: AccountAuth }) {
   return (
     <LanguageProvider>
       <BrowserRouter>
-        <SiteLayout />
+        <SiteLayout accountAuth={accountAuth} />
       </BrowserRouter>
     </LanguageProvider>
   );
