@@ -21,6 +21,7 @@ async function authenticateClerkAccount(request: Request, env: AccountWorkerEnv)
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ')) return null;
   const authorizedParties = env.ACCOUNT_AUTHORIZED_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean);
+  if (authorizedParties?.length && !authorizedParties.includes(new URL(request.url).origin)) return null;
   if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY || !authorizedParties?.length) {
     throw new Error('Clerk Worker configuration is incomplete.');
   }

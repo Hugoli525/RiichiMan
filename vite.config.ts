@@ -5,8 +5,12 @@ export default defineConfig(({ command }) => {
   const isWorkersBuild = command === 'build' && process.env.WORKERS_CI === '1';
   const isProductionBuild = isWorkersBuild && process.env.WORKERS_CI_BRANCH === 'main';
 
-  if (isProductionBuild && !process.env.VITE_CLERK_PUBLISHABLE_KEY?.startsWith('pk_live_')) {
-    throw new Error('Set VITE_CLERK_PUBLISHABLE_KEY to a Clerk production publishable key in Workers Builds.');
+  if (isProductionBuild) {
+    const key = process.env.VITE_CLERK_PUBLISHABLE_KEY ?? '';
+    if (!/^pk_live_[A-Za-z0-9+/]+={0,2}$/.test(key)
+        || Buffer.from(key.slice('pk_live_'.length), 'base64').toString('utf8') !== 'clerk.riichiman.com$') {
+      throw new Error('Set VITE_CLERK_PUBLISHABLE_KEY to the Clerk production key for clerk.riichiman.com.');
+    }
   }
 
   return {

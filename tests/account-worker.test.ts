@@ -75,6 +75,18 @@ function mockClerkUsernames() {
   });
 }
 
+it('rejects an Account request on a host outside the configured origins before contacting Clerk', async () => {
+  const request = new Request('https://branch.example.test/api/account/profile', {
+    headers: { Authorization: 'Bearer test-session' },
+  });
+  const response = await createAccountWorker().fetch(request, {
+    ...localWorker.env,
+    ACCOUNT_AUTHORIZED_ORIGINS: 'https://riichiman.com',
+  });
+
+  expect(response.status).toBe(401);
+});
+
 it('renames only the verified subject and keeps the existing Account ID and Nickname', async () => {
   clerkUsernames.set('user_rename', 'eastwind');
   clerkUsernames.set('user_other_rename', 'southwind');
