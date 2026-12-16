@@ -18,3 +18,17 @@ Open [RiichiMan on the local Worker](http://127.0.0.1:8794/). In Clerk Developme
 The browser calls `/api/account/profile` with the active Clerk session token. The Worker verifies the token for the configured app origin, reads the current Username and verified primary email status from Clerk, and scopes D1 reads and writes to the verified Clerk subject. D1 stores RiichiMan's internal Account ID and Nickname. A unique Clerk subject and a single insert that ignores duplicate subjects make profile completion safe to retry.
 
 `npm test` exercises the app and the Worker HTTP handler with an isolated local D1 database. Live Clerk checks use only the isolated Development instance.
+
+## Launch Accounts on riichiman.com
+
+Use the Clerk Production instance for `riichiman.com`. Verify the DNS records in Clerk and check that the Production instance has the same sign-up, password sign-in, Username, and recovery settings as the Development instance described above.
+
+In Cloudflare Workers Builds, set the Production build variable `VITE_CLERK_PUBLISHABLE_KEY` to the Clerk Production publishable key. In the production Worker's Variables and Secrets, set `CLERK_PUBLISHABLE_KEY` to the same key and `CLERK_SECRET_KEY` to the Clerk Production secret. Store both Worker entries as secrets. The hosted branch builds serve the guest app. The localhost Accounts workflow above still uses Development keys.
+
+Confirm the `ACCOUNTS` binding points to the intended production database. Apply the existing migration from the Accounts branch before deploying the Worker.
+
+```powershell
+npm exec -- wrangler d1 migrations apply ACCOUNTS --remote --config wrangler.jsonc
+```
+
+After the production deployment, open an Account using an inbox you control. Verify that the email code arrives, the profile appears, and a Nickname edit survives reload. Sign out and verify password recovery with the same Account.
