@@ -3,11 +3,12 @@ import { useLanguage } from '../../i18n/language';
 import AccountSettings from './AccountSettings';
 import AccountSignIn from './AccountSignIn';
 import AccountSignOut from './AccountSignOut';
-import AccountSignup, { type PendingAccountProfile } from './AccountSignup';
+import AccountSignup from './AccountSignup';
+import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAccountProfile } from './account-profile-draft';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
 
-type Dialog = 'signIn' | 'signUp' | 'signOut' | { settingsSubject: string };
+type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | { settingsSubject: string };
 
 export default function AccountControls({ auth }: { auth: AccountAuth }) {
   const { t } = useLanguage();
@@ -15,14 +16,16 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
+  const resumeAfterSignIn = useRef(false);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const [pendingProfile, setPendingProfile] = useState<PendingAccountProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<{ subject: string; profile: AccountProfile } | null>(null);
-  const [profileStatus, setProfileStatus] = useState<'loading' | 'missing' | 'unavailable'>('loading');
+  const [profileLookup, setProfileLookup] = useState<{ subject: string; status: 'missing' | 'unavailable' } | null>(null);
   const { status, subject, getToken } = auth;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
-  const draft = pendingProfile?.subject === subject ? pendingProfile : null;
+  const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
+  const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -36,7 +39,7 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
   useEffect(() => {
     if (status === 'guest') setSavedProfile(null);
     setDialog((current) => {
-      if (status === 'guest' && current === 'signOut') return null;
+      if ((status === 'guest' && current === 'signOut') || (status !== 'signedIn' && current === 'setup')) return null;
       if (current && typeof current === 'object' &&
         (status !== 'signedIn' || current.settingsSubject !== subject)) return null;
       return current;
@@ -44,22 +47,46 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
   }, [status, subject]);
 
   useEffect(() => {
-    if (!open || status !== 'signedIn' || !subject || profile || draft) return;
+    if (!open) {
+      resumeAfterSignIn.current = false;
+      return;
+    }
+    if (status !== 'signedIn' || !subject) return;
+    if (profile) {
+      resumeAfterSignIn.current = false;
+      return;
+    }
+    function offerSetupAfterSignIn() {
+      if (!resumeAfterSignIn.current) return;
+      resumeAfterSignIn.current = false;
+      setOpen(false);
+      setDialog('setup');
+    }
+    if (draft) {
+      offerSetupAfterSignIn();
+      return;
+    }
     let active = true;
-    setProfileStatus('loading');
+    setProfileLookup(null);
     async function loadProfile(accountSubject: string) {
       try {
         const token = await getToken();
         if (!token) throw new Error('Session unavailable.');
         const response = await requestAccountProfile(token);
         if (response.status === 404) {
-          if (active) setProfileStatus('missing');
+          if (active) {
+            setProfileLookup({ subject: accountSubject, status: 'missing' });
+            offerSetupAfterSignIn();
+          }
           return;
         }
         const fetchedProfile = await readAccountProfile(response);
         if (active) setSavedProfile({ subject: accountSubject, profile: fetchedProfile });
       } catch {
-        if (active) setProfileStatus('unavailable');
+        if (active) {
+          resumeAfterSignIn.current = false;
+          setProfileLookup({ subject: accountSubject, status: 'unavailable' });
+        }
       }
     }
     void loadProfile(subject);
@@ -67,6 +94,7 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
   }, [open, status, subject, getToken, profile, draft]);
 
   function showDialog(next: Dialog) {
+    resumeAfterSignIn.current = false;
     setOpen(false);
     setDialog(next);
   }
@@ -123,11 +151,15 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
               {t('Account settings')}
             </button>
           </>
-        ) : draft ? (
-          <button className="account-primary" type="button" onClick={() => showDialog('signUp')}>{t('Retry setup')}</button>
+        ) : draft || profileStatus === 'missing' ? (
+          <div className="account-panel-actions">
+            <p role="status">{t('Your Account profile is incomplete.')}</p>
+            <button className="account-primary" type="button" onClick={() => showDialog('setup')}>
+              {t(draft ? 'Retry setup' : 'Finish setup')}
+            </button>
+          </div>
         ) : (
-          <p role="status">{t(profileStatus === 'loading' ? 'Loading Account…'
-            : profileStatus === 'missing' ? 'Your Account profile is incomplete.' : 'Your Account profile is unavailable.')}</p>
+          <p role="status">{t(profileStatus === 'unavailable' ? 'Your Account profile is unavailable.' : 'Loading Account…')}</p>
         ))}
         {status === 'signedIn' && (
           <div className="account-panel-actions account-profile-actions">
@@ -148,15 +180,21 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
       )}
       {dialog === 'signIn' && (
         <AccountSignIn signIn={auth.signInWithPassword} onDismiss={dismissDialog} onComplete={() => {
+          resumeAfterSignIn.current = true;
           dismissDialog();
           setOpen(true);
         }} />
       )}
-      {dialog === 'signUp' && (
-        <AccountSignup auth={auth} pendingProfile={draft} onPendingProfile={setPendingProfile}
+      {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
+        <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft}
+          setupSubject={dialog === 'setup' ? subject : undefined} onPendingProfile={(nextDraft) => {
+            setPendingProfile(nextDraft);
+            storeProfileDraft(nextDraft);
+          }}
           onDismiss={dismissDialog} onComplete={(nextProfile, accountSubject) => {
             setSavedProfile({ profile: nextProfile, subject: accountSubject });
             setPendingProfile(null);
+            clearProfileDraft(accountSubject);
             dismissDialog();
             setOpen(true);
           }} />

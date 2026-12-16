@@ -1,16 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
-import { isUsername, nicknameDetails, nicknameLimit } from './account-policy';
+import { isUsername, nicknameDetails, nicknameIssue, nicknameLimit } from './account-policy';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
-
-export interface PendingAccountProfile {
-  subject: string;
-  nickname: string;
-}
+import type { PendingAccountProfile } from './account-profile-draft';
 
 interface SignupProps {
   auth: AccountAuth;
   pendingProfile: PendingAccountProfile | null;
+  setupSubject?: string;
   onPendingProfile(draft: PendingAccountProfile): void;
   onComplete(profile: AccountProfile, subject: string): void;
   onDismiss(): void;
@@ -30,12 +27,13 @@ const formMessages: Record<string, string> = {
   rateLimited: 'Too many attempts. Wait a moment and try again.',
 };
 
-export default function AccountSignup({ auth, pendingProfile, onPendingProfile, onComplete, onDismiss }: SignupProps) {
+export default function AccountSignup({ auth, pendingProfile, setupSubject, onPendingProfile, onComplete, onDismiss }: SignupProps) {
   const { t } = useLanguage();
   const titleId = useId();
   const formId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [step, setStep] = useState<Step>(pendingProfile ? 'profile' : 'email');
+  const [step, setStep] = useState<Step>(setupSubject ? 'profile' : 'email');
+  const [confirmNickname] = useState(Boolean(setupSubject && !pendingProfile));
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [username, setUsername] = useState('');
@@ -135,12 +133,26 @@ export default function AccountSignup({ auth, pendingProfile, onPendingProfile, 
         if (!session.token) throw new Error('Session unavailable.');
         await saveProfile(draft, session.token);
       }, 'We couldn’t finish setting up your Account. Please try again.');
-    } else if (pendingProfile) {
-      const draft = pendingProfile;
+    } else {
+      let draft = pendingProfile;
+      if (confirmNickname && setupSubject) {
+        const issue = nicknameIssue(nicknameState);
+        if (issue) {
+          setFieldErrors({ nickname: issue === 'required' ? 'Enter a Nickname.'
+            : issue === 'bytes' ? 'This Nickname exceeds the 1,024-byte limit.'
+            : 'Use 32 characters or fewer for your Nickname.' });
+          focusField('nickname');
+          return;
+        }
+        draft = { subject: setupSubject, nickname: nicknameState.nickname };
+      }
+      if (!draft) return;
+      const profileDraft = draft;
       void run(async () => {
+        onPendingProfile(profileDraft);
         const token = await auth.getToken();
-        if (!token || auth.subject !== draft.subject) throw new Error('Session unavailable.');
-        await saveProfile(draft, token);
+        if (!token || auth.subject !== profileDraft.subject) throw new Error('Session unavailable.');
+        await saveProfile(profileDraft, token);
       }, 'We couldn’t finish setting up your Account. Please try again.');
     }
   }
@@ -153,8 +165,8 @@ export default function AccountSignup({ auth, pendingProfile, onPendingProfile, 
       }}>
       <div className="account-flow">
         <div className="account-dialog-heading">
-          <h2 id={titleId} tabIndex={step === 'profile' ? -1 : undefined}
-            data-account-initial={step === 'profile' ? '' : undefined}>{t(title)}</h2>
+          <h2 id={titleId} tabIndex={step === 'profile' && !confirmNickname ? -1 : undefined}
+            data-account-initial={step === 'profile' && !confirmNickname ? '' : undefined}>{t(title)}</h2>
           <button type="button" className="account-close" aria-label={t('Close')} disabled={busy} onClick={dismiss}>
             <span aria-hidden="true">×</span>
           </button>
@@ -226,13 +238,35 @@ export default function AccountSignup({ auth, pendingProfile, onPendingProfile, 
               </div>
             </>
           )}
+          {step === 'profile' && confirmNickname && (
+            <div className="account-field">
+              <label htmlFor={formId + '-nickname'}>{t('Nickname')}</label>
+              <input id={formId + '-nickname'} data-account-initial autoComplete="nickname" required value={nickname}
+                onChange={(event) => {
+                  setNickname(event.target.value);
+                  setFieldErrors({});
+                }} aria-invalid={Boolean(fieldErrors.nickname) || nicknameTooLong || nicknameState.overByteLimit}
+                aria-describedby={formId + '-nickname-hint'} />
+              <div id={formId + '-nickname-hint'} className="account-field-meta">
+                {fieldErrors.nickname && <small className="account-error">{t(fieldErrors.nickname)}</small>}
+                <small className={nicknameTooLong || nicknameState.overByteLimit ? 'account-error' : undefined}>
+                  {t('{count} / {limit} characters', { count: nicknameState.count, limit: nicknameLimit })}
+                </small>
+              </div>
+            </div>
+          )}
           {error && <p className="account-error" role="alert">{t(error)}</p>}
           {notice && <p className="account-copy" role="status">{t(notice)}</p>}
           <button className="account-primary" type="submit" disabled={busy}>
             {t(step === 'email' ? 'Send verification code' : step === 'code' ? 'Verify email'
-              : step === 'details' ? 'Create account' : 'Retry setup')}
+              : step === 'details' ? 'Create account' : confirmNickname && !error ? 'Finish setup' : 'Retry setup')}
           </button>
         </form>
+        {step === 'profile' && (
+          <button className="account-secondary" type="button" disabled={busy} onClick={dismiss}>
+            {t('Return to the tool')}
+          </button>
+        )}
         {step === 'code' && (
           <div className="account-links">
             <button type="button" className="account-text-button" disabled={busy} onClick={() => {

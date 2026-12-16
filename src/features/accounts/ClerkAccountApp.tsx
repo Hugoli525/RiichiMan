@@ -1,5 +1,6 @@
 import { ClerkProvider, useAuth, useClerk, useSignIn, useSignUp } from '@clerk/react';
 import { isClerkAPIResponseError } from '@clerk/react/errors';
+import { useCallback } from 'react';
 import App from '../../App';
 
 type SignupOperation = 'email' | 'verification' | 'details';
@@ -24,7 +25,11 @@ function checkError(result: { error: unknown }, operation: SignupOperation) {
 
 function ConnectedApp() {
   const clerk = useClerk();
-  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const getToken = useCallback(async () => {
+    const session = clerk.session;
+    return userId && session?.user.id === userId ? session.getToken() : null;
+  }, [clerk, userId]);
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
 
@@ -66,8 +71,9 @@ function ConnectedApp() {
       const subject = signUp.createdUserId;
       if (signUp.status !== 'complete' || !subject) throw new Error('Signup is incomplete.');
       checkError(await signUp.finalize(), 'details');
-      const token = await clerk.session?.getToken().catch(() => null);
-      return { subject, token: token ?? null };
+      const session = clerk.session;
+      const token = session?.user.id === subject ? await session.getToken().catch(() => null) : null;
+      return { subject, token };
     },
   }} />;
 }
