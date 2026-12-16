@@ -24,6 +24,8 @@ it('opens Account before Language on mobile and restores focus to the tool heade
   const user = userEvent.setup();
   render(<App accountAuth={{
     status: 'guest',
+    signInWithPassword: vi.fn(),
+    signOut: vi.fn(),
     beginSignup: vi.fn(),
     verifyEmailCode: vi.fn(),
     resendEmailCode: vi.fn(),
@@ -35,6 +37,7 @@ it('opens Account before Language on mobile and restores focus to the tool heade
   const language = screen.getByRole('button', { name: '語言' });
   expect(account.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await user.click(account);
+  await user.tab();
   await user.tab();
   await user.keyboard('{Enter}');
 
@@ -54,7 +57,7 @@ it('uses compact navigation where the desktop navigation and Account controls ca
     removeEventListener: () => {},
   }));
   render(<App accountAuth={{
-    status: 'guest', beginSignup: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
     finishSignup: vi.fn(), getToken: vi.fn(),
   }} />);
   expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
@@ -81,6 +84,8 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
     return <App accountAuth={{
       status: subject ? 'signedIn' : 'guest',
       subject,
+      signInWithPassword: vi.fn(),
+      signOut: vi.fn(),
       beginSignup,
       verifyEmailCode,
       resendEmailCode,

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLanguage } from '../../i18n/language';
+import AccountSignIn from './AccountSignIn';
+import AccountSignOut from './AccountSignOut';
 import AccountSignup, { type PendingAccountProfile } from './AccountSignup';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
@@ -7,8 +9,9 @@ import './accounts.css';
 export default function AccountControls({ auth }: { auth: AccountAuth }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
-  const [signingUp, setSigningUp] = useState(false);
+  const [dialog, setDialog] = useState<'signIn' | 'signUp' | 'signOut' | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const [pendingProfile, setPendingProfile] = useState<PendingAccountProfile | null>(null);
@@ -26,6 +29,13 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
     document.addEventListener('pointerdown', closeOutside);
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, [open]);
+
+  useEffect(() => {
+    if (status === 'guest') {
+      setSavedProfile(null);
+      setDialog((current) => current === 'signOut' ? null : current);
+    }
+  }, [status]);
 
   useEffect(() => {
     if (!open || status !== 'signedIn' || !subject || profile || draft) return;
@@ -50,15 +60,19 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
     return () => { active = false; };
   }, [open, status, subject, getToken, profile, draft]);
 
-  function startSignup() {
+  function showDialog(next: NonNullable<typeof dialog>) {
     setOpen(false);
-    setSigningUp(true);
+    setDialog(next);
   }
 
   function dismissDialog() {
-    setSigningUp(false);
-    trigger.current?.focus({ preventScroll: true });
+    setDialog(null);
   }
+
+  useEffect(() => {
+    if (dialog === null && returnFocus.current) trigger.current?.focus({ preventScroll: true });
+    returnFocus.current = dialog !== null;
+  }, [dialog]);
 
   return (
     <div ref={control} className="account-control"
@@ -85,7 +99,12 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
       <section id={panelId} className="account-panel" aria-label={t('Account')} hidden={!open}>
         <h2>{t('Account')}</h2>
         {status === 'guest' && (
-          <button className="account-primary" type="button" onClick={startSignup}>{t('Create an account')}</button>
+          <div className="account-panel-actions">
+            <button className="account-primary" type="button" onClick={() => showDialog('signIn')}>{t('Sign in')}</button>
+            <button className="account-secondary" type="button" onClick={() => showDialog('signUp')}>
+              {t('Create an account')}
+            </button>
+          </div>
         )}
         {status === 'loading' && <p role="status">{t('Loading Account…')}</p>}
         {status === 'signedIn' && (profile ? (
@@ -94,13 +113,29 @@ export default function AccountControls({ auth }: { auth: AccountAuth }) {
             <div><dt>{t('Username')}</dt><dd><bdi>{profile.username}</bdi></dd></div>
           </dl>
         ) : draft ? (
-          <button className="account-primary" type="button" onClick={startSignup}>{t('Retry setup')}</button>
+          <button className="account-primary" type="button" onClick={() => showDialog('signUp')}>{t('Retry setup')}</button>
         ) : (
           <p role="status">{t(profileStatus === 'loading' ? 'Loading Account…'
             : profileStatus === 'missing' ? 'Your Account profile is incomplete.' : 'Your Account profile is unavailable.')}</p>
         ))}
+        {status === 'signedIn' && (
+          <div className="account-panel-actions account-profile-actions">
+            <button className="account-secondary" type="button" onClick={() => showDialog('signOut')}>
+              {t('Sign out')}
+            </button>
+          </div>
+        )}
       </section>
-      {signingUp && (
+      {dialog === 'signOut' && (
+        <AccountSignOut signOut={auth.signOut} onDismiss={dismissDialog} onComplete={dismissDialog} />
+      )}
+      {dialog === 'signIn' && (
+        <AccountSignIn signIn={auth.signInWithPassword} onDismiss={dismissDialog} onComplete={() => {
+          dismissDialog();
+          setOpen(true);
+        }} />
+      )}
+      {dialog === 'signUp' && (
         <AccountSignup auth={auth} pendingProfile={draft} onPendingProfile={setPendingProfile}
           onDismiss={dismissDialog} onComplete={(nextProfile, accountSubject) => {
             setSavedProfile({ profile: nextProfile, subject: accountSubject });

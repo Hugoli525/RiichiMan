@@ -1,6 +1,6 @@
 # Run Accounts locally
 
-Use the Clerk Development instance. In Clerk, require a verified email address, a Username, and a password. Enable email verification by code during sign-up. Set Username length to 4–32 and allow all-digit Usernames. Production's Wrangler configuration remains independent of this local setup.
+Use the Clerk Development instance. In Clerk, require a verified email address, a Username, and a password. Enable email verification by code during sign-up. Set Username length to 4–32 and allow all-digit Usernames. Allow password sign-in with either Username or email address, and disable standalone email-code sign-in. Turn off Device Trust and disable delivery of the **New device sign-in** email template separately. Email verification by code remains enabled for sign-up. Production's Wrangler configuration remains independent of this local setup.
 
 Install the dependencies with `npm ci`. In an ignored file named `.env.clerk.local` at the repository root, set `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` to the matching Development keys from Clerk. Vite only receives the publishable key.
 

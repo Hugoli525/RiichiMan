@@ -1,6 +1,8 @@
 export interface AccountAuth {
   status: 'loading' | 'guest' | 'signedIn';
   subject?: string;
+  signInWithPassword(identifier: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
   beginSignup(email: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;
   resendEmailCode(): Promise<void>;

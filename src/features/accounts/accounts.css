@@ -89,21 +89,44 @@ body:has(.account-dialog[open]) {
   font-size: 1rem;
   font-weight: 400;
 }
-.account-primary {
+.account-panel-actions {
+  display: grid;
+  gap: 8px;
+}
+.account-profile-actions {
+  margin-block-start: 14px;
+}
+.account-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.account-primary,
+.account-secondary {
   width: 100%;
   min-height: 44px;
   padding: 7px 12px;
   border: 1px solid var(--green);
   border-radius: 5px;
-  background: var(--green);
-  color: var(--paper);
   font-weight: 650;
   cursor: pointer;
+}
+.account-primary {
+  background: var(--green);
+  color: var(--paper);
+}
+.account-secondary {
+  background: var(--paper);
+  color: var(--green);
+}
+.account-secondary:hover {
+  background: var(--nav-highlight);
 }
 .account-primary:hover {
   background: #0b473f;
 }
 .account-primary:disabled,
+.account-secondary:disabled,
 .account-close:disabled,
 .account-text-button:disabled {
   opacity: 0.65;

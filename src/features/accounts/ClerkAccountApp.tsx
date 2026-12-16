@@ -1,4 +1,4 @@
-import { ClerkProvider, useAuth, useClerk, useSignUp } from '@clerk/react';
+import { ClerkProvider, useAuth, useClerk, useSignIn, useSignUp } from '@clerk/react';
 import { isClerkAPIResponseError } from '@clerk/react/errors';
 import App from '../../App';
 
@@ -25,12 +25,30 @@ function checkError(result: { error: unknown }, operation: SignupOperation) {
 function ConnectedApp() {
   const clerk = useClerk();
   const { getToken, isLoaded, isSignedIn, userId } = useAuth();
+  const { signIn } = useSignIn();
   const { signUp } = useSignUp();
 
   return <App accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
     getToken,
+    async signInWithPassword(identifier, password) {
+      const { error } = await signIn.password({ identifier, password });
+      if (isClerkAPIResponseError(error)) {
+        if (error.status === 429) throw new Error('rateLimited');
+        if (error.errors.some(({ code }) => code === 'form_identifier_not_found' ||
+          code === 'form_password_incorrect' || code === 'form_identifier_invalid')) {
+          throw new Error('invalidCredentials');
+        }
+      }
+      if (error) throw error;
+      if (signIn.status !== 'complete') throw new Error('Sign-in is incomplete.');
+      const result = await signIn.finalize();
+      if (result.error) throw result.error;
+    },
+    async signOut() {
+      await clerk.signOut(() => {});
+    },
     async beginSignup(email) {
       checkError(await signUp.reset(), 'email');
       checkError(await signUp.create({ emailAddress: email }), 'email');
