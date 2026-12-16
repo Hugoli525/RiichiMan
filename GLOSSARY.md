@@ -1,6 +1,6 @@
 # RiichiMan
 
-Terms for Japanese mahjong hand-building, scoring, and practice.
+Terms for Japanese mahjong hand-building, scoring, practice, and RiichiMan accounts.
 
 ## Tiles
 
@@ -84,3 +84,24 @@ Copies of a **Tile identity** that are unaccounted for among the tiles a player 
 
 **Best discard**:
 A discard that leaves a hand in **Tenpai** with the highest total of **Remaining copies** across its **Waits**. Multiple discards can share the highest total.
+
+## Accounts
+
+**Account**:
+A player's registered identity on RiichiMan. The player can sign in with their password and either their **Username** or verified email address, even on an unrecognized browser.
+
+**Username**:
+The required, unique, case-insensitive sign-in name a player chooses, displayed in lowercase and made up of 4–32 English letters, digits, hyphens, or underscores (all-digit names are allowed). A player can change it while keeping the same **Account ID**, and the previous name immediately becomes available to other players.
+_Avoid_: user ID, account ID
+
+**Nickname**:
+The required display name for an **Account** contains 1–32 Unicode extended grapheme clusters after trimming surrounding whitespace and can use any writing system, be shared by multiple **Accounts**, and change independently of the **Username**. If the player leaves it blank at sign-up, it defaults to the **Username** as typed, including capitalization.
+
+**Account ID**:
+The stable internal identifier RiichiMan assigns to an **Account**.
+
+**Email verification**:
+Confirmation that a player can receive messages at the email address supplied for their **Account**. During sign-up, the player enters their email address and confirms the code sent to it before reaching the screen for their **Username**, optional **Nickname**, and password.
+
+**Guest**:
+A visitor using RiichiMan without signing in.
