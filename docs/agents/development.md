@@ -13,7 +13,7 @@
 Use the GitHub spec and tickets to hand off approved UI decisions. Keep this convention in RiichiMan and use the Matt Pocock skills as shipped.
 
 - Preserve the approved prototype or exported visual references outside the production branch. Link the exact revision or a stable attachment in the spec. Carry the same link into each ticket that implements or reviews the affected screens.
-- Write the approved controls, navigation, placement, user-facing copy, responsive behavior, and feedback states as acceptance criteria someone can verify. Record any explicitly agreed deviation alongside the design decision it changes.
+- Turn the approved controls, navigation, placement, user-facing copy, responsive behavior, and feedback states into verifiable acceptance criteria in the relevant tickets. Record any explicitly agreed deviation alongside the design decision it changes.
 - Use the prototype as a design reference and follow RiichiMan’s development conventions when writing production code.
 
 For Accounts, an acceptance criterion could read “In the **Sign in** dialog, show **New to RiichiMan?** and a **Create an account** link in the footer below **Forgot password?**. Activating the link opens sign-up in the dialog.” [Approved Layout A prototype](https://github.com/Hugoli525/RiichiMan/blob/aab5ca17288a236b0ba79edfa4c9c409c094be78/design/riichiman-account-prototypes.html#L345-L352).
