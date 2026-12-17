@@ -43,7 +43,7 @@ it('edits a Nickname from Account settings and shows the confirmed profile in th
   const { user, account, dialog, settings } = await openSettings();
   const nickname = settings.getByRole('textbox', { name: 'Nickname' });
   expect(nickname).toHaveValue('東風');
-  expect(nickname).toHaveFocus();
+  expect(settings.getByRole('textbox', { name: 'Username' })).toHaveFocus();
 
   fireEvent.change(nickname, { target: { value: '  白龍  ' } });
   await user.click(settings.getByRole('button', { name: 'Save changes' }));
@@ -97,16 +97,16 @@ it('shows simultaneous field errors for a taken Username and an invalid Nickname
   fireEvent.change(nickname, { target: { value: '　' } });
   fireEvent.change(username, { target: { value: '東風' } });
   await user.click(save);
-  expect(settings.getByRole('alert')).toHaveTextContent('Use 4–32 English letters, digits, hyphens, or underscores.');
+  expect(settings.getByRole('alert')).toHaveTextContent('Use 4–32 English letters, digits, hyphens, or underscores for your Username.');
   expect(settings.getByRole('alert')).toHaveTextContent('Enter a Nickname.');
   expect(fetchProfile.mock.calls.filter(([, request]) => request?.method === 'PATCH')).toHaveLength(0);
 
   fireEvent.change(username, { target: { value: 'South-Wind' } });
   await user.click(save);
-  expect(await settings.findByText('This Username is already taken.')).toBeVisible();
+  expect(await settings.findByText('That Username is taken. Choose another.')).toBeVisible();
   expect(settings.getByRole('alert')).toHaveTextContent('Enter a Nickname.');
-  expect(username).toHaveAccessibleDescription('This Username is already taken.');
-  expect(nickname).toHaveAccessibleDescription('0 / 32 characters Enter a Nickname.');
+  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, hyphens, or underscores. That Username is taken. Choose another.');
+  expect(nickname).toHaveAccessibleDescription('Your display name can use any writing system. 0 / 32 characters Enter a Nickname.');
   expect(username).toHaveValue('South-Wind');
   expect(nickname).toHaveValue('　');
 });
@@ -159,8 +159,8 @@ it('counts trimmed graphemes and rejects empty, overlength, and oversized Nickna
 
   for (const [draft, count, error] of [
     ['　 ', '0 / 32 characters', 'Enter a Nickname.'],
-    [graphemes + '風', '33 / 32 characters', 'Use 32 characters or fewer for your Nickname.'],
-    [byteLimit + '́', '1 / 32 characters', 'This Nickname exceeds the 1,024-byte limit.'],
+    [graphemes + '風', 'Over 32 characters', 'Shorten your Nickname to 32 characters or fewer.'],
+    [byteLimit + '́', '1 / 32 characters', 'This Nickname exceeds the storage limit. Try a shorter Nickname.'],
   ]) {
     fireEvent.change(nickname, { target: { value: draft } });
     expect(settings.getByText(count)).toBeVisible();

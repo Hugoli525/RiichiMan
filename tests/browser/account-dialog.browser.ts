@@ -36,7 +36,7 @@ test('keeps the Account dialog centered, scrollable, and focused across viewport
 
   await page.setViewportSize({ width: 390, height: 180 });
   await expectCentered(dialog);
-  const submit = dialog.getByRole('button', { name: 'Send verification code' });
+  const submit = dialog.getByRole('button', { name: 'Send code' });
   await expect(submit).not.toBeInViewport({ ratio: 1 });
   const pageScroll = await page.evaluate(() => window.scrollY);
   await dialog.hover();

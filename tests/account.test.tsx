@@ -64,6 +64,30 @@ it('uses compact navigation where the desktop navigation and Account controls ca
   expect(screen.getByRole('button', { name: 'Account' })).toBeVisible();
 });
 
+it('opens sign-up from the footer inside the Sign in dialog', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const user = userEvent.setup();
+  render(<App accountAuth={{
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
+    verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  const signin = within(screen.getByRole('dialog', { name: 'Sign in' }));
+  expect(signin.getByText('New to RiichiMan?')).toBeVisible();
+  await user.click(signin.getByRole('button', { name: 'Create an account' }));
+
+  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  expect(signup.getByRole('textbox', { name: 'Email address' })).toHaveFocus();
+  await user.click(signup.getByRole('button', { name: 'Sign in' }));
+  const returned = within(screen.getByRole('dialog', { name: 'Sign in' }));
+  expect(returned.getByRole('textbox', { name: 'Username or email' })).toHaveFocus();
+  await user.click(returned.getByRole('button', { name: 'Close' }));
+  expect(account).toHaveFocus();
+});
+
 it('keeps an edited Account dialog open and focused when the header becomes compact', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   const media = Object.assign(new EventTarget(), { matches: false });
@@ -107,14 +131,14 @@ it('shows the submitted email when the address is edited while a code is being s
   await user.click(screen.getByRole('button', { name: 'Create an account' }));
   const email = screen.getByRole('textbox', { name: 'Email address' });
   await user.type(email, 'submitted@example.com');
-  await user.click(screen.getByRole('button', { name: 'Send verification code' }));
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
   expect(beginSignup).toHaveBeenCalledWith('submitted@example.com');
   fireEvent.change(email, { target: { value: 'edited@example.com' } });
 
   finishSending();
 
-  const dialog = within(await screen.findByRole('dialog', { name: 'Verify your email' }));
-  expect(dialog.getByText('Enter the code sent to submitted@example.com.')).toBeVisible();
+  const dialog = within(await screen.findByRole('dialog', { name: 'Check your email' }));
+  expect(dialog.getByText('Enter the code sent to', { exact: false })).toHaveTextContent('Enter the code sent to submitted@example.com.');
 });
 
 it('verifies the current email first, keeps the drafts on a Username collision, and returns to the same hand', async () => {
@@ -159,26 +183,32 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   const dialog = within(screen.getByRole('dialog', { name: 'Create an account' }));
 
   await user.type(dialog.getByLabelText('Email address'), 'old@example.com');
-  await user.click(dialog.getByRole('button', { name: 'Send verification code' }));
+  await user.click(dialog.getByRole('button', { name: 'Send code' }));
   await user.click(dialog.getByRole('button', { name: 'Resend code' }));
   expect(resendEmailCode).toHaveBeenCalledOnce();
   await user.click(dialog.getByRole('button', { name: 'Change email' }));
   await user.clear(dialog.getByLabelText('Email address'));
   await user.type(dialog.getByLabelText('Email address'), 'new@example.com');
-  await user.click(dialog.getByRole('button', { name: 'Send verification code' }));
+  await user.click(dialog.getByRole('button', { name: 'Send code' }));
   expect(beginSignup.mock.calls).toEqual([['old@example.com'], ['new@example.com']]);
   expect(dialog.queryByLabelText('Username')).toBeNull();
   await user.type(dialog.getByLabelText('Verification code'), '424242');
-  await user.click(dialog.getByRole('button', { name: 'Verify email' }));
+  await user.click(dialog.getByRole('button', { name: 'Verify code' }));
   expect(verifyEmailCode).toHaveBeenCalledWith('424242');
 
   await user.type(dialog.getByLabelText('Username'), 'Taken_Name');
-  await user.type(dialog.getByLabelText('Nickname'), '  東é👩‍👩‍👧‍👦  ');
+  await user.type(dialog.getByLabelText('Nickname (optional)'), '  東é👩‍👩‍👧‍👦  ');
   expect(dialog.getByText('3 / 32 characters')).toBeVisible();
+  expect(dialog.getByLabelText('Password')).toHaveAccessibleDescription('At least 15 characters.');
+  await user.type(dialog.getByLabelText('Password'), 'too-short');
+  await user.click(dialog.getByRole('button', { name: 'Create account' }));
+  expect(dialog.getByRole('alert')).toHaveTextContent('At least 15 characters.');
+  expect(finishSignup).not.toHaveBeenCalled();
+  await user.clear(dialog.getByLabelText('Password'));
   await user.type(dialog.getByLabelText('Password'), 'example-password-1');
   await user.click(dialog.getByRole('button', { name: 'Create account' }));
-  expect(await dialog.findByText('This Username is already taken.')).toBeVisible();
-  expect(dialog.getByLabelText('Nickname')).toHaveValue('  東é👩‍👩‍👧‍👦  ');
+  expect(await dialog.findByText('That Username is taken. Choose another.')).toBeVisible();
+  expect(dialog.getByLabelText('Nickname (optional)')).toHaveValue('  東é👩‍👩‍👧‍👦  ');
   expect(dialog.getByLabelText('Password')).toHaveValue('example-password-1');
   expect(finishSignup).toHaveBeenCalledWith('taken_name', 'example-password-1');
 

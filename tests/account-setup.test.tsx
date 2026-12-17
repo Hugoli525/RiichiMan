@@ -80,16 +80,16 @@ async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed'
   await user.click(screen.getByRole('button', { name: 'Create an account' }));
   const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
   await user.type(signup.getByLabelText('Email address'), 'east@example.com');
-  await user.click(signup.getByRole('button', { name: 'Send verification code' }));
+  await user.click(signup.getByRole('button', { name: 'Send code' }));
   await user.type(signup.getByLabelText('Verification code'), '424242');
-  await user.click(signup.getByRole('button', { name: 'Verify email' }));
+  await user.click(signup.getByRole('button', { name: 'Verify code' }));
   await user.type(signup.getByLabelText('Username'), 'East-WIND');
   await user.type(signup.getByLabelText('Password'), 'example-password-1');
   await user.click(signup.getByRole('button', { name: 'Create account' }));
 
-  expect(await signup.findByRole('alert')).toHaveTextContent('We couldn’t finish setting up your Account.');
+  expect(await signup.findByRole('alert')).toHaveTextContent('Your email is verified. We couldn’t save your account details.');
   expect(signup.getByRole('button', { name: 'Retry setup' })).toBeEnabled();
-  await user.click(signup.getByRole('button', { name: 'Return to the tool' }));
+  await user.click(signup.getByRole('button', { name: 'Back to calculator' }));
   expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
 
   initialView.unmount();
@@ -101,7 +101,7 @@ async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed'
 it('keeps the hand after a failed write and retries the original default Nickname from Account after reload', async () => {
   const { user, panel, finishSignup, verifyEmailCode } = await signUpWithInterruptedProfileResponse('failed');
   await user.click(await panel.findByRole('button', { name: 'Retry setup' }));
-  const resume = within(screen.getByRole('dialog', { name: 'Finish setting up your Account' }));
+  const resume = within(screen.getByRole('dialog', { name: 'Finish setting up your account' }));
   await user.click(resume.getByRole('button', { name: 'Retry setup' }));
 
   expect(await panel.findByText('East-WIND')).toBeVisible();
@@ -125,7 +125,7 @@ it('offers the saved setup draft when the profile lookup is unavailable', async 
 
   expect(await panel.findByText('Your Account profile is unavailable.')).toBeVisible();
   await user.click(panel.getByRole('button', { name: 'Retry setup' }));
-  const resume = within(screen.getByRole('dialog', { name: 'Finish setting up your Account' }));
+  const resume = within(screen.getByRole('dialog', { name: 'Finish setting up your account' }));
   await user.click(resume.getByRole('button', { name: 'Retry setup' }));
 
   expect(await panel.findByText('East-WIND')).toBeVisible();
@@ -167,7 +167,7 @@ it('asks for a Nickname after sign-in if the profile and draft are missing', asy
   await user.type(signIn.getByLabelText('Password'), 'example-password-1');
   await user.click(signIn.getByRole('button', { name: 'Sign in' }));
 
-  const resume = within(await screen.findByRole('dialog', { name: 'Finish setting up your Account' }));
+  const resume = within(await screen.findByRole('dialog', { name: 'Finish setting up your account' }));
   const nickname = resume.getByRole('textbox', { name: 'Nickname' });
   expect(nickname).toHaveFocus();
   await user.type(nickname, '　');

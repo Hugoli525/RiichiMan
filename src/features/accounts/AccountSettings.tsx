@@ -1,6 +1,9 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { isUsername, nicknameDetails, nicknameIssue, nicknameLimit } from './account-policy';
-import AccountDialog from './AccountDialog';
+import {
+  isUsername, nicknameDetails, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
+  usernameFormatError, usernameHint, usernameTakenError,
+} from './account-policy';
+import AccountDialog, { AccountFormActions } from './AccountDialog';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
@@ -13,15 +16,14 @@ interface SettingsProps {
 
 const nicknameErrors = {
   required: 'Enter a Nickname.',
-  length: 'Use 32 characters or fewer for your Nickname.',
-  bytes: 'This Nickname exceeds the 1,024-byte limit.',
+  length: nicknameLengthError,
+  bytes: nicknameStorageError,
 };
 
-const invalidUsername = 'Use 4–32 English letters, digits, hyphens, or underscores.';
 const invalidNickname = 'Enter a Nickname of 1–32 characters within the 1,024-byte limit.';
 
 interface SaveFeedback {
-  kind: 'success' | 'error';
+  kind?: 'success' | 'error';
   username?: string;
   nickname?: string;
   message?: string;
@@ -56,7 +58,7 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
     const candidate = username.toLowerCase();
     const editsUsername = candidate !== profile.username;
     const editsNickname = details.nickname !== profile.nickname;
-    const usernameError = isUsername(username) ? undefined : invalidUsername;
+    const usernameError = isUsername(username) ? undefined : usernameFormatError;
     const nicknameError = issue && nicknameErrors[issue];
     if (usernameError || (nicknameError && !editsUsername)) {
       showErrors({ username: usernameError, nickname: nicknameError });
@@ -65,6 +67,7 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
     if (!editsUsername && !editsNickname) {
       setUsername(profile.username);
       setNickname(profile.nickname);
+      setFeedback({ message: 'Your account details are up to date.' });
       return;
     }
     setBusy(true);
@@ -78,8 +81,8 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
       const response = await updateAccountProfile(token, changes);
       if (response.status === 422) {
         const rejected = await response.json() as { error?: string; fieldErrors?: Partial<AccountProfile> };
-        const remoteUsernameError = rejected.fieldErrors?.username === 'usernameTaken' ? 'This Username is already taken.'
-          : rejected.fieldErrors?.username === 'usernameInvalid' ? invalidUsername : undefined;
+        const remoteUsernameError = rejected.fieldErrors?.username === 'usernameTaken' ? usernameTakenError
+          : rejected.fieldErrors?.username === 'usernameInvalid' ? usernameFormatError : undefined;
         const remoteNicknameError = rejected.error === 'nicknameInvalid' || rejected.fieldErrors?.nickname === 'nicknameInvalid'
           ? invalidNickname : undefined;
         if (remoteUsernameError || remoteNicknameError || nicknameError) {
@@ -101,8 +104,8 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
       onProfileSaved(confirmedProfile);
       setUsername(confirmedProfile.username);
       setNickname(confirmedProfile.nickname);
-      const message = editsUsername && editsNickname ? 'Username and Nickname updated'
-        : editsUsername ? 'Username updated' : 'Nickname updated';
+      const message = editsUsername && editsNickname ? 'Username and Nickname updated.'
+        : editsUsername ? 'Username updated.' : 'Nickname updated.';
       setFeedback({ kind: 'success', message });
     } catch {
       showErrors({ nickname: nicknameError, message: editsUsername ? 'We couldn’t save your Username right now. Please try again later.'
@@ -116,38 +119,38 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
     <AccountDialog title="Account settings" busy={busy} onDismiss={onDismiss}>
       <form className="account-form" onSubmit={submit} aria-busy={busy}>
         <div className="account-field">
+          <label htmlFor={usernameId}>{t('Username')}</label>
+          <input id={usernameId} ref={usernameInput} data-account-initial type="text" autoComplete="username" autoCapitalize="none"
+            spellCheck={false} value={username} readOnly={busy} aria-required="true"
+            aria-invalid={Boolean(feedback?.username)}
+            aria-describedby={feedback?.username ? `${usernameId}-hint ${usernameErrorId}` : `${usernameId}-hint`}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setFeedback((previous) => previous?.nickname ? { kind: 'error', nickname: previous.nickname } : undefined);
+            }} />
+          <small id={usernameId + '-hint'}>{t(usernameHint)}</small>
+        </div>
+        <div className="account-field">
           <label htmlFor={nicknameId}>{t('Nickname')}</label>
-          <input id={nicknameId} ref={nicknameInput} data-account-initial type="text" autoComplete="nickname" dir="auto"
+          <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
             value={nickname} readOnly={busy} aria-required="true" aria-invalid={Boolean(feedback?.nickname) || overLimit}
             aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
               setNickname(event.target.value);
-              setFeedback(undefined);
+              setFeedback((previous) => previous?.username ? { kind: 'error', username: previous.username } : undefined);
             }} />
-          <div className="account-field-meta">
-            <small id={countId} className={overLimit ? 'account-error' : undefined}>
-              {t('{count} / {limit} characters', { count: details.count, limit: nicknameLimit })}
+          <div id={countId} className="account-field-meta">
+            <small>{t('Your display name can use any writing system.')}</small>
+            <small className="account-count" data-over-limit={overLimit}>
+              {issue === 'length' ? t('Over {limit} characters', { limit: nicknameLimit })
+                : t('{count} / {limit} characters', { count: details.count, limit: nicknameLimit })}
             </small>
           </div>
         </div>
-        <div className="account-field">
-          <label htmlFor={usernameId}>{t('Username')}</label>
-          <input id={usernameId} ref={usernameInput} type="text" autoComplete="username" autoCapitalize="none"
-            spellCheck={false} value={username} readOnly={busy} aria-required="true"
-            aria-invalid={Boolean(feedback?.username)} aria-describedby={feedback?.username ? usernameErrorId : undefined}
-            onChange={(event) => {
-              setUsername(event.target.value);
-              setFeedback(undefined);
-            }} />
-        </div>
-        {feedback && (
-          <div className={feedback.kind === 'error' ? 'account-error' : 'account-copy'}
-            role={feedback.kind === 'error' ? 'alert' : 'status'}>
-            {feedback.nickname && <div id={nicknameErrorId}>{t(feedback.nickname)}</div>}
-            {feedback.username && <div id={usernameErrorId}>{t(feedback.username)}</div>}
-            {feedback.message && <div>{t(feedback.message)}</div>}
-          </div>
-        )}
-        <button className="account-primary" type="submit" disabled={busy}>{t('Save changes')}</button>
+        <AccountFormActions busy={busy} submit="Save changes" kind={feedback?.kind}>
+          {feedback?.username && <p id={usernameErrorId}>{t(feedback.username)}</p>}
+          {feedback?.nickname && <p id={nicknameErrorId}>{t(feedback.nickname)}</p>}
+          {feedback?.message && <p>{t(feedback.message)}</p>}
+        </AccountFormActions>
       </form>
     </AccountDialog>
   );
