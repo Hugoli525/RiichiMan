@@ -212,10 +212,9 @@ function SiteHeader({ pathname, accountAuth, onAccountNotice }: {
             <NavLink to={yakuReference.path} end>{t(yakuReference.label)}</NavLink>
           </nav>
         )}
-        <div className="header-utilities" key={pathname}>
-          {accountAuth && <AccountControls auth={accountAuth} onNotice={onAccountNotice}
-            onCalculator={Boolean(matchPath(scoreCalculator.path, pathname))} />}
-          <LanguageSelector key={compact ? 'compact' : 'desktop'} />
+        <div className="header-utilities">
+          {accountAuth && <AccountControls auth={accountAuth} onNotice={onAccountNotice} pathname={pathname} />}
+          <LanguageSelector key={`${pathname}:${compact}`} />
         </div>
       </div>
     </header>

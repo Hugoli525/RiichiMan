@@ -138,7 +138,8 @@ it('shows the submitted email when the address is edited while a code is being s
   finishSending();
 
   const dialog = within(await screen.findByRole('dialog', { name: 'Check your email' }));
-  expect(dialog.getByText('Enter the code sent to', { exact: false })).toHaveTextContent('Enter the code sent to submitted@example.com.');
+  expect(dialog.getByRole('textbox', { name: 'Verification code' }))
+    .toHaveAccessibleDescription(/^Enter the code sent to submitted@example\.com\s*\.$/);
 });
 
 it('verifies the current email first, keeps the drafts on a Username collision, and returns to the same hand', async () => {
@@ -148,6 +149,7 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   const resendEmailCode = vi.fn().mockResolvedValue(undefined);
   const finishSignup = vi.fn()
     .mockRejectedValueOnce(new Error('usernameTaken'))
+    .mockRejectedValueOnce(new Error('Clerk temporarily unavailable'))
     .mockResolvedValue({ subject: 'user_riichi', token: 'account-session' });
   const getToken = vi.fn().mockResolvedValue(null);
   const profileRequest = vi.fn(async (_url: string, request: RequestInit) => {
@@ -214,6 +216,9 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
 
   await user.clear(dialog.getByLabelText('Username'));
   await user.type(dialog.getByLabelText('Username'), '1234');
+  await user.click(dialog.getByRole('button', { name: 'Create account' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent('We couldn’t create your account. Please try again.');
+  expect(dialog.getByLabelText('Password')).toHaveValue('example-password-1');
   await user.click(dialog.getByRole('button', { name: 'Create account' }));
 
   const profile = within(await screen.findByRole('region', { name: 'Account' }));

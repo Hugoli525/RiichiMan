@@ -26,7 +26,7 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
   useLayoutEffect(() => {
     if (!dialog.current) return;
     dialog.current.scrollTop = 0;
-    dialog.current.querySelector<HTMLElement>('[data-account-initial]')?.focus({ preventScroll: true });
+    dialog.current.querySelector<HTMLElement>('[data-account-initial]')?.focus();
   }, [focusKey, focusHeading]);
 
   function dismiss() {

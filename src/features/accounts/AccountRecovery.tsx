@@ -94,7 +94,11 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
   }
 
   const description = step === 'email' ? t('Enter the verified email address for your account.')
-    : step === 'code' && <AccountEmailCopy template="If {email} belongs to an account, we’ll send a code there." email={email} />;
+    : step === 'code' && (
+      <span id={id + '-destination'}>
+        <AccountEmailCopy template="If {email} belongs to an account, we’ll send a code there." email={email} />
+      </span>
+    );
 
   return (
     <AccountDialog title={screen.title} step={screen.step} description={description}
@@ -113,6 +117,7 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
             }}
             aria-invalid={Boolean(error?.field)}
             aria-describedby={[
+              step === 'code' && id + '-destination',
               step === 'password' && id + '-hint',
               error?.field && id + '-error',
             ].filter(Boolean).join(' ') || undefined} />

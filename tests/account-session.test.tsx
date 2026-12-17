@@ -13,6 +13,7 @@ Object.assign(HTMLDialogElement.prototype, {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 
 type SessionStatus = 'guest' | 'signedIn';
@@ -99,6 +100,25 @@ it('focuses Cancel first, keeps the session on cancel, and preserves the hand wh
   expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
 });
 
+it('confirms sign-in even while the Account profile is loading', async () => {
+  const { user, account } = renderTool();
+  let resolveProfile!: (response: Response) => void;
+  const profileRequest = new Promise<Response>((resolve) => { resolveProfile = resolve; });
+  vi.stubGlobal('fetch', () => profileRequest);
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Sign in' }));
+  await user.type(dialog.getByLabelText('Username or email'), returningPlayer.username);
+  await user.type(dialog.getByLabelText('Password'), 'returning-player-password');
+  await user.click(dialog.getByRole('button', { name: 'Sign in' }));
+
+  expect(screen.getByText('Loading Account…')).toBeVisible();
+  expect(screen.getByText('You’re signed in.')).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(screen.getByText('You’re signed in.')).toBeVisible();
+  resolveProfile(Response.json(returningPlayer));
+});
+
 it('keeps the hand usable as a Guest after expiry and shows the current profile when the player signs in again', async () => {
   const { user, account, changeSession } = renderTool('signedIn');
   await user.click(account);
@@ -146,4 +166,20 @@ it.each(['East_Wind', 'player@example.com'])('opens the existing Account without
   expect(account).toHaveFocus();
   expect(window.location.pathname).toBe('/');
   expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+});
+
+it('restores Account focus on expiry and retains the expiry prompt when switching tools', async () => {
+  const { user, account, changeSession } = renderTool('signedIn');
+  await user.click(account);
+  const settings = await screen.findByRole('button', { name: 'Account settings' });
+  await user.tab();
+  expect(settings).toHaveFocus();
+
+  act(() => changeSession('guest'));
+  expect(account).toHaveFocus();
+  expect(screen.queryByRole('region', { name: 'Account' })).toBeNull();
+
+  await user.click(screen.getByRole('link', { name: 'Yaku' }));
+  await user.click(account);
+  expect(screen.getByText('Your session ended. Sign in again when you’re ready.')).toBeVisible();
 });

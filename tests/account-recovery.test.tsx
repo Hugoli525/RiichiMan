@@ -84,9 +84,9 @@ it('opens recovery in the Account dialog and gives a neutral code confirmation',
   await user.type(email, verifiedEmail);
   await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
 
-  expect(recovery.getByText(verifiedEmail).parentElement?.parentElement)
-    .toHaveTextContent('If player@example.com belongs to an account, we’ll send a code there.');
-  expect(recovery.getByRole('textbox', { name: 'Verification code' })).toHaveFocus();
+  const code = recovery.getByRole('textbox', { name: 'Verification code' });
+  expect(code).toHaveAccessibleDescription('If player@example.com belongs to an account, we’ll send a code there.');
+  expect(code).toHaveFocus();
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
 });
 
@@ -96,8 +96,8 @@ it('lets a player change the email, resend the code, and retry an incorrect code
   const email = recovery.getByRole('textbox', { name: 'Email address' });
   await user.type(email, 'missing@example.com');
   await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
-  expect(recovery.getByText('missing@example.com').parentElement?.parentElement)
-    .toHaveTextContent('If missing@example.com belongs to an account, we’ll send a code there.');
+  expect(recovery.getByRole('textbox', { name: 'Verification code' }))
+    .toHaveAccessibleDescription('If missing@example.com belongs to an account, we’ll send a code there.');
   await user.click(recovery.getByRole('button', { name: 'Change email' }));
 
   const changedEmail = recovery.getByRole('textbox', { name: 'Email address' });

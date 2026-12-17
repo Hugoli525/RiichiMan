@@ -144,9 +144,13 @@ export default function AccountSignup({
         onPendingProfile(draft);
         setStep('profile');
         setPassword('');
-        if (!session.token) throw new Error('Session unavailable.');
-        await saveProfile(draft, session.token);
-      }, setupFailure);
+        try {
+          if (!session.token) throw new Error('Session unavailable.');
+          await saveProfile(draft, session.token);
+        } catch {
+          setError(setupFailure);
+        }
+      }, 'We couldn’t create your account. Please try again.');
     } else {
       let draft = pendingProfile;
       if (confirmNickname && setupSubject) {
@@ -170,7 +174,9 @@ export default function AccountSignup({
   }
 
   const description = step === 'email' ? t('We’ll email you a verification code.')
-    : step === 'code' ? <AccountEmailCopy template="Enter the code sent to {email}." email={email} />
+    : step === 'code' ? (
+      <span id={formId + '-destination'}><AccountEmailCopy template="Enter the code sent to {email}." email={email} /></span>
+    )
     : step === 'profile' && (
       <span role={error === setupFailure ? 'alert' : undefined}>
         {t(confirmNickname ? 'Save your Nickname to finish your RiichiMan profile.'
@@ -205,7 +211,7 @@ export default function AccountSignup({
         {step === 'code' && (
           <div className="account-field account-code" key="code">
             <label htmlFor={formId + '-code'}>{t('Verification code')}</label>
-            <input ref={codeInput} {...fieldFeedback('code')} data-account-initial autoComplete="one-time-code"
+            <input ref={codeInput} {...fieldFeedback('code', formId + '-destination')} data-account-initial autoComplete="one-time-code"
               inputMode="numeric" maxLength={6} required value={code} onChange={(event) => {
                 setCode(event.target.value);
                 clearFieldError('code');

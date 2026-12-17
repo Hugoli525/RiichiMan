@@ -46,7 +46,13 @@ test('keeps the Account dialog centered, scrollable, and focused across viewport
   await expect(email).toHaveValue(draft);
   await expect(email).toBeFocused();
 
+  await submit.click();
+  const verification = page.getByRole('dialog', { name: 'Check your email' });
+  const code = verification.getByRole('textbox', { name: 'Verification code' });
+  await expect(code).toBeFocused();
+  await expect(code).toBeInViewport({ ratio: 1 });
+
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(verification).toBeHidden();
   await expect(account).toBeFocused();
 });

@@ -91,6 +91,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Too many attempts. Wait a moment and try again.': '嘗試次數過多。請稍候再試。',
   'We couldn’t send a verification code. Please try again.': '暫時無法傳送驗證碼，請再試一次。',
   'We couldn’t verify this code. Please try again.': '無法驗證此驗證碼，請再試一次。',
+  'We couldn’t create your account. Please try again.': '暫時無法建立你的帳號，請再試一次。',
   'We couldn’t resend the verification code. Please try again.': '暫時無法重新傳送驗證碼，請再試一次。',
   'We couldn’t finish setting up your Account. Please try again.': '暫時無法完成帳號設定，請再試一次。',
   'Your email is verified. We couldn’t save your account details.': '你的電子郵件已驗證，但暫時無法儲存帳號資料。',

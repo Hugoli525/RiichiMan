@@ -11,21 +11,23 @@ import './accounts.css';
 
 type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | { settingsSubject: string };
 
-export default function AccountControls({ auth, onCalculator, onNotice }: {
+export default function AccountControls({ auth, pathname, onNotice }: {
   auth: AccountAuth;
-  onCalculator: boolean;
+  pathname: string;
   onNotice(message: string): void;
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [expired, setExpired] = useState(false);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
   const signOutAction = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const returnToSignOut = useRef(false);
-  const resumeAfterSignIn = useRef<string | null>(null);
+  const resumeAfterSignIn = useRef(false);
   const previousSession = useRef<'guest' | 'signedIn' | undefined>(undefined);
+  const previousPath = useRef(pathname);
   const intentionalSignOut = useRef(false);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -33,9 +35,20 @@ export default function AccountControls({ auth, onCalculator, onNotice }: {
   const [savedProfile, setSavedProfile] = useState<{ subject: string; profile: AccountProfile } | null>(null);
   const [profileLookup, setProfileLookup] = useState<{ subject: string; status: 'missing' | 'unavailable' } | null>(null);
   const { status, subject, getToken } = auth;
+  const onCalculator = pathname === '/';
+  const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup';
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
   const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
+
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    returnFocus.current = false;
+    returnToSignOut.current = false;
+    setOpen(false);
+    setDialog(null);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,16 +61,18 @@ export default function AccountControls({ auth, onCalculator, onNotice }: {
 
   useEffect(() => {
     const signedOut = intentionalSignOut.current;
-    if (status === 'guest') {
+    if (status === 'guest' && previousSession.current !== 'guest') {
       setSavedProfile(null);
+      setProfileLookup(null);
       if (previousSession.current === 'signedIn' && !signedOut) {
         setExpired(true);
+        if (open) trigger.current?.focus({ preventScroll: true });
         setOpen(false);
         onNotice(onCalculator ? 'Your session ended. You can keep using the calculator.' : 'Your session ended. You can keep using this tool.');
       }
       intentionalSignOut.current = false;
     }
-    if (status === 'signedIn') setExpired(false);
+    if (status === 'signedIn' && previousSession.current !== 'signedIn') setExpired(false);
     if (status !== 'loading') previousSession.current = status;
     setDialog((current) => {
       if ((status === 'guest' && current === 'signOut' && !signedOut) || (status !== 'signedIn' && current === 'setup')) return null;
@@ -65,22 +80,10 @@ export default function AccountControls({ auth, onCalculator, onNotice }: {
         (status !== 'signedIn' || current.settingsSubject !== subject)) return null;
       return current;
     });
-  }, [status, subject, onCalculator, onNotice]);
+  }, [status, subject, open, onCalculator, onNotice]);
 
   useEffect(() => {
-    if (!open) {
-      resumeAfterSignIn.current = null;
-      return;
-    }
-    if (status !== 'signedIn' || !subject) return;
-    if (profile) return;
-    function offerSetupAfterSignIn() {
-      if (!resumeAfterSignIn.current) return;
-      resumeAfterSignIn.current = null;
-      onNotice('');
-      setOpen(false);
-      setDialog('setup');
-    }
+    if (status !== 'signedIn' || !subject || profile || inSignupOrSetup) return;
     let active = true;
     setProfileLookup(null);
     async function loadProfile(accountSubject: string) {
@@ -89,34 +92,37 @@ export default function AccountControls({ auth, onCalculator, onNotice }: {
         if (!token) throw new Error('Session unavailable.');
         const response = await requestAccountProfile(token);
         if (response.status === 404) {
-          if (active) {
-            setProfileLookup({ subject: accountSubject, status: 'missing' });
-            offerSetupAfterSignIn();
-          }
+          if (active) setProfileLookup({ subject: accountSubject, status: 'missing' });
           return;
         }
         const fetchedProfile = await readAccountProfile(response);
         if (active) {
-          if (resumeAfterSignIn.current) onNotice(resumeAfterSignIn.current);
-          resumeAfterSignIn.current = null;
           clearProfileDraft(accountSubject);
           setPendingProfile((current) => current?.subject === accountSubject ? null : current);
           setSavedProfile({ subject: accountSubject, profile: fetchedProfile });
         }
       } catch {
         if (active) {
-          if (resumeAfterSignIn.current) onNotice(resumeAfterSignIn.current);
-          resumeAfterSignIn.current = null;
           setProfileLookup({ subject: accountSubject, status: 'unavailable' });
         }
       }
     }
     void loadProfile(subject);
     return () => { active = false; };
-  }, [open, status, subject, getToken, profile, onNotice]);
+  }, [status, subject, getToken, profile, inSignupOrSetup, profileAttempt]);
+
+  useEffect(() => {
+    if (!resumeAfterSignIn.current) return;
+    if (!open || profile || profileStatus) resumeAfterSignIn.current = false;
+    if (open && profileStatus === 'missing') {
+      onNotice('');
+      setOpen(false);
+      setDialog('setup');
+    }
+  }, [open, profile, profileStatus, onNotice]);
 
   function showDialog(next: Dialog) {
-    resumeAfterSignIn.current = null;
+    resumeAfterSignIn.current = false;
     setOpen(false);
     setDialog(next);
   }
@@ -148,8 +154,11 @@ export default function AccountControls({ auth, onCalculator, onNotice }: {
       }}>
       <button ref={trigger} className="account-trigger" type="button"
         aria-label={t('Account')} aria-expanded={open} aria-controls={panelId}
-        data-signed-in={status === 'signedIn' && profileStatus !== 'missing' && !draft}
-        onClick={() => setOpen(!open)}>
+        data-signed-in={Boolean(profile)}
+        onClick={() => {
+          if (!open && profileStatus) setProfileAttempt((attempt) => attempt + 1);
+          setOpen(!open);
+        }}>
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"
           strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
           <circle cx="12" cy="8" r="3.1" />
@@ -234,7 +243,8 @@ export default function AccountControls({ auth, onCalculator, onNotice }: {
         <AccountSignIn signIn={auth.signInWithPassword} recovery={auth.passwordRecovery} expired={expired}
           onCreateAccount={() => showDialog('signUp')}
           onDismiss={dismissDialog} onComplete={(message) => {
-            resumeAfterSignIn.current = message;
+            onNotice(message);
+            resumeAfterSignIn.current = true;
             dismissDialog();
             setOpen(true);
           }} />
