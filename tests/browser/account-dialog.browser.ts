@@ -1,0 +1,52 @@
+import { expect, test, type Locator } from '@playwright/test';
+
+async function expectCentered(dialog: Locator) {
+  await expect.poll(() => dialog.evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return Math.max(
+      Math.abs(x + width / 2 - window.innerWidth / 2),
+      Math.abs(y + height / 2 - window.innerHeight / 2),
+    );
+  })).toBeLessThanOrEqual(1);
+}
+
+test('keeps the Account dialog centered, scrollable, and focused across viewport changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/tests/browser/accounts.html');
+  const account = page.getByRole('button', { name: 'Account', exact: true });
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await expect(menu).toBeHidden();
+  await account.click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Create an account' });
+  const email = dialog.getByRole('textbox', { name: 'Email address' });
+  const draft = 'draft@example.com';
+  await expect(dialog).toBeVisible();
+  await expectCentered(dialog);
+  await expect(email).toBeFocused();
+  await email.fill(draft);
+
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(menu).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expectCentered(dialog);
+  await expect(email).toHaveValue(draft);
+  await expect(email).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 180 });
+  await expectCentered(dialog);
+  const submit = dialog.getByRole('button', { name: 'Send verification code' });
+  await expect(submit).not.toBeInViewport({ ratio: 1 });
+  const pageScroll = await page.evaluate(() => window.scrollY);
+  await dialog.hover();
+  await page.mouse.wheel(0, 300);
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+  await expect(email).toHaveValue(draft);
+  await expect(email).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(account).toBeFocused();
+});
