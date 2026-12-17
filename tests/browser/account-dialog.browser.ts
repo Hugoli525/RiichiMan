@@ -15,8 +15,8 @@ test('keeps the Account dialog centered, scrollable, and focused across viewport
   await page.goto('/tests/browser/accounts.html');
   const account = page.getByRole('button', { name: 'Account', exact: true });
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
-  await expect(menu).toBeHidden();
   await account.click();
+  await expect(menu).toBeHidden();
   await page.getByRole('button', { name: 'Create an account' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Create an account' });

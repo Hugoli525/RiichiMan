@@ -19,6 +19,8 @@ import ScoreCalculator from './features/score-calculator/ScoreCalculator';
 import ScoringTables from './features/scoring-tables/ScoringTables';
 import YakuReference from './features/yaku-reference/YakuReference';
 import { LanguageProvider, useLanguage } from './i18n/language';
+import './styles.css';
+import './features/score-calculator/score-calculator.css';
 
 const scoreCalculator = { path: '/', label: 'Score Calculator', screen: <ScoreCalculator /> };
 const scoringTables = { path: '/scoring-tables', label: 'Scoring Tables', screen: <ScoringTables /> };

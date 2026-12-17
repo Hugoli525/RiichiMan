@@ -21,7 +21,7 @@ For Accounts, an acceptance criterion could read “In the **Sign in** dialog, s
 ### Visual review before merge
 
 - Compare the running app side by side with the pinned reference at matching desktop and mobile viewport sizes. Check each affected screen and state for layout, action placement, visible copy, and applicable confirmation and error feedback.
-- Attach representative screenshots to the PR and record the states and viewport sizes checked. Record any approved differences with the relevant design decision.
+- Attach representative screenshots to the PR and record the states and viewport sizes checked. Record any approved differences in the PR and link them to the relevant design decisions.
 - Add app-level assertions for agreed controls and navigation. Use the side-by-side review and screenshots to assess spacing, styling, and feedback placement.
 
 Apply this review first to the Accounts correction. Its app-level tests should verify that **Create an account** appears inside **Sign in** and opens sign-up. [Accounts correction #33](https://github.com/Hugoli525/RiichiMan/issues/33)
