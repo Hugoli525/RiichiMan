@@ -1,116 +1,149 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
-import AccountDialog from './AccountDialog';
+import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
 import type { PasswordRecovery } from './account-client';
+import { passwordMinimum, passwordMinimumMessage, verificationError } from './account-policy';
 
-const confirmation = 'If this email is associated with an Account, you’ll receive a recovery code.';
+const screens = {
+  email: { title: 'Reset your password', step: 1, label: 'Email address', submit: 'Send reset code' },
+  code: { title: 'Check your email', step: 2, label: 'Verification code', submit: 'Verify code' },
+  password: { title: 'Choose a new password', step: 3, label: 'New password', submit: 'Reset password and sign in' },
+} as const;
+
 const messages: Record<string, string> = {
-  verificationInvalid: 'Enter the latest verification code, or request a new one.',
+  verificationInvalid: verificationError,
   rateLimited: 'Too many attempts. Wait a moment and try again.',
   passwordInvalid: 'Choose a stronger password and try again.',
 };
 
-export default function AccountRecovery({ recovery, onComplete, onDismiss }: {
+export default function AccountRecovery({ recovery, initialEmail, onBack, onComplete, onDismiss }: {
   recovery: PasswordRecovery;
-  onComplete(): void;
+  initialEmail: string;
+  onBack(): void;
+  onComplete(message: string): void;
   onDismiss(): void;
 }) {
   const { t } = useLanguage();
-  const [step, setStep] = useState<'email' | 'code' | 'password'>('email');
-  const [email, setEmail] = useState('');
+  const [step, setStep] = useState<keyof typeof screens>('email');
+  const [email, setEmail] = useState(initialEmail);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState<{ message: string; field?: boolean }>();
   const field = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const screen = screens[step];
 
-  useLayoutEffect(() => {
+  function showFieldError(message: string) {
+    setError({ message, field: true });
     field.current?.focus();
-  }, [step]);
+  }
 
   async function run(action: () => Promise<void>, fallback: string) {
     if (busy) return;
-    setError('');
+    setError(undefined);
     setBusy(true);
     try {
       await action();
     } catch (cause) {
       const key = cause instanceof Error ? cause.message : '';
-      setError(messages[key] ?? fallback);
+      if (key === 'verificationInvalid' || key === 'passwordInvalid') showFieldError(messages[key]);
+      else setError({ message: messages[key] ?? fallback });
     } finally {
       setBusy(false);
     }
   }
 
-  function sendCode() {
-    void run(async () => {
-      if (step === 'email') {
-        await recovery.requestCode(email.trim());
-        setStep('code');
-      } else {
-        await recovery.resendCode();
-        if (field.current) {
-          field.current.value = '';
-          field.current.focus();
-        }
-      }
-    }, 'We couldn’t request a recovery code. Please try again.');
-  }
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !field.current) return;
+    const input = field.current;
     if (step === 'email') {
-      sendCode();
+      const address = email.trim();
+      if (!address || !input.validity.valid) return showFieldError('Enter a valid email address.');
+      void run(async () => {
+        await recovery.requestCode(address);
+        setEmail(address);
+        setStep('code');
+      }, 'We couldn’t request a recovery code. Please try again.');
     } else if (step === 'code') {
-      const code = String(new FormData(event.currentTarget).get('code'));
+      const code = input.value.trim();
+      if (!/^[0-9]{6}$/.test(code)) return showFieldError(verificationError);
       void run(async () => {
         await recovery.verifyCode(code);
         setStep('password');
       }, 'We couldn’t verify this code. Please try again.');
     } else {
-      const password = String(new FormData(event.currentTarget).get('password'));
+      const password = input.value;
+      if (password.length < passwordMinimum) return showFieldError(passwordMinimumMessage);
       void run(async () => {
         await recovery.finish(password);
-        onComplete();
+        onComplete('Password updated. You’re signed in.');
       }, 'We couldn’t finish resetting your password. Please try again.');
     }
   }
 
+  function resend() {
+    void run(async () => {
+      await recovery.resendCode();
+      setNotice('If the address belongs to an account, we’ll send another code.');
+      if (field.current) {
+        field.current.value = '';
+        field.current.focus();
+      }
+    }, 'We couldn’t request a recovery code. Please try again.');
+  }
+
+  const description = step === 'email' ? t('Enter the verified email address for your account.')
+    : step === 'code' && (
+      <span id={id + '-destination'}>
+        <AccountEmailCopy template="If {email} belongs to an account, we’ll send a code there." email={email} />
+      </span>
+    );
+
   return (
-    <AccountDialog title="Reset your password" busy={busy} onDismiss={onDismiss}>
-      {step === 'code' && <p className="account-copy" role="status">{t(confirmation)}</p>}
-      <form className="account-form" onSubmit={submit} aria-busy={busy}>
-        {step === 'email' && (
-          <label className="account-field" key="email">
-            {t('Email address')}
-            <input ref={field} type="email" autoComplete="email" required readOnly={busy} value={email}
-              onChange={(event) => setEmail(event.target.value)} />
-          </label>
-        )}
-        {step === 'code' && (
-          <label className="account-field account-code" key="code">
-            {t('Recovery code')}
-            <input ref={field} name="code" autoComplete="one-time-code" inputMode="numeric"
-              pattern="[0-9]{6}" maxLength={6} required readOnly={busy} />
-          </label>
-        )}
-        {step === 'password' && (
-          <label className="account-field" key="password">
-            {t('New password')}
-            <input ref={field} name="password" type="password" autoComplete="new-password" required readOnly={busy} />
-          </label>
-        )}
-        {error && <p className="account-error" role="alert">{t(error)}</p>}
-        <button className="account-primary" type="submit" disabled={busy}>
-          {t(step === 'email' ? 'Send recovery code' : step === 'code' ? 'Verify code' : 'Save password and sign in')}
-        </button>
-      </form>
-      {step === 'code' && (
-        <div className="account-links">
-          <button className="account-text-button" type="button" disabled={busy} onClick={sendCode}>{t('Resend code')}</button>
-          <button className="account-text-button" type="button" disabled={busy} onClick={() => {
-            setError('');
-            setStep('email');
-          }}>{t('Change email')}</button>
+    <AccountDialog title={screen.title} step={screen.step} description={description}
+      busy={busy} onDismiss={onDismiss} focusKey={step}>
+      <form className="account-form" onSubmit={submit} aria-busy={busy} noValidate>
+        <div className={step === 'code' ? 'account-field account-code' : 'account-field'} key={step}>
+          <label htmlFor={id}>{t(screen.label)}</label>
+          <input ref={field} id={id} name={step} data-account-initial readOnly={busy} required
+            type={step === 'code' ? 'text' : step}
+            autoComplete={step === 'email' ? 'email' : step === 'code' ? 'one-time-code' : 'new-password'}
+            autoCapitalize={step === 'email' ? 'none' : undefined} spellCheck={false}
+            inputMode={step === 'code' ? 'numeric' : undefined} maxLength={step === 'code' ? 6 : undefined}
+            value={step === 'email' ? email : undefined} onChange={(event) => {
+              if (step === 'email') setEmail(event.target.value);
+              if (error?.field) setError(undefined);
+            }}
+            aria-invalid={Boolean(error?.field)}
+            aria-describedby={[
+              step === 'code' && id + '-destination',
+              step === 'password' && id + '-hint',
+              error?.field && id + '-error',
+            ].filter(Boolean).join(' ') || undefined} />
+          {step === 'password' && <small id={id + '-hint'}>{t(passwordMinimumMessage)}</small>}
         </div>
+        <AccountFormActions busy={busy} submit={screen.submit} kind={error && 'error'}>
+          {error && <p id={id + '-error'}>{t(error.message)}</p>}
+        </AccountFormActions>
+      </form>
+      {step === 'email' && (
+        <div className="account-links">
+          <button className="account-text-button" type="button" disabled={busy} onClick={onBack}>{t('Back to sign in')}</button>
+        </div>
+      )}
+      {step === 'code' && (
+        <>
+          <div className="account-links">
+            <button className="account-text-button" type="button" disabled={busy} onClick={resend}>{t('Resend code')}</button>
+            <button className="account-text-button" type="button" disabled={busy} onClick={() => {
+              setError(undefined);
+              setNotice('');
+              setStep('email');
+            }}>{t('Change email')}</button>
+          </div>
+          <p className="account-notice" role="status">{notice && t(notice)}</p>
+        </>
       )}
     </AccountDialog>
   );

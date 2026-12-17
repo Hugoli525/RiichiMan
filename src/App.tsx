@@ -58,7 +58,11 @@ function Brand({ onClick }: { onClick?: MouseEventHandler<HTMLAnchorElement> }) 
   );
 }
 
-function SiteHeader({ pathname, accountAuth }: { pathname: string; accountAuth?: AccountAuth }) {
+function SiteHeader({ pathname, accountAuth, onAccountNotice }: {
+  pathname: string;
+  accountAuth?: AccountAuth;
+  onAccountNotice(message: string): void;
+}) {
   const { t } = useLanguage();
   const header = useRef<HTMLElement>(null);
   const navigationQuery = accountAuth ? narrowAccountNavigation : narrowNavigation;
@@ -208,9 +212,9 @@ function SiteHeader({ pathname, accountAuth }: { pathname: string; accountAuth?:
             <NavLink to={yakuReference.path} end>{t(yakuReference.label)}</NavLink>
           </nav>
         )}
-        <div className="header-utilities" key={pathname}>
-          {accountAuth && <AccountControls auth={accountAuth} />}
-          <LanguageSelector key={compact ? 'compact' : 'desktop'} />
+        <div className="header-utilities">
+          {accountAuth && <AccountControls auth={accountAuth} onNotice={onAccountNotice} pathname={pathname} />}
+          <LanguageSelector key={`${pathname}:${compact}`} />
         </div>
       </div>
     </header>
@@ -222,6 +226,7 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
   const main = useRef<HTMLElement>(null);
+  const [accountNotice, setAccountNotice] = useState('');
 
   useEffect(() => {
     const tool = tools.find(({ path }) => matchPath(path, pathname));
@@ -229,6 +234,7 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
     document.querySelector('meta[name="description"]')
       ?.setAttribute('content', t('Build a riichi mahjong hand by selecting tiles.'));
     if (previousPath.current !== pathname) {
+      setAccountNotice('');
       main.current?.focus({ preventScroll: true });
       document.documentElement.scrollTop = 0;
       previousPath.current = pathname;
@@ -240,8 +246,9 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
       className={matchPath(scoreCalculator.path, pathname) ? 'page-shell score-calculator-page' : 'page-shell'}
       onKeyUp={keepPickerFocusVisible}
     >
-      <SiteHeader pathname={pathname} accountAuth={accountAuth} />
+      <SiteHeader pathname={pathname} accountAuth={accountAuth} onAccountNotice={setAccountNotice} />
       <main ref={main} tabIndex={-1}>
+        {accountAuth && <p className="account-notice account-toast" role="status">{accountNotice && t(accountNotice)}</p>}
         <Routes>
           {tools.map(({ path, screen }) => <Route key={path} path={path} element={screen} />)}
           <Route path="*" element={<section className="intro"><h1>{t('Page not found')}</h1></section>} />

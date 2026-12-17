@@ -28,10 +28,10 @@ export default function AccountSignOut({ signOut, onComplete, onDismiss }: {
   }
 
   return (
-    <AccountDialog title="Sign out?" busy={busy} onDismiss={onDismiss}>
-      <p className="account-copy">{t('You can keep using RiichiMan as a Guest.')}</p>
-      <form className="account-form" onSubmit={confirm} aria-busy={busy}>
-        {failed && <p className="account-error" role="alert">
+    <AccountDialog title="Sign out?" busy={busy} onDismiss={onDismiss}
+      description={t('You can keep using RiichiMan as a Guest.')}>
+      <form className="account-confirm-form" onSubmit={confirm} aria-busy={busy}>
+        {failed && <p className="account-feedback" data-kind="error" role="alert">
           {t('We couldn’t sign you out. Please try again.')}
         </p>}
         <div className="account-confirm-actions">

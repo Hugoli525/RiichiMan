@@ -1,7 +1,10 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import AccountDialog from './AccountDialog';
+import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
 import { useLanguage } from '../../i18n/language';
-import { isUsername, nicknameDetails, nicknameIssue, nicknameLimit } from './account-policy';
+import {
+  isUsername, nicknameDetails, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
+  passwordMinimum, passwordMinimumMessage, usernameFormatError, usernameHint, usernameTakenError, verificationError,
+} from './account-policy';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import type { PendingAccountProfile } from './account-profile-draft';
 
@@ -9,28 +12,37 @@ interface SignupProps {
   auth: AccountAuth;
   pendingProfile: PendingAccountProfile | null;
   setupSubject?: string;
+  returnLabel: string;
+  onSignIn(): void;
   onPendingProfile(draft: PendingAccountProfile): void;
   onComplete(profile: AccountProfile, subject: string): void;
   onDismiss(): void;
 }
 
 type Step = 'email' | 'code' | 'details' | 'profile';
-type Field = 'username' | 'nickname' | 'password';
+type Field = 'email' | 'code' | 'username' | 'nickname' | 'password';
 
 const fieldMessages: Record<string, { field: Field; text: string }> = {
-  usernameTaken: { field: 'username', text: 'This Username is already taken.' },
-  usernameInvalid: { field: 'username', text: 'Use 4–32 English letters, digits, hyphens, or underscores.' },
+  usernameTaken: { field: 'username', text: usernameTakenError },
+  usernameInvalid: { field: 'username', text: usernameFormatError },
   passwordInvalid: { field: 'password', text: 'Choose a stronger password and try again.' },
+  emailUnavailable: { field: 'email', text: 'This email is already in use. Sign in or use another email.' },
+  verificationInvalid: { field: 'code', text: verificationError },
 };
-const formMessages: Record<string, string> = {
-  emailUnavailable: 'This email address is already in use.',
-  verificationInvalid: 'Enter the latest verification code, or request a new one.',
-  rateLimited: 'Too many attempts. Wait a moment and try again.',
-};
+const screens = {
+  email: { title: 'Create an account', step: 1, submit: 'Send code' },
+  code: { title: 'Check your email', step: 2, submit: 'Verify code' },
+  details: { title: 'Set up your account', step: 3, submit: 'Create account' },
+  profile: { title: 'Finish setting up your account', step: undefined, submit: 'Retry setup' },
+} as const;
+const setupFailure = 'Your email is verified. We couldn’t save your account details.';
 
-export default function AccountSignup({ auth, pendingProfile, setupSubject, onPendingProfile, onComplete, onDismiss }: SignupProps) {
+export default function AccountSignup({
+  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss,
+}: SignupProps) {
   const { t } = useLanguage();
   const formId = useId();
+  const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>(setupSubject ? 'profile' : 'email');
   const [confirmNickname] = useState(Boolean(setupSubject && !pendingProfile));
@@ -45,17 +57,32 @@ export default function AccountSignup({ auth, pendingProfile, setupSubject, onPe
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const nicknameState = nicknameDetails(nickname);
   const nicknameTooLong = nicknameState.count > nicknameLimit;
-  const title = step === 'code' ? 'Verify your email'
-    : step === 'details' ? 'Choose your Account details'
-    : step === 'profile' ? 'Finish setting up your Account' : 'Create an account';
+  const screen = screens[step];
 
   function focusField(field: Field) {
     document.getElementById(formId + '-' + field)?.focus();
   }
 
+  function showFieldError(field: Field, message: string) {
+    setError('');
+    setFieldErrors({ [field]: message });
+    focusField(field);
+  }
+
+  function clearFieldError(field: Field) {
+    if (fieldErrors[field]) setFieldErrors((previous) => ({ ...previous, [field]: undefined }));
+  }
+
+  function fieldFeedback(field: Field, hint?: string) {
+    return {
+      id: formId + '-' + field,
+      'aria-invalid': Boolean(fieldErrors[field]),
+      'aria-describedby': [hint, fieldErrors[field] && formId + '-' + field + '-error'].filter(Boolean).join(' ') || undefined,
+    };
+  }
+
   function clearFeedback() {
     setError('');
-    setNotice('');
     setFieldErrors({});
   }
 
@@ -69,9 +96,8 @@ export default function AccountSignup({ auth, pendingProfile, setupSubject, onPe
       const key = cause instanceof Error ? cause.message : '';
       const fieldMessage = fieldMessages[key];
       if (fieldMessage) {
-        setFieldErrors({ [fieldMessage.field]: fieldMessage.text });
-        focusField(fieldMessage.field);
-      } else setError(formMessages[key] ?? fallback);
+        showFieldError(fieldMessage.field, fieldMessage.text);
+      } else setError(key === 'rateLimited' ? 'Too many attempts. Wait a moment and try again.' : fallback);
     } finally {
       setBusy(false);
     }
@@ -84,8 +110,10 @@ export default function AccountSignup({ auth, pendingProfile, setupSubject, onPe
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     if (step === 'email') {
       const submittedEmail = email.trim();
+      if (!submittedEmail || !emailInput.current?.validity.valid) return showFieldError('email', 'Enter a valid email address.');
       void run(async () => {
         await auth.beginSignup(submittedEmail);
         setEmail(submittedEmail);
@@ -93,38 +121,43 @@ export default function AccountSignup({ auth, pendingProfile, setupSubject, onPe
         setStep('code');
       }, 'We couldn’t send a verification code. Please try again.');
     } else if (step === 'code') {
+      if (!/^[0-9]{6}$/.test(code.trim())) return showFieldError('code', verificationError);
       void run(async () => {
-        await auth.verifyEmailCode(code);
+        await auth.verifyEmailCode(code.trim());
         setStep('details');
       }, 'We couldn’t verify this code. Please try again.');
     } else if (step === 'details') {
       const errors: Partial<Record<Field, string>> = {};
       if (!isUsername(username)) errors.username = fieldMessages.usernameInvalid.text;
-      if (nicknameState.overByteLimit) errors.nickname = 'This Nickname exceeds the 1,024-byte limit.';
-      else if (nicknameTooLong) errors.nickname = 'Use 32 characters or fewer for your Nickname.';
+      if (nicknameState.overByteLimit) errors.nickname = nicknameStorageError;
+      else if (nicknameTooLong) errors.nickname = nicknameLengthError;
       if (Object.keys(errors).length > 0) {
+        setError('');
         setFieldErrors(errors);
         focusField(errors.username ? 'username' : 'nickname');
         return;
       }
+      if (password.length < passwordMinimum) return showFieldError('password', passwordMinimumMessage);
       void run(async () => {
         const session = await auth.finishSignup(username.toLowerCase(), password);
         const draft = { subject: session.subject, nickname: nicknameState.nickname || username };
         onPendingProfile(draft);
         setStep('profile');
         setPassword('');
-        if (!session.token) throw new Error('Session unavailable.');
-        await saveProfile(draft, session.token);
-      }, 'We couldn’t finish setting up your Account. Please try again.');
+        try {
+          if (!session.token) throw new Error('Session unavailable.');
+          await saveProfile(draft, session.token);
+        } catch {
+          setError(setupFailure);
+        }
+      }, 'We couldn’t create your account. Please try again.');
     } else {
       let draft = pendingProfile;
       if (confirmNickname && setupSubject) {
         const issue = nicknameIssue(nicknameState);
         if (issue) {
-          setFieldErrors({ nickname: issue === 'required' ? 'Enter a Nickname.'
-            : issue === 'bytes' ? 'This Nickname exceeds the 1,024-byte limit.'
-            : 'Use 32 characters or fewer for your Nickname.' });
-          focusField('nickname');
+          showFieldError('nickname', issue === 'required' ? 'Enter a Nickname.'
+            : issue === 'bytes' ? nicknameStorageError : nicknameLengthError);
           return;
         }
         draft = { subject: setupSubject, nickname: nicknameState.nickname };
@@ -140,121 +173,145 @@ export default function AccountSignup({ auth, pendingProfile, setupSubject, onPe
     }
   }
 
+  const description = step === 'email' ? t('We’ll email you a verification code.')
+    : step === 'code' ? (
+      <span id={formId + '-destination'}><AccountEmailCopy template="Enter the code sent to {email}." email={email} /></span>
+    )
+    : step === 'profile' && (
+      <span role={error === setupFailure ? 'alert' : undefined}>
+        {t(confirmNickname ? 'Save your Nickname to finish your RiichiMan profile.'
+          : !setupSubject && busy ? 'Saving your account details…' : setupFailure)}
+      </span>
+    );
+  const nicknameCount = nicknameTooLong
+    ? t('Over {limit} characters', { limit: nicknameLimit })
+    : t('{count} / {limit} characters', { count: nicknameState.count, limit: nicknameLimit });
+  const describesNickname = formId + '-nickname-meta';
+  const fieldErrorEntries = Object.entries(fieldErrors).filter(([, message]) => Boolean(message));
+  const showFormError = error && error !== setupFailure;
+
   return (
-    <AccountDialog title={title} busy={busy} onDismiss={onDismiss} focusKey={step}
-      focusHeading={step === 'profile' && !confirmNickname}>
-      {step === 'code' && <p className="account-copy">{t('Enter the code sent to {email}.', { email })}</p>}
-      {step === 'profile' && <p className="account-copy">{t('Save your Nickname to finish your RiichiMan profile.')}</p>}
-      <form className="account-form" onSubmit={submit} aria-busy={busy}>
+    <AccountDialog title={screen.title} step={screen.step} description={description}
+      busy={busy} onDismiss={onDismiss} focusKey={step} focusHeading={step === 'profile' && busy}>
+      <form className={step === 'profile' ? 'account-form account-setup-form' : 'account-form'}
+        onSubmit={submit} aria-busy={busy} noValidate>
         {step === 'email' && (
           <>
-            <label className="account-field">
-              {t('Email address')}
-              <input data-account-initial type="email" autoComplete="email" required value={email}
-                onChange={(event) => setEmail(event.target.value)} />
-            </label>
+            <div className="account-field" key="email">
+              <label htmlFor={formId + '-email'}>{t('Email address')}</label>
+              <input ref={emailInput} {...fieldFeedback('email')} data-account-initial type="email" autoComplete="email"
+                autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => {
+                  setEmail(event.target.value);
+                  clearFieldError('email');
+                }} />
+            </div>
             <div id="clerk-captcha" />
           </>
         )}
         {step === 'code' && (
-          <label className="account-field account-code">
-            {t('Verification code')}
-            <input ref={codeInput} data-account-initial autoComplete="one-time-code" inputMode="numeric"
-              pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value)} />
-          </label>
+          <div className="account-field account-code" key="code">
+            <label htmlFor={formId + '-code'}>{t('Verification code')}</label>
+            <input ref={codeInput} {...fieldFeedback('code', formId + '-destination')} data-account-initial autoComplete="one-time-code"
+              inputMode="numeric" maxLength={6} required value={code} onChange={(event) => {
+                setCode(event.target.value);
+                clearFieldError('code');
+              }} />
+          </div>
         )}
         {step === 'details' && (
-          <>
-            <div className="account-field">
-              <label htmlFor={formId + '-username'}>{t('Username')}</label>
-              <input id={formId + '-username'} data-account-initial autoComplete="username" autoCapitalize="none"
-                spellCheck={false} required value={username} onChange={(event) => {
-                  setUsername(event.target.value);
-                  setFieldErrors((previous) => ({ ...previous, username: undefined }));
-                }} aria-describedby={formId + '-username-hint'}
-                aria-invalid={Boolean(fieldErrors.username)} />
-              <small id={formId + '-username-hint'} className={fieldErrors.username ? 'account-error' : undefined}>
-                {t(fieldErrors.username ?? fieldMessages.usernameInvalid.text)}
-              </small>
-            </div>
-            <div className="account-field">
-              <div className="account-field-meta">
-                <label htmlFor={formId + '-nickname'}>{t('Nickname')}</label>
-                <small>{t('Optional')}</small>
-              </div>
-              <input id={formId + '-nickname'} autoComplete="nickname" value={nickname} onChange={(event) => {
-                setNickname(event.target.value);
-                setFieldErrors((previous) => ({ ...previous, nickname: undefined }));
-              }} aria-describedby={formId + '-nickname-hint'}
-                aria-invalid={Boolean(fieldErrors.nickname) || nicknameState.overByteLimit || nicknameTooLong} />
-              <div id={formId + '-nickname-hint'} className="account-field-meta">
-                <small className={fieldErrors.nickname ? 'account-error' : undefined}>
-                  {t(fieldErrors.nickname ?? 'Defaults to your Username as typed.')}
-                </small>
-                <small className={nicknameTooLong || nicknameState.overByteLimit ? 'account-error' : undefined}>
-                  {t('{count} / {limit} characters', { count: nicknameState.count, limit: nicknameLimit })}
-                </small>
-              </div>
-            </div>
-            <div className="account-field">
-              <label htmlFor={formId + '-password'}>{t('Password')}</label>
-              <input id={formId + '-password'} type="password" autoComplete="new-password" required
-                value={password} onChange={(event) => {
-                  setPassword(event.target.value);
-                  setFieldErrors((previous) => ({ ...previous, password: undefined }));
-                }} aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? formId + '-password-error' : undefined} />
-              {fieldErrors.password && <small className="account-error" id={formId + '-password-error'}>
-                {t(fieldErrors.password)}
-              </small>}
-            </div>
-          </>
-        )}
-        {step === 'profile' && confirmNickname && (
           <div className="account-field">
-            <label htmlFor={formId + '-nickname'}>{t('Nickname')}</label>
-            <input id={formId + '-nickname'} data-account-initial autoComplete="nickname" required value={nickname}
-              onChange={(event) => {
+            <label htmlFor={formId + '-username'}>{t('Username')}</label>
+            <input {...fieldFeedback('username', formId + '-username-hint')} data-account-initial
+              autoComplete="username" autoCapitalize="none" spellCheck={false} readOnly={busy} required
+              value={username} onChange={(event) => {
+                setUsername(event.target.value);
+                clearFieldError('username');
+              }} />
+            <small id={formId + '-username-hint'}>{t(usernameHint)}</small>
+          </div>
+        )}
+        {(step === 'details' || (step === 'profile' && confirmNickname)) && (
+          <div className="account-field">
+            <label htmlFor={formId + '-nickname'}>
+              {t('Nickname')}{step === 'details' && <> <span>{t('(optional)')}</span></>}
+            </label>
+            <input {...fieldFeedback('nickname', describesNickname)} dir="auto" autoComplete="nickname"
+              data-account-initial={step === 'profile' ? '' : undefined} readOnly={busy} required={step === 'profile'}
+              aria-invalid={Boolean(fieldErrors.nickname) || nicknameTooLong || nicknameState.overByteLimit}
+              value={nickname} onChange={(event) => {
                 setNickname(event.target.value);
-                setFieldErrors({});
-              }} aria-invalid={Boolean(fieldErrors.nickname) || nicknameTooLong || nicknameState.overByteLimit}
-              aria-describedby={formId + '-nickname-hint'} />
-            <div id={formId + '-nickname-hint'} className="account-field-meta">
-              {fieldErrors.nickname && <small className="account-error">{t(fieldErrors.nickname)}</small>}
-              <small className={nicknameTooLong || nicknameState.overByteLimit ? 'account-error' : undefined}>
-                {t('{count} / {limit} characters', { count: nicknameState.count, limit: nicknameLimit })}
+                clearFieldError('nickname');
+              }} />
+            <div id={describesNickname} className="account-field-meta">
+              {step === 'details' && <small>{t('Leave blank to use your Username as typed.')}</small>}
+              <small className="account-count" data-over-limit={nicknameTooLong || nicknameState.overByteLimit}>
+                {nicknameCount}
               </small>
             </div>
           </div>
         )}
-        {error && <p className="account-error" role="alert">{t(error)}</p>}
-        {notice && <p className="account-copy" role="status">{t(notice)}</p>}
-        <button className="account-primary" type="submit" disabled={busy}>
-          {t(step === 'email' ? 'Send verification code' : step === 'code' ? 'Verify email'
-            : step === 'details' ? 'Create account' : confirmNickname && !error ? 'Finish setup' : 'Retry setup')}
-        </button>
+        {step === 'details' && (
+          <div className="account-field">
+            <label htmlFor={formId + '-password'}>{t('Password')}</label>
+            <input {...fieldFeedback('password', formId + '-password-hint')} type="password"
+              autoComplete="new-password" required readOnly={busy} value={password} onChange={(event) => {
+                setPassword(event.target.value);
+                clearFieldError('password');
+              }} />
+            <small id={formId + '-password-hint'}>{t(passwordMinimumMessage)}</small>
+          </div>
+        )}
+        {step === 'profile' ? (
+          <>
+            {(fieldErrorEntries.length > 0 || showFormError) && (
+              <div className="account-feedback" data-kind="error" role="alert">
+                {fieldErrorEntries.map(([field, message]) => <p key={field} id={formId + '-' + field + '-error'}>{t(message)}</p>)}
+                {showFormError && <p>{t(error)}</p>}
+              </div>
+            )}
+            <div className="account-confirm-actions">
+              <button className="account-secondary" type="button" disabled={busy} onClick={onDismiss}>
+                {t(returnLabel)}
+              </button>
+              <button className="account-primary" type="submit" disabled={busy}
+                data-account-initial={!busy && !confirmNickname ? '' : undefined}>
+                {t(confirmNickname && !error ? 'Finish setup' : screen.submit)}
+              </button>
+            </div>
+          </>
+        ) : (
+          <AccountFormActions busy={busy} submit={screen.submit} kind={fieldErrorEntries.length || showFormError ? 'error' : undefined}>
+            {fieldErrorEntries.map(([field, message]) => <p key={field} id={formId + '-' + field + '-error'}>{t(message)}</p>)}
+            {showFormError && <p>{t(error)}</p>}
+          </AccountFormActions>
+        )}
       </form>
-      {step === 'profile' && (
-        <button className="account-secondary" type="button" disabled={busy} onClick={onDismiss}>
-          {t('Return to the tool')}
-        </button>
+      {step === 'email' && (
+        <div className="account-footer">
+          {t('Already have an account?')}
+          <button className="account-text-button" type="button" disabled={busy} onClick={onSignIn}>{t('Sign in')}</button>
+        </div>
       )}
       {step === 'code' && (
-        <div className="account-links">
-          <button type="button" className="account-text-button" disabled={busy} onClick={() => {
-            void run(async () => {
-              await auth.resendEmailCode();
+        <>
+          <div className="account-links">
+            <button type="button" className="account-text-button" disabled={busy} onClick={() => {
+              void run(async () => {
+                await auth.resendEmailCode();
+                setCode('');
+                setNotice('Verification code resent.');
+                codeInput.current?.focus();
+              }, 'We couldn’t resend the verification code. Please try again.');
+            }}>{t('Resend code')}</button>
+            <button type="button" className="account-text-button" disabled={busy} onClick={() => {
+              clearFeedback();
               setCode('');
-              setNotice('A new verification code was sent.');
-              codeInput.current?.focus();
-            }, 'We couldn’t resend the verification code. Please try again.');
-          }}>{t('Resend code')}</button>
-          <button type="button" className="account-text-button" disabled={busy} onClick={() => {
-            clearFeedback();
-            setCode('');
-            setStep('email');
-          }}>{t('Change email')}</button>
-        </div>
+              setNotice('');
+              setStep('email');
+            }}>{t('Change email')}</button>
+          </div>
+          <p className="account-notice" role="status">{notice && t(notice)}</p>
+        </>
       )}
     </AccountDialog>
   );

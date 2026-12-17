@@ -82,10 +82,11 @@ it('opens recovery in the Account dialog and gives a neutral code confirmation',
   const email = recovery.getByRole('textbox', { name: 'Email address' });
   expect(email).toHaveFocus();
   await user.type(email, verifiedEmail);
-  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
+  await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
 
-  expect(await recovery.findByRole('status')).toHaveTextContent('If this email is associated with an Account, you’ll receive a recovery code.');
-  expect(recovery.getByRole('textbox', { name: 'Recovery code' })).toHaveFocus();
+  const code = recovery.getByRole('textbox', { name: 'Verification code' });
+  expect(code).toHaveAccessibleDescription('If player@example.com belongs to an account, we’ll send a code there.');
+  expect(code).toHaveFocus();
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
 });
 
@@ -94,25 +95,26 @@ it('lets a player change the email, resend the code, and retry an incorrect code
   const recovery = await openRecovery(user);
   const email = recovery.getByRole('textbox', { name: 'Email address' });
   await user.type(email, 'missing@example.com');
-  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
-  expect(await recovery.findByRole('status')).toHaveTextContent('If this email is associated with an Account, you’ll receive a recovery code.');
+  await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
+  expect(recovery.getByRole('textbox', { name: 'Verification code' }))
+    .toHaveAccessibleDescription('If missing@example.com belongs to an account, we’ll send a code there.');
   await user.click(recovery.getByRole('button', { name: 'Change email' }));
 
   const changedEmail = recovery.getByRole('textbox', { name: 'Email address' });
   expect(changedEmail).toHaveFocus();
   await user.clear(changedEmail);
   await user.type(changedEmail, verifiedEmail);
-  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
-  const code = recovery.getByRole('textbox', { name: 'Recovery code' });
+  await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
+  const code = recovery.getByRole('textbox', { name: 'Verification code' });
   await user.type(code, '111111');
   await user.click(recovery.getByRole('button', { name: 'Resend code' }));
   expect(code).toHaveFocus();
   expect(code).toHaveValue('');
-  expect(recovery.getByRole('status')).toHaveTextContent('If this email is associated with an Account, you’ll receive a recovery code.');
+  expect(recovery.getByText('If the address belongs to an account, we’ll send another code.')).toBeVisible();
 
   await user.type(code, '123456');
   await user.click(recovery.getByRole('button', { name: 'Verify code' }));
-  expect(await recovery.findByRole('alert')).toHaveTextContent('Enter the latest verification code, or request a new one.');
+  expect(await recovery.findByRole('alert')).toHaveTextContent('That code didn’t work. Try again or request a new code.');
   await user.clear(code);
   await user.type(code, '654321');
   await user.click(recovery.getByRole('button', { name: 'Verify code' }));
@@ -124,21 +126,27 @@ it('signs in to the existing Account with the new password and preserves the con
   fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
   const recovery = await openRecovery(user);
   await user.type(recovery.getByRole('textbox', { name: 'Email address' }), verifiedEmail);
-  await user.click(recovery.getByRole('button', { name: 'Send recovery code' }));
-  await user.type(recovery.getByRole('textbox', { name: 'Recovery code' }), '123456');
+  await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
+  await user.type(recovery.getByRole('textbox', { name: 'Verification code' }), '123456');
   await user.click(recovery.getByRole('button', { name: 'Verify code' }));
   const password = recovery.getByLabelText('New password');
+  expect(password).toHaveAccessibleDescription('At least 15 characters.');
 
   await user.type(password, 'weak');
-  await user.click(recovery.getByRole('button', { name: 'Save password and sign in' }));
+  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
+  expect(await recovery.findByRole('alert')).toHaveTextContent('At least 15 characters.');
+  await user.clear(password);
+  await user.type(password, 'longer-but-weak');
+  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
   expect(await recovery.findByRole('alert')).toHaveTextContent('Choose a stronger password and try again.');
   await user.clear(password);
   await user.type(password, 'replacement-password');
-  await user.click(recovery.getByRole('button', { name: 'Save password and sign in' }));
+  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
 
   const profile = within(await screen.findByRole('region', { name: 'Account' }));
   expect(await profile.findByText('East Wind')).toBeVisible();
   expect(profile.getByText('east_wind')).toBeVisible();
+  expect(screen.getByText('Password updated. You’re signed in.')).toBeVisible();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByRole('button', { name: 'Account' })).toHaveFocus();
   expect(window.location.pathname).toBe('/');

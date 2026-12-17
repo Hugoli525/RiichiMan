@@ -4,14 +4,14 @@ import App from '../../src/App';
 import type { AccountAuth } from '../../src/features/accounts/account-client';
 
 async function unexpectedAuthRequest(): Promise<never> {
-  throw new Error('This browser fixture only supports opening and dismissing an Account dialog as a Guest.');
+  throw new Error('This browser fixture supports Guest dialogs and opening sign-up verification.');
 }
 
 const accountAuth: AccountAuth = {
   status: 'guest',
   signInWithPassword: unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
-  beginSignup: unexpectedAuthRequest,
+  async beginSignup() {},
   verifyEmailCode: unexpectedAuthRequest,
   resendEmailCode: unexpectedAuthRequest,
   finishSignup: unexpectedAuthRequest,
