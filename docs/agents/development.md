@@ -17,3 +17,11 @@ Use the GitHub spec and tickets to hand off approved UI decisions. Keep this con
 - Use the prototype as a design reference and follow RiichiMan’s development conventions when writing production code.
 
 For Accounts, an acceptance criterion could read “In the **Sign in** dialog, show **New to RiichiMan?** and a **Create an account** link in the footer below **Forgot password?**. Activating the link opens sign-up in the dialog.” [Approved Layout A prototype](https://github.com/Hugoli525/RiichiMan/blob/aab5ca17288a236b0ba79edfa4c9c409c094be78/design/riichiman-account-prototypes.html#L345-L352).
+
+### Visual review before merge
+
+- Compare the running app side by side with the pinned reference at matching desktop and mobile viewport sizes. Check each affected screen and state for layout, action placement, visible copy, and applicable confirmation and error feedback.
+- Attach representative screenshots to the PR and record the states and viewport sizes checked. Record any approved differences in the PR and link them to the relevant design decisions.
+- Add app-level assertions for agreed controls and navigation. Use the side-by-side review and screenshots to assess spacing, styling, and feedback placement.
+
+Apply this review first to the Accounts correction. Its app-level tests should verify that **Create an account** appears inside **Sign in** and opens sign-up. [Accounts correction #33](https://github.com/Hugoli525/RiichiMan/issues/33)

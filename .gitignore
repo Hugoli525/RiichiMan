@@ -2,6 +2,7 @@ node_modules/
 dist/
 .vite/
 coverage/
+test-results/
 .wrangler/
 .dev.vars
 .dev.vars.*

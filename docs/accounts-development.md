@@ -19,6 +19,19 @@ The browser calls `/api/account/profile` with the active Clerk session token. Th
 
 `npm test` exercises the app and the Worker HTTP handler with an isolated local D1 database. Local Clerk checks use the isolated Development instance.
 
+## Check the Accounts dialog in a browser
+
+From the repository root, run the following commands after installing the dependencies with `npm ci`.
+
+```sh
+npm exec -- playwright install --only-shell chromium
+npm run test:browser
+```
+
+On Linux, add `--with-deps` to the install command if Chromium's system dependencies are missing. The suite starts a local Vite server on port 5184 with a test page that renders the app as a Guest. It needs no Clerk keys, D1 database, or email delivery. The **Browser checks** PR workflow runs the same suite independently of deployment.
+
+The test checks dialog centering, scrolling within the dialog at short heights, draft and focus retention on resize, and focus restoration on close. Follow the [visual review checklist](agents/development.md#visual-review-before-merge) to compare the changed UI with the approved prototype.
+
 ## Launch Accounts on riichiman.com
 
 Use the Clerk Production instance for `riichiman.com`. Verify the DNS records in Clerk and check that the Production instance has the same sign-up, password sign-in, Username, and recovery settings as the Development instance described above.
