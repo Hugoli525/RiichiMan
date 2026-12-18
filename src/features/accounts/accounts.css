@@ -193,7 +193,8 @@ body:has(.account-dialog[open]) {
   letter-spacing: -0.05em;
 }
 
-.account-close {
+.account-close,
+.account-toast-close {
   display: grid;
   place-items: center;
   flex: none;
@@ -250,6 +251,11 @@ body:has(.account-dialog[open]) {
 
 .account-toast-message {
   margin: 0;
+}
+
+.account-toast-close svg {
+  width: 1em;
+  height: 1em;
 }
 
 .account-form {

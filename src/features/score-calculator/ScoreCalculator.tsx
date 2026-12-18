@@ -352,7 +352,6 @@ function IndicatorPicker({
                   }}
                 >
                   <TileFace tile={tile} compact />
-                  <span className="indicator-remove"><CrossIcon size={12} /></span>
                 </button>
               ) : (
                 <>

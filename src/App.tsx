@@ -253,7 +253,7 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
           <div className={accountNotice ? 'account-notice account-toast' : undefined}>
             <p className="account-toast-message" role="status">{accountNotice && t(accountNotice)}</p>
             {accountNotice && (
-              <button className="account-close" type="button" aria-label={t('Dismiss account status')}
+              <button className="account-toast-close" type="button" aria-label={t('Dismiss account status')}
                 onClick={() => {
                   setAccountNotice('');
                   main.current?.focus({ preventScroll: true });
