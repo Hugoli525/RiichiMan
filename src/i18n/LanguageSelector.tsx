@@ -59,7 +59,7 @@ export default function LanguageSelector() {
           <path d="M3 12h18" />
         </svg>
       </button>
-      <ul ref={list} className="language-options" id={optionsId} hidden={!open}>
+      <ul ref={list} className="language-options" id={optionsId} tabIndex={-1} hidden={!open}>
         {languages.map((option) => (
           <li key={option}>
             <button

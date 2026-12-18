@@ -1,5 +1,12 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useLanguage } from '../../i18n/language';
+import CrossIcon from '../../ui/CrossIcon';
+
+function isBackdrop({ target, currentTarget, clientX, clientY }: MouseEvent<HTMLDialogElement>) {
+  if (target !== currentTarget) return false;
+  const { left, right, top, bottom } = currentTarget.getBoundingClientRect();
+  return clientX < left || clientX > right || clientY < top || clientY > bottom;
+}
 
 export default function AccountDialog({ title, busy, onDismiss, focusKey, focusHeading, step, description, children }: {
   title: string;
@@ -14,6 +21,7 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
   const { t } = useLanguage();
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressBeganOnBackdrop = useRef(false);
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -38,18 +46,21 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
   return (
     <dialog ref={dialog} className="account-dialog" aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onPointerDown={(event) => {
+        if (event.isPrimary) pressBeganOnBackdrop.current = event.button === 0 && isBackdrop(event);
+      }}
+      onPointerCancel={(event) => { if (event.isPrimary) pressBeganOnBackdrop.current = false; }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < bounds.left || event.clientX > bounds.right ||
-          event.clientY < bounds.top || event.clientY > bounds.bottom) dismiss();
+        const beganOnBackdrop = pressBeganOnBackdrop.current;
+        pressBeganOnBackdrop.current = false;
+        if (event.detail > 0 && beganOnBackdrop && isBackdrop(event)) dismiss();
       }}>
       <div className="account-flow">
         <div className="account-dialog-heading">
           <h2 id={titleId} tabIndex={focusHeading ? -1 : undefined}
             data-account-initial={focusHeading ? '' : undefined}>{t(title)}</h2>
           <button className="account-close" type="button" aria-label={t('Close')} disabled={busy} onClick={dismiss}>
-            <span aria-hidden="true">×</span>
+            <CrossIcon />
           </button>
         </div>
         {step !== undefined && <p className="account-step">{t('Step {step} of 3', { step })}</p>}

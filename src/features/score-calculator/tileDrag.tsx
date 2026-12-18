@@ -5,6 +5,7 @@ import {
   Feedback,
   PointerActivationConstraints,
   PointerSensor,
+  type DropAnimationFunction,
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/dom';
@@ -13,6 +14,7 @@ import { createHandTile, type HandTile } from '../../mahjong/hand';
 import type { HandEdit, TileGroupId, TileInsertion } from '../../mahjong/state';
 import type { Translate } from '../../i18n/messages';
 import { getTile } from '../../mahjong/tiles';
+import { useTileLanding } from './tileLanding';
 
 type TileSource =
   | { kind: 'palette-tile'; tileId: string }
@@ -38,7 +40,8 @@ export function TileDragProvider({ t, onEdit, children }: {
     'aria-describedby': instructionsId,
     'aria-roledescription': t('draggable'),
   }), [instructionsId, t]);
-  const plugins = useTileDragPlugins(t);
+  const { animateLanding, cancelLanding } = useTileLanding();
+  const plugins = useTileDragPlugins(t, animateLanding);
 
   return (
     <DragDropProvider
@@ -57,19 +60,15 @@ export function TileDragProvider({ t, onEdit, children }: {
           },
         }),
       ]}
+      onDragStart={({ operation }) => {
+        const element = operation.source?.element;
+        if (element) cancelLanding(element);
+      }}
       onDragEnd={(event, manager) => {
         const edit = editForDrop(event);
         const feedback = manager.plugins.find((plugin) => plugin instanceof Feedback);
         if (feedback) {
-          // The drop animation reserves the tile's old space until it finishes.
           feedback.dropAnimation = edit?.type === 'remove-tile' ? null : undefined;
-          const draggedTile = event.operation.source?.element;
-          if (draggedTile && edit?.type === 'move-tile' && edit.from !== edit.to) {
-            // After React renders the edit, a rejected transfer still has its original tile element.
-            void manager.renderer.rendering.then(() => {
-              if (!draggedTile.isConnected) feedback.dropAnimation = null;
-            });
-          }
         }
         if (edit) onEdit(edit);
       }}
@@ -116,7 +115,7 @@ export function useTileGroupDrop(group: TileGroupId) {
   return { elementProps: { ...attributes, ref: drop.ref }, isDropTarget: drop.isDropTarget };
 }
 
-function useTileDragPlugins(translate: Translate) {
+function useTileDragPlugins(translate: Translate, animateLanding: DropAnimationFunction) {
   const currentTranslation = useRef(translate);
   useLayoutEffect(() => {
     currentTranslation.current = translate;
@@ -129,7 +128,8 @@ function useTileDragPlugins(translate: Translate) {
     const destinationName = (group: unknown) => t(group === null ? 'the hand area' : 'a meld');
 
     return [
-      ...defaultPreset.plugins.filter((plugin) => plugin !== Accessibility),
+      ...defaultPreset.plugins.filter((plugin) => plugin !== Accessibility && plugin !== Feedback),
+      Feedback.configure({ dropAnimation: animateLanding }),
       Accessibility.configure({
         announcements: {
           dragstart({ operation: { source } }: Parameters<DragStartEvent>[0]) {
@@ -153,7 +153,7 @@ function useTileDragPlugins(translate: Translate) {
         },
       }),
     ];
-  }, []);
+  }, [animateLanding]);
 }
 
 function useTileDropTarget(group: TileGroupId, instanceId?: string) {

@@ -133,6 +133,11 @@
   width: 72px;
 }
 
+.score-tables-scroll:lang(zh-Hant) thead th:first-child {
+  width: 6em;
+  white-space: nowrap;
+}
+
 .score-tables-scroll tbody th {
   background: #eaf3ef;
   font: 500 var(--small-text) var(--mono);

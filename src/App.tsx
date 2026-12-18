@@ -19,6 +19,7 @@ import ScoreCalculator from './features/score-calculator/ScoreCalculator';
 import ScoringTables from './features/scoring-tables/ScoringTables';
 import YakuReference from './features/yaku-reference/YakuReference';
 import { LanguageProvider, useLanguage } from './i18n/language';
+import CrossIcon from './ui/CrossIcon';
 import './styles.css';
 import './features/score-calculator/score-calculator.css';
 
@@ -248,7 +249,20 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
     >
       <SiteHeader pathname={pathname} accountAuth={accountAuth} onAccountNotice={setAccountNotice} />
       <main ref={main} tabIndex={-1}>
-        {accountAuth && <p className="account-notice account-toast" role="status">{accountNotice && t(accountNotice)}</p>}
+        {accountAuth && (
+          <div className={accountNotice ? 'account-notice account-toast' : undefined}>
+            <p className="account-toast-message" role="status">{accountNotice && t(accountNotice)}</p>
+            {accountNotice && (
+              <button className="account-toast-close" type="button" aria-label={t('Dismiss account status')}
+                onClick={() => {
+                  setAccountNotice('');
+                  main.current?.focus({ preventScroll: true });
+                }}>
+                <CrossIcon />
+              </button>
+            )}
+          </div>
+        )}
         <Routes>
           {tools.map(({ path, screen }) => <Route key={path} path={path} element={screen} />)}
           <Route path="*" element={<section className="intro"><h1>{t('Page not found')}</h1></section>} />

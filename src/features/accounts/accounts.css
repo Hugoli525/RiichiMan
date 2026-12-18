@@ -193,9 +193,23 @@ body:has(.account-dialog[open]) {
   letter-spacing: -0.05em;
 }
 
-.account-close {
+.account-close,
+.account-toast-close {
+  display: grid;
+  place-items: center;
   flex: none;
-  font-size: 1.45rem;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.account-close:hover:not(:disabled) {
+  background: var(--nav-highlight);
 }
 
 .account-step {
@@ -226,8 +240,22 @@ body:has(.account-dialog[open]) {
   background: #e4efeb;
 }
 
-.account-toast:not(:empty) {
+.account-notice.account-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin-block-start: 12px;
+  padding-block: 3px;
+}
+
+.account-toast-message {
+  margin: 0;
+}
+
+.account-toast-close svg {
+  width: 1em;
+  height: 1em;
 }
 
 .account-form {

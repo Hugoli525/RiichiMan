@@ -1,5 +1,51 @@
 import { expect, test, type Locator } from '@playwright/test';
 
+test('keeps the Account and Language panels open when clicking inside them', async ({ page }) => {
+  await page.goto('/tests/browser/accounts.html');
+  const account = page.getByRole('button', { name: 'Account', exact: true });
+  const language = page.getByRole('button', { name: 'Language', exact: true });
+
+  await account.click();
+  await page.getByRole('heading', { name: 'Account', exact: true }).click();
+  await expect(account).toHaveAttribute('aria-expanded', 'true');
+
+  await language.click();
+  await expect(account).toHaveAttribute('aria-expanded', 'false');
+  const options = page.getByRole('list').filter({ has: page.getByRole('button', { name: 'English', exact: true }) });
+  await options.click({ position: { x: 15, y: 2 } });
+  await expect(language).toHaveAttribute('aria-expanded', 'true');
+
+  await page.keyboard.press('Escape');
+  await expect(language).toHaveAttribute('aria-expanded', 'false');
+  await expect(language).toBeFocused();
+});
+
+test('dismisses an Account dialog only when the pointer starts and ends on the backdrop', async ({ page }) => {
+  await page.goto('/tests/browser/accounts.html');
+  const account = page.getByRole('button', { name: 'Account', exact: true });
+  await account.click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sign in' });
+  const field = dialog.getByRole('textbox', { name: 'Username or email' });
+  await field.fill('east_wind');
+  await field.hover();
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await expect(field).toHaveValue('east_wind');
+
+  await page.mouse.down();
+  const bounds = (await field.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeHidden();
+  await expect(account).toBeFocused();
+});
+
 async function expectCentered(dialog: Locator) {
   await expect.poll(() => dialog.evaluate(element => {
     const { x, y, width, height } = element.getBoundingClientRect();

@@ -165,7 +165,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           <path d="M5.5 19v-1a4.8 4.8 0 0 1 4.8-4.8h3.4a4.8 4.8 0 0 1 4.8 4.8v1" />
         </svg>
       </button>
-      <section id={panelId} className="account-panel" aria-label={t('Account')} hidden={!open}>
+      <section id={panelId} className="account-panel" aria-label={t('Account')} tabIndex={-1} hidden={!open}>
         {status === 'guest' && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
