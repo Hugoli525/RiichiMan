@@ -278,7 +278,7 @@
 .meld-slot.is-dragging {
   opacity: 0.42;
 }
-[data-tile-landing] {
+[data-tile-landing] > .tile-face {
   opacity: 0;
 }
 .tile-landing-preview {

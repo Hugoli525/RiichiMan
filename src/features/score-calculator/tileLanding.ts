@@ -14,7 +14,7 @@ export function useTileLanding() {
   const cancelLanding = useCallback((element: Element) => active.current.get(element)?.(), []);
 
   const animateLanding = useCallback<DropAnimationFunction>(({ element, feedbackElement, moved }) => {
-    const face = element.firstElementChild;
+    const face = element.querySelector(':scope > .tile-face');
     if (!moved || !element.isConnected || !face || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const start = feedbackElement.getBoundingClientRect();
