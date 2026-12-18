@@ -98,6 +98,22 @@ it('focuses Cancel first, keeps the session on cancel, and preserves the hand wh
   expect(screen.queryByText('East Wind')).toBeNull();
   expect(window.location.pathname).toBe('/');
   expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Dismiss account status' }));
+  expect(screen.queryByText('You’re signed out.')).toBeNull();
+  expect(screen.getByRole('main')).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+});
+
+it('localizes Cancel in the Traditional Chinese sign-out dialog', async () => {
+  const { user } = renderTool('signedIn');
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  await user.click(screen.getByRole('button', { name: '帳號' }));
+  await user.click(screen.getByRole('button', { name: '登出' }));
+
+  const confirmation = within(screen.getByRole('dialog', { name: '要登出嗎？' }));
+  expect(confirmation.getByRole('button', { name: '取消' })).toHaveFocus();
 });
 
 it('confirms sign-in even while the Account profile is loading', async () => {

@@ -1,6 +1,7 @@
 import { useId, useMemo, useReducer, useRef, useState, type Dispatch } from 'react';
 import { ALL_TILES, getTile, hasAvailableTileCopy, TILE_GROUPS, type TileDefinition } from '../../mahjong/tiles';
 import { createHandTile, newInstanceId } from '../../mahjong/hand';
+import CrossIcon from '../../ui/CrossIcon';
 import TileFace from '../../ui/TileFace';
 import YakuName from '../../ui/YakuName';
 import { useLanguage } from '../../i18n/language';
@@ -135,7 +136,7 @@ function HandTile({
         aria-label={t('Remove {tile} from concealed hand', { tile: tileName })}
         onClick={remove}
       >
-        x
+        <CrossIcon size={12} />
       </button>
     </li>
   );
@@ -273,7 +274,7 @@ function MeldCard({
             aria-label={t('Remove {meld} meld {index}', { meld: title, index: index + 1 })}
             onClick={remove}
           >
-            x
+            <CrossIcon size={16} />
           </button>
         </div>
       </div>
@@ -351,7 +352,7 @@ function IndicatorPicker({
                   }}
                 >
                   <TileFace tile={tile} compact />
-                  <span className="indicator-remove" aria-hidden="true">×</span>
+                  <span className="indicator-remove"><CrossIcon size={12} /></span>
                 </button>
               ) : (
                 <>
