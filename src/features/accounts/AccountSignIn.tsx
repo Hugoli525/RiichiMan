@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
 import AccountDialog, { AccountFormActions } from './AccountDialog';
+import AccountPasswordInput from './AccountPasswordInput';
 import AccountRecovery from './AccountRecovery';
 import type { AccountAuth, PasswordRecovery } from './account-client';
 
@@ -19,14 +20,17 @@ export default function AccountSignIn({ signIn, recovery, expired, onCreateAccou
 }) {
   const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
   const [error, setError] = useState<{ message: string; field?: 'identifier' | 'password' }>();
   const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
   const identifierInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
+  const passwordId = useId();
   const errorId = useId();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordRevealed(false);
     if (busy) return;
     const form = new FormData(event.currentTarget);
     const identifier = String(form.get('identifier')).trim();
@@ -72,32 +76,34 @@ export default function AccountSignIn({ signIn, recovery, expired, onCreateAccou
             aria-describedby={error?.field === 'identifier' ? errorId : undefined}
             onChange={() => { if (error?.field === 'identifier') setError(undefined); }} />
         </label>
-        <label className="account-field">
-          {t('Password')}
-          <input ref={passwordInput} name="password" type="password" autoComplete="current-password" required
+        <div className="account-field">
+          <label htmlFor={passwordId}>{t('Password')}</label>
+          <AccountPasswordInput ref={passwordInput} id={passwordId} name="password" autoComplete="current-password" required
+            passwordLabel="Password" revealed={passwordRevealed} onRevealChange={setPasswordRevealed}
             readOnly={busy} aria-invalid={error?.field === 'password'}
             aria-describedby={error?.field === 'password' ? errorId : undefined}
             onChange={() => { if (error?.field === 'password') setError(undefined); }} />
-        </label>
+        </div>
         <AccountFormActions busy={busy} submit="Sign in" kind={error && 'error'}>
           {error && <p id={errorId}>{t(error.message)}</p>}
         </AccountFormActions>
-      </form>
-      {recovery && (
-        <div className="account-links">
-          <button className="account-text-button" type="button" disabled={busy} onClick={() => {
-            const identifier = identifierInput.current?.value.trim() ?? '';
-            setError(undefined);
-            setRecoveryEmail(identifier.includes('@') ? identifier : '');
-          }}>{t('Forgot password?')}</button>
+        {recovery && (
+          <div className="account-links">
+            <button className="account-text-button" type="button" disabled={busy} onClick={() => {
+              const identifier = identifierInput.current?.value.trim() ?? '';
+              setPasswordRevealed(false);
+              setError(undefined);
+              setRecoveryEmail(identifier.includes('@') ? identifier : '');
+            }}>{t('Forgot password?')}</button>
+          </div>
+        )}
+        <div className="account-footer">
+          <span>{t('New to RiichiMan?')}</span>
+          <button className="account-text-button" type="button" disabled={busy} onClick={onCreateAccount}>
+            {t('Create an account')}
+          </button>
         </div>
-      )}
-      <div className="account-footer">
-        {t('New to RiichiMan?')}
-        <button className="account-text-button" type="button" disabled={busy} onClick={onCreateAccount}>
-          {t('Create an account')}
-        </button>
-      </div>
+      </form>
     </AccountDialog>
   );
 }

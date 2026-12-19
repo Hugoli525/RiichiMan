@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
+import AccountPasswordInput from './AccountPasswordInput';
 import type { PasswordRecovery } from './account-client';
 import { passwordMinimum, passwordMinimumMessage, verificationError } from './account-policy';
 
@@ -27,6 +28,7 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
   const [step, setStep] = useState<keyof typeof screens>('email');
   const [email, setEmail] = useState(initialEmail);
   const [busy, setBusy] = useState(false);
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<{ message: string; field?: boolean }>();
   const field = useRef<HTMLInputElement>(null);
@@ -55,6 +57,7 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordRevealed(false);
     if (busy || !field.current) return;
     const input = field.current;
     if (step === 'email') {
@@ -100,28 +103,44 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
       </span>
     );
 
+  const input = {
+    ref: field,
+    id,
+    name: step,
+    'data-account-initial': '',
+    readOnly: busy,
+    required: true,
+    onChange(event: ChangeEvent<HTMLInputElement>) {
+      if (step === 'email') setEmail(event.target.value);
+      if (error?.field) setError(undefined);
+    },
+    'aria-invalid': Boolean(error?.field),
+    'aria-describedby': [
+      step === 'code' && id + '-destination',
+      step === 'password' && id + '-hint',
+      error?.field && id + '-error',
+    ].filter(Boolean).join(' ') || undefined,
+  };
+
   return (
     <AccountDialog title={screen.title} step={screen.step} description={description}
       busy={busy} onDismiss={onDismiss} focusKey={step}>
       <form className="account-form" onSubmit={submit} aria-busy={busy} noValidate>
         <div className={step === 'code' ? 'account-field account-code' : 'account-field'} key={step}>
           <label htmlFor={id}>{t(screen.label)}</label>
-          <input ref={field} id={id} name={step} data-account-initial readOnly={busy} required
-            type={step === 'code' ? 'text' : step}
-            autoComplete={step === 'email' ? 'email' : step === 'code' ? 'one-time-code' : 'new-password'}
-            autoCapitalize={step === 'email' ? 'none' : undefined} spellCheck={false}
-            inputMode={step === 'code' ? 'numeric' : undefined} maxLength={step === 'code' ? 6 : undefined}
-            value={step === 'email' ? email : undefined} onChange={(event) => {
-              if (step === 'email') setEmail(event.target.value);
-              if (error?.field) setError(undefined);
-            }}
-            aria-invalid={Boolean(error?.field)}
-            aria-describedby={[
-              step === 'code' && id + '-destination',
-              step === 'password' && id + '-hint',
-              error?.field && id + '-error',
-            ].filter(Boolean).join(' ') || undefined} />
-          {step === 'password' && <small id={id + '-hint'}>{t(passwordMinimumMessage)}</small>}
+          {step === 'password' ? (
+            <>
+              <AccountPasswordInput {...input} autoComplete="new-password" passwordLabel="New password"
+                revealed={passwordRevealed} onRevealChange={setPasswordRevealed} />
+              <small id={id + '-hint'}>{t(passwordMinimumMessage)}</small>
+            </>
+          ) : (
+            <input {...input} type={step === 'code' ? 'text' : 'email'}
+              autoComplete={step === 'email' ? 'email' : 'one-time-code'}
+              autoCapitalize={step === 'email' ? 'none' : undefined} spellCheck={false}
+              inputMode={step === 'code' ? 'numeric' : undefined} maxLength={step === 'code' ? 6 : undefined}
+              value={step === 'email' ? email : undefined} />
+          )}
         </div>
         <AccountFormActions busy={busy} submit={screen.submit} kind={error && 'error'}>
           {error && <p id={id + '-error'}>{t(error.message)}</p>}

@@ -294,6 +294,68 @@ body:has(.account-dialog[open]) {
   border-color: #97372d;
 }
 
+.account-password-input {
+  position: relative;
+  min-width: 0;
+}
+
+.account-password-input input {
+  padding-inline-end: 48px;
+}
+
+.account-password-input input::-ms-reveal {
+  display: none;
+}
+
+.account-password-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--green);
+  background: transparent;
+  cursor: pointer;
+}
+
+.account-password-toggle:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.account-password-eye {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #9bb5ae;
+  border-radius: 50%;
+}
+
+.account-password-toggle:enabled:hover .account-password-eye {
+  background: var(--nav-highlight);
+}
+
+.account-control .account-password-toggle:focus-visible {
+  outline: none;
+}
+
+.account-password-toggle:focus-visible .account-password-eye {
+  outline: 2px solid #17796c;
+  outline-offset: 2px;
+}
+
+.account-password-eye-slash {
+  stroke: var(--paper);
+  stroke-width: 4px;
+}
+
 .account-code input {
   max-width: 12ch;
   letter-spacing: 0.16em;

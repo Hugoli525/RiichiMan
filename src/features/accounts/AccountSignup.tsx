@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
+import AccountPasswordInput from './AccountPasswordInput';
 import { useLanguage } from '../../i18n/language';
 import {
   isUsername, nicknameDetails, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
@@ -51,6 +52,7 @@ export default function AccountSignup({
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -110,6 +112,7 @@ export default function AccountSignup({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordRevealed(false);
     if (busy) return;
     if (step === 'email') {
       const submittedEmail = email.trim();
@@ -253,7 +256,8 @@ export default function AccountSignup({
         {step === 'details' && (
           <div className="account-field">
             <label htmlFor={formId + '-password'}>{t('Password')}</label>
-            <input {...fieldFeedback('password', formId + '-password-hint')} type="password"
+            <AccountPasswordInput {...fieldFeedback('password', formId + '-password-hint')} name="password"
+              passwordLabel="Password" revealed={passwordRevealed} onRevealChange={setPasswordRevealed}
               autoComplete="new-password" required readOnly={busy} value={password} onChange={(event) => {
                 setPassword(event.target.value);
                 clearFieldError('password');

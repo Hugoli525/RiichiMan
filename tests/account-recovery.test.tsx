@@ -90,6 +90,29 @@ it('opens recovery in the Account dialog and gives a neutral code confirmation',
   expect(screen.getAllByRole('dialog')).toHaveLength(1);
 });
 
+it('reveals the new password for reset and masks it again when validation rejects it', async () => {
+  const user = renderTool();
+  const recovery = await openRecovery(user);
+  await user.type(recovery.getByRole('textbox', { name: 'Email address' }), verifiedEmail);
+  await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
+  await user.type(recovery.getByRole('textbox', { name: 'Verification code' }), '123456');
+  await user.click(recovery.getByRole('button', { name: 'Verify code' }));
+
+  const password = recovery.getByLabelText('New password');
+  expect(password).toHaveAttribute('type', 'password');
+  expect(password).toHaveAttribute('autocomplete', 'new-password');
+  await user.type(password, 'short-sample');
+  await user.click(recovery.getByRole('button', { name: 'Show new password' }));
+  expect(recovery.getByRole('button', { name: 'Hide new password' })).toBeVisible();
+  expect(password).toHaveAttribute('type', 'text');
+  expect(password).toHaveValue('short-sample');
+
+  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
+  expect(recovery.getByRole('alert')).toHaveTextContent('At least 15 characters.');
+  expect(password).toHaveAttribute('type', 'password');
+  expect(password).toHaveValue('short-sample');
+});
+
 it('lets a player change the email, resend the code, and retry an incorrect code', async () => {
   const user = renderTool();
   const recovery = await openRecovery(user);
