@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
+import AccountPasswordInput from './AccountPasswordInput';
 import { useLanguage } from '../../i18n/language';
 import {
   countPasswordCharacters, isUsername, isUsernameLengthValid, nicknameDetails, nicknameHint, nicknameIssue, nicknameLengthError,
@@ -54,6 +55,7 @@ export default function AccountSignup({
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [passwordCount, setPasswordCount] = useState<number>();
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
   const [editedUsername, setEditedUsername] = useState(false);
   const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -122,6 +124,7 @@ export default function AccountSignup({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordRevealed(false);
     if (busy) return;
     if (step === 'email') {
       const submittedEmail = email.trim();
@@ -266,7 +269,8 @@ export default function AccountSignup({
         {step === 'details' && (
           <div className="account-field">
             <label htmlFor={formId + '-password'}>{t('Password')}</label>
-            <input {...fieldFeedback('password', formId + '-password-hint', invalidPasswordLength)} name="password" type="password"
+            <AccountPasswordInput {...fieldFeedback('password', formId + '-password-hint', invalidPasswordLength)} name="password"
+              passwordLabel="Password" revealed={passwordRevealed} onRevealChange={setPasswordRevealed}
               autoComplete="new-password" required readOnly={busy} onChange={(event) => {
                 setPasswordCount(countPasswordCharacters(event.target.value));
                 clearFieldError('password');

@@ -70,14 +70,19 @@ it('opens sign-up from the footer inside the Sign in dialog', async () => {
   render(<App accountAuth={{
     status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
     verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
+    passwordRecovery: { requestCode: vi.fn(), resendCode: vi.fn(), verifyCode: vi.fn(), finish: vi.fn() },
   }} />);
 
   const account = screen.getByRole('button', { name: 'Account' });
   await user.click(account);
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   const signin = within(screen.getByRole('dialog', { name: 'Sign in' }));
-  expect(signin.getByText('New to RiichiMan?')).toBeVisible();
-  await user.click(signin.getByRole('button', { name: 'Create an account' }));
+  const invitation = signin.getByText('New to RiichiMan?');
+  const register = signin.getByRole('button', { name: 'Create an account' });
+  const recover = signin.getByRole('button', { name: 'Forgot password?' });
+  expect(invitation).toBeVisible();
+  expect(recover.compareDocumentPosition(register) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.click(register);
 
   const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
   expect(signup.getByRole('textbox', { name: 'Email address' })).toHaveFocus();
@@ -86,6 +91,54 @@ it('opens sign-up from the footer inside the Sign in dialog', async () => {
   expect(returned.getByRole('textbox', { name: 'Username or email' })).toHaveFocus();
   await user.click(returned.getByRole('button', { name: 'Close' }));
   expect(account).toHaveFocus();
+});
+
+it('reveals the Sign in password by keyboard and masks it again on submit or exit', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const signInWithPassword = vi.fn().mockRejectedValue(new Error('invalidCredentials'));
+  const user = userEvent.setup();
+  render(<App accountAuth={{
+    status: 'guest', signInWithPassword, signOut: vi.fn(), beginSignup: vi.fn(),
+    verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Sign in' }));
+  const password = dialog.getByLabelText('Password', { selector: 'input' });
+  expect(password).toHaveAttribute('type', 'password');
+  expect(password).toHaveAttribute('autocomplete', 'current-password');
+  await user.type(dialog.getByRole('textbox', { name: 'Username or email' }), 'east_wind');
+  await user.click(password);
+  await user.paste('sample-password');
+  await user.tab();
+  const reveal = dialog.getByRole('button', { name: 'Show password' });
+  expect(reveal).toHaveFocus();
+  await user.keyboard(' ');
+  expect(dialog.getByRole('button', { name: 'Hide password' })).toHaveFocus();
+  expect(dialog.getByLabelText('Password', { selector: 'input' })).toBe(password);
+  expect(password).toHaveAttribute('type', 'text');
+  expect(password).toHaveAttribute('autocomplete', 'current-password');
+  expect(password).toHaveAttribute('autocapitalize', 'none');
+  expect(password).toHaveAttribute('autocorrect', 'off');
+  expect(password).toHaveAttribute('spellcheck', 'false');
+  expect(password).toHaveValue('sample-password');
+  expect(signInWithPassword).not.toHaveBeenCalled();
+
+  await user.click(dialog.getByRole('button', { name: 'Sign in' }));
+  expect(await dialog.findByRole('alert')).toBeVisible();
+  expect(signInWithPassword).toHaveBeenCalledWith('east_wind', 'sample-password');
+  expect(password).toHaveAttribute('type', 'password');
+  expect(password).toHaveValue('sample-password');
+
+  await user.click(reveal);
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  const reopened = within(screen.getByRole('dialog', { name: 'Sign in' }));
+  expect(reopened.getByLabelText('Password', { selector: 'input' })).toHaveAttribute('type', 'password');
+  expect(reopened.getByRole('button', { name: 'Show password' })).toBeVisible();
 });
 
 it('keeps an edited Account dialog open and focused when the header becomes compact', async () => {
@@ -114,6 +167,42 @@ it('keeps an edited Account dialog open and focused when the header becomes comp
   expect(email).toHaveFocus();
   await user.click(dialog.getByRole('button', { name: 'Close' }));
   expect(screen.getByRole('button', { name: 'Account' })).toHaveFocus();
+});
+
+it('can show and hide a sign-up password in Traditional Chinese and masks it on a rejected submit', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-TW']);
+  const user = userEvent.setup();
+  const finishSignup = vi.fn();
+  render(<App accountAuth={{
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
+    verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup, getToken: vi.fn(),
+  }} />);
+
+  await user.click(screen.getByRole('button', { name: '帳號' }));
+  await user.click(screen.getByRole('button', { name: '建立帳號' }));
+  await user.type(screen.getByLabelText('電子郵件'), 'test-player@example.com');
+  await user.click(screen.getByRole('button', { name: '傳送驗證碼' }));
+  await user.type(screen.getByLabelText('驗證碼'), '123456');
+  await user.click(screen.getByRole('button', { name: '驗證代碼' }));
+
+  const signup = within(screen.getByRole('dialog', { name: '設定帳號' }));
+  const password = signup.getByLabelText('密碼');
+  expect(password).toHaveAttribute('type', 'password');
+  expect(password).toHaveAttribute('autocomplete', 'new-password');
+  await user.type(signup.getByLabelText('使用者名稱'), 'east_wind');
+  await user.type(password, 'short-sample');
+  expect(password).toHaveAccessibleDescription('至少 15 個字元。 12 個字元');
+  await user.click(signup.getByRole('button', { name: '顯示密碼' }));
+  expect(password).toHaveAttribute('type', 'text');
+  await user.click(signup.getByRole('button', { name: '隱藏密碼' }));
+  expect(password).toHaveAttribute('type', 'password');
+
+  await user.click(signup.getByRole('button', { name: '顯示密碼' }));
+  await user.click(signup.getByRole('button', { name: '建立帳號' }));
+  expect(signup.getByRole('alert')).toHaveTextContent('至少 15 個字元。');
+  expect(password).toHaveAttribute('type', 'password');
+  expect(password).toHaveValue('short-sample');
+  expect(finishSignup).not.toHaveBeenCalled();
 });
 
 it('shows the submitted email when the address is edited while a code is being sent', async () => {
