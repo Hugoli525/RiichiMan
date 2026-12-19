@@ -5,12 +5,14 @@ import {
 } from './account-policy';
 import AccountDialog, { AccountFormActions } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
+import AccountPasswordChange from './AccountPasswordChange';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
 interface SettingsProps {
   profile: AccountProfile;
   getToken: AccountAuth['getToken'];
+  changePassword?: AccountAuth['changePassword'];
   onProfileSaved(profile: AccountProfile): void;
   onDismiss(): void;
 }
@@ -30,7 +32,7 @@ interface SaveFeedback {
   message?: string;
 }
 
-export default function AccountSettings({ profile, getToken, onProfileSaved, onDismiss }: SettingsProps) {
+export default function AccountSettings({ profile, getToken, changePassword, onProfileSaved, onDismiss }: SettingsProps) {
   const { t } = useLanguage();
   const usernameId = useId();
   const nicknameId = useId();
@@ -45,6 +47,10 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<SaveFeedback>();
+  const [step, setStep] = useState<'profile' | 'password' | 'return'>('profile');
+  const [passwordChange, setPasswordChange] = useState<'idle' | 'submitting' | 'verifying'>('idle');
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const editingPassword = step === 'password' && Boolean(changePassword);
   const usernameCount = [...username].length;
   const validUsernameLength = isUsernameLengthValid(usernameCount);
   const invalidUsernameLength = (editedUsername || Boolean(feedback?.username)) && !validUsernameLength;
@@ -63,6 +69,7 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    setPasswordChanged(false);
     const candidate = username.toLowerCase();
     const editsUsername = candidate !== profile.username;
     const editsNickname = details.nickname !== profile.nickname;
@@ -125,40 +132,62 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   }
 
   return (
-    <AccountDialog title="Account settings" busy={busy} onDismiss={onDismiss}>
-      <form className="account-form" onSubmit={submit} aria-busy={busy}>
-        <div className="account-field">
-          <label htmlFor={usernameId}>{t('Username')}</label>
-          <input id={usernameId} ref={usernameInput} data-account-initial type="text" autoComplete="username" autoCapitalize="none"
-            spellCheck={false} value={username} readOnly={busy} aria-required="true"
-            aria-invalid={invalidUsernameLength || Boolean(feedback?.username)}
-            aria-describedby={feedback?.username ? `${usernameId}-hint ${usernameErrorId}` : `${usernameId}-hint`}
-            onChange={(event) => {
-              setUsername(event.target.value);
-              setEditedUsername(true);
-              setFeedback((previous) => previous?.nickname ? { kind: 'error', nickname: previous.nickname } : undefined);
-            }} />
-          <AccountFieldCount id={usernameId + '-hint'} hint={usernameHint} count={usernameCount} invalid={invalidUsernameLength} />
-        </div>
-        <div className="account-field">
-          <label htmlFor={nicknameId}>{t('Nickname')}</label>
-          <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
-            value={nickname} readOnly={busy} aria-required="true"
-            aria-invalid={Boolean(feedback?.nickname) || invalidNicknameLength || invalidNicknameStorage}
-            aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
-              setNickname(event.target.value);
-              setEditedNickname(true);
-              setFeedback((previous) => previous?.username ? { kind: 'error', username: previous.username } : undefined);
-            }} />
-          <AccountFieldCount id={countId} hint={invalidNicknameStorage && !feedback?.nickname ? nicknameStorageError : nicknameHint}
-            count={details.count} invalid={invalidNicknameLength} />
-        </div>
-        <AccountFormActions busy={busy} submit="Save changes" kind={feedback?.kind}>
-          {feedback?.username && <p id={usernameErrorId}>{t(feedback.username)}</p>}
-          {feedback?.nickname && <p id={nicknameErrorId}>{t(feedback.nickname)}</p>}
-          {feedback?.message && <p>{t(feedback.message)}</p>}
-        </AccountFormActions>
-      </form>
+    <AccountDialog title={editingPassword ? 'Change password' : 'Account settings'} focusKey={step}
+      busy={busy || passwordChange !== 'idle'} suspended={passwordChange === 'verifying'} onDismiss={onDismiss}>
+      {editingPassword && changePassword ? (
+        <AccountPasswordChange changePassword={changePassword} busy={passwordChange !== 'idle'}
+          onStatusChange={setPasswordChange} onBack={() => setStep('return')} onChanged={() => {
+            setPasswordChanged(true);
+            setStep('return');
+          }} />
+      ) : (
+        <>
+          {passwordChanged && <p className="account-feedback account-password-status" data-kind="success" role="status">
+            {t('Password changed.')}
+          </p>}
+          <form className="account-form" onSubmit={submit} aria-busy={busy}>
+            <div className="account-field">
+              <label htmlFor={usernameId}>{t('Username')}</label>
+              <input id={usernameId} ref={usernameInput} data-account-initial={step === 'profile' ? '' : undefined}
+                type="text" autoComplete="username" autoCapitalize="none"
+                spellCheck={false} value={username} readOnly={busy} aria-required="true"
+                aria-invalid={invalidUsernameLength || Boolean(feedback?.username)}
+                aria-describedby={feedback?.username ? `${usernameId}-hint ${usernameErrorId}` : `${usernameId}-hint`}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setEditedUsername(true);
+                  setFeedback((previous) => previous?.nickname ? { kind: 'error', nickname: previous.nickname } : undefined);
+                }} />
+              <AccountFieldCount id={usernameId + '-hint'} hint={usernameHint} count={usernameCount} invalid={invalidUsernameLength} />
+            </div>
+            <div className="account-field">
+              <label htmlFor={nicknameId}>{t('Nickname')}</label>
+              <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
+                value={nickname} readOnly={busy} aria-required="true"
+                aria-invalid={Boolean(feedback?.nickname) || invalidNicknameLength || invalidNicknameStorage}
+                aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
+                  setNickname(event.target.value);
+                  setEditedNickname(true);
+                  setFeedback((previous) => previous?.username ? { kind: 'error', username: previous.username } : undefined);
+                }} />
+              <AccountFieldCount id={countId} hint={invalidNicknameStorage && !feedback?.nickname ? nicknameStorageError : nicknameHint}
+                count={details.count} invalid={invalidNicknameLength} />
+            </div>
+            <AccountFormActions busy={busy} submit="Save changes" kind={feedback?.kind}>
+              {feedback?.username && <p id={usernameErrorId}>{t(feedback.username)}</p>}
+              {feedback?.nickname && <p id={nicknameErrorId}>{t(feedback.nickname)}</p>}
+              {feedback?.message && <p>{t(feedback.message)}</p>}
+            </AccountFormActions>
+          </form>
+          {changePassword && <div className="account-footer account-password-entry">
+            <button className="account-text-button" type="button" disabled={busy}
+              data-account-initial={step === 'return' ? '' : undefined} onClick={() => {
+                setPasswordChanged(false);
+                setStep('password');
+              }}>{t('Change password')}</button>
+          </div>}
+        </>
+      )}
     </AccountDialog>
   );
 }

@@ -484,6 +484,35 @@ body:has(.account-dialog[open]) {
   flex-wrap: wrap;
 }
 
+.account-password-entry {
+  justify-content: center;
+  margin-block-start: 0;
+}
+
+.account-password-session-note {
+  margin: 0;
+  color: var(--secondary-ink);
+  font-size: 0.85rem;
+}
+
+.account-password-status {
+  margin-block: 15px 0;
+}
+
+.account-password-error {
+  margin: 0;
+}
+
+.account-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-password-actions .account-primary {
+  flex: 1;
+}
+
 .account-confirm-actions {
   justify-content: flex-end;
   gap: 8px;

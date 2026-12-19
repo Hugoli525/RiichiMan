@@ -214,7 +214,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         )}
       </section>
       {profile && subject && dialog && typeof dialog === 'object' && dialog.settingsSubject === subject && (
-        <AccountSettings profile={profile} getToken={getToken} onDismiss={dismissDialog}
+        <AccountSettings key={subject} profile={profile} getToken={getToken} changePassword={auth.changePassword} onDismiss={dismissDialog}
           onProfileSaved={(nextProfile) => {
             setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
           }} />

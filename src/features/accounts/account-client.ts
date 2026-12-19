@@ -5,11 +5,17 @@ export interface PasswordRecovery {
   finish(password: string): Promise<void>;
 }
 
+export type ChangePassword = (currentPassword: string, newPassword: string, options: {
+  signal: AbortSignal;
+  onReverification(): void;
+}) => Promise<'changed' | 'cancelled'>;
+
 export interface AccountAuth {
   status: 'loading' | 'guest' | 'signedIn';
   subject?: string;
   signInWithPassword(identifier: string, password: string): Promise<void>;
   passwordRecovery?: PasswordRecovery;
+  changePassword?: ChangePassword;
   signOut(): Promise<void>;
   beginSignup(email: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;

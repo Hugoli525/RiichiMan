@@ -8,9 +8,10 @@ function isBackdrop({ target, currentTarget, clientX, clientY }: MouseEvent<HTML
   return clientX < left || clientX > right || clientY < top || clientY > bottom;
 }
 
-export default function AccountDialog({ title, busy, onDismiss, focusKey, focusHeading, step, description, children }: {
+export default function AccountDialog({ title, busy, suspended, onDismiss, focusKey, focusHeading, step, description, children }: {
   title: string;
   busy: boolean;
+  suspended?: boolean;
   onDismiss(): void;
   focusKey?: string;
   focusHeading?: boolean;
@@ -25,17 +26,18 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
 
   useLayoutEffect(() => {
     const element = dialog.current;
+    if (suspended) return;
     element?.showModal();
     return () => {
       if (element?.open) element.close();
     };
-  }, []);
+  }, [suspended]);
 
   useLayoutEffect(() => {
-    if (!dialog.current) return;
+    if (suspended || !dialog.current) return;
     dialog.current.scrollTop = 0;
     dialog.current.querySelector<HTMLElement>('[data-account-initial]')?.focus();
-  }, [focusKey, focusHeading]);
+  }, [focusKey, focusHeading, suspended]);
 
   function dismiss() {
     if (busy) return;

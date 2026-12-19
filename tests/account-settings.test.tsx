@@ -13,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function openSettings() {
+async function openSettings(changePassword = vi.fn()) {
   const user = userEvent.setup();
   const auth = {
     status: 'signedIn' as const,
@@ -25,6 +25,7 @@ async function openSettings() {
     getToken: vi.fn().mockResolvedValue('account-session'),
     signInWithPassword: vi.fn(),
     signOut: vi.fn(),
+    changePassword,
   };
   render(<App accountAuth={auth} />);
   const account = screen.getByRole('button', { name: 'Account' });
@@ -33,6 +34,93 @@ async function openSettings() {
   const dialog = screen.getByRole('dialog', { name: 'Account settings' });
   return { user, account, dialog, settings: within(dialog) };
 }
+
+it('opens Change password in Account settings, reveals the fields independently, and keeps profile drafts on Back', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ nickname: '東風', username: 'eastwind' })));
+  const { user, dialog, settings } = await openSettings();
+  await user.clear(settings.getByRole('textbox', { name: 'Username' }));
+  await user.type(settings.getByRole('textbox', { name: 'Username' }), 'draft-name');
+  await user.clear(settings.getByRole('textbox', { name: 'Nickname' }));
+  await user.type(settings.getByRole('textbox', { name: 'Nickname' }), 'Draft nickname');
+  await user.click(settings.getByRole('button', { name: 'Change password' }));
+
+  expect(screen.getByRole('dialog', { name: 'Change password' })).toBe(dialog);
+  const current = settings.getByLabelText('Current password');
+  const replacement = settings.getByLabelText('New password');
+  expect(current).toHaveFocus();
+  expect(current).toHaveAttribute('type', 'password');
+  expect(current).toHaveAttribute('autocomplete', 'current-password');
+  expect(replacement).toHaveAttribute('autocomplete', 'new-password');
+  expect(current).not.toHaveAccessibleDescription(/15 characters/);
+  expect(replacement).toHaveAccessibleDescription('At least 15 characters. 0 characters');
+  expect(settings.getByText('You’ll stay signed in on this browser. Your other sessions will be signed out.')).toBeVisible();
+
+  await user.type(current, 'old');
+  await user.click(settings.getByRole('button', { name: 'Show current password' }));
+  expect(current).toHaveAttribute('type', 'text');
+  expect(current).toHaveValue('old');
+  expect(replacement).toHaveAttribute('type', 'password');
+  await user.click(settings.getByRole('button', { name: 'Show new password' }));
+  expect(replacement).toHaveAttribute('type', 'text');
+  await user.click(settings.getByRole('button', { name: 'Hide current password' }));
+  expect(current).toHaveAttribute('type', 'password');
+  expect(replacement).toHaveAttribute('type', 'text');
+
+  await user.click(settings.getByRole('button', { name: 'Back' }));
+  const change = settings.getByRole('button', { name: 'Change password' });
+  expect(change).toHaveFocus();
+  expect(settings.getByRole('textbox', { name: 'Username' })).toHaveValue('draft-name');
+  expect(settings.getByRole('textbox', { name: 'Nickname' })).toHaveValue('Draft nickname');
+  await user.click(change);
+  expect(settings.getByLabelText('Current password')).toHaveValue('');
+  expect(settings.getByLabelText('New password')).toHaveAttribute('type', 'password');
+});
+
+it('remasks both fields, rejects the wrong password, and lets the player retry without saving profile drafts', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const fetchProfile = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ nickname: '東風', username: 'eastwind' }));
+  vi.stubGlobal('fetch', fetchProfile);
+  const changePassword = vi.fn().mockRejectedValueOnce(new Error('currentPasswordIncorrect')).mockResolvedValue('changed');
+  const { user, settings } = await openSettings(changePassword);
+  fireEvent.change(settings.getByRole('textbox', { name: 'Nickname' }), { target: { value: 'Draft nickname' } });
+  await user.click(settings.getByRole('button', { name: 'Change password' }));
+  const current = settings.getByLabelText('Current password');
+  const replacement = settings.getByLabelText('New password');
+  const update = settings.getByRole('button', { name: 'Update password' });
+  await user.type(current, 'wrong');
+  await user.type(replacement, '1234567890123😀');
+  await user.click(update);
+  expect(changePassword).not.toHaveBeenCalled();
+  expect(replacement).toHaveFocus();
+  expect(replacement).toHaveAccessibleDescription(/At least 15 characters\. 14 characters/);
+
+  await user.type(replacement, '字');
+  expect(replacement).toHaveAccessibleDescription('At least 15 characters. 15 characters');
+  await user.click(settings.getByRole('button', { name: 'Show current password' }));
+  await user.click(settings.getByRole('button', { name: 'Show new password' }));
+  await user.click(update);
+  expect(current).toHaveAttribute('type', 'password');
+  expect(replacement).toHaveAttribute('type', 'password');
+  expect(await settings.findByRole('alert')).toHaveTextContent('Your current password is incorrect. Try again.');
+  expect(current).toHaveAccessibleDescription('Your current password is incorrect. Try again.');
+  expect(current).toHaveFocus();
+  expect(settings.queryByText('Password changed.')).toBeNull();
+  expect(replacement).toHaveValue('1234567890123😀字');
+
+  await user.clear(current);
+  await user.type(current, 'old');
+  await user.click(update);
+  expect(changePassword).toHaveBeenLastCalledWith('old', '1234567890123😀字', expect.anything());
+  expect(await settings.findByText('Password changed.')).toBeVisible();
+  const change = settings.getByRole('button', { name: 'Change password' });
+  expect(change).toHaveFocus();
+  expect(settings.getByRole('textbox', { name: 'Nickname' })).toHaveValue('Draft nickname');
+  expect(fetchProfile.mock.calls.every(([, init]) => init?.method !== 'PATCH')).toBe(true);
+  await user.click(change);
+  expect(settings.getByLabelText('Current password')).toHaveValue('');
+  expect(settings.getByLabelText('New password')).toHaveValue('');
+});
 
 it('edits a Nickname from Account settings and shows the confirmed profile in the popover', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
