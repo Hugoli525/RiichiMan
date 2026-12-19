@@ -29,7 +29,7 @@ function checkClerkError({ error }: { error: unknown }, operation: ClerkOperatio
         throw new Error('verificationInvalid');
       }
       if ((operation === 'signupDetails' || operation === 'recoveryPassword') && code.startsWith('form_password_')) {
-        throw new Error('passwordInvalid');
+        throw new Error(code === 'form_password_pwned' ? 'passwordCompromised' : 'passwordInvalid');
       }
       if (operation === 'signupDetails' && code.startsWith('form_username_')) throw new Error('usernameInvalid');
     }

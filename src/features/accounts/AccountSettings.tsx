@@ -1,9 +1,10 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import {
-  isUsername, nicknameDetails, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
-  usernameFormatError, usernameHint, usernameTakenError,
+  isUsername, isUsernameLengthValid, nicknameDetails, nicknameHint, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
+  usernameFormatError, usernameHint, usernameLengthError, usernameTakenError,
 } from './account-policy';
 import AccountDialog, { AccountFormActions } from './AccountDialog';
+import AccountFieldCount from './AccountFieldCount';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
@@ -39,12 +40,19 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   const usernameInput = useRef<HTMLInputElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
   const [username, setUsername] = useState(profile.username);
+  const [editedUsername, setEditedUsername] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname);
+  const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<SaveFeedback>();
+  const usernameCount = [...username].length;
+  const validUsernameLength = isUsernameLengthValid(usernameCount);
+  const invalidUsernameLength = (editedUsername || Boolean(feedback?.username)) && !validUsernameLength;
   const details = nicknameDetails(nickname);
   const issue = nicknameIssue(details);
-  const overLimit = issue === 'length' || issue === 'bytes';
+  const invalidNicknameLength = (editedNickname || Boolean(feedback?.nickname))
+    && (details.count === 0 || details.count > nicknameLimit);
+  const invalidNicknameStorage = editedNickname && details.overByteLimit;
 
   function showErrors(errors: Omit<SaveFeedback, 'kind'>) {
     setFeedback({ kind: 'error', ...errors });
@@ -58,7 +66,8 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
     const candidate = username.toLowerCase();
     const editsUsername = candidate !== profile.username;
     const editsNickname = details.nickname !== profile.nickname;
-    const usernameError = isUsername(username) ? undefined : usernameFormatError;
+    const usernameError = !validUsernameLength ? usernameLengthError
+      : isUsername(username) ? undefined : usernameFormatError;
     const nicknameError = issue && nicknameErrors[issue];
     if (usernameError || (nicknameError && !editsUsername)) {
       showErrors({ username: usernameError, nickname: nicknameError });
@@ -122,29 +131,27 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
           <label htmlFor={usernameId}>{t('Username')}</label>
           <input id={usernameId} ref={usernameInput} data-account-initial type="text" autoComplete="username" autoCapitalize="none"
             spellCheck={false} value={username} readOnly={busy} aria-required="true"
-            aria-invalid={Boolean(feedback?.username)}
+            aria-invalid={invalidUsernameLength || Boolean(feedback?.username)}
             aria-describedby={feedback?.username ? `${usernameId}-hint ${usernameErrorId}` : `${usernameId}-hint`}
             onChange={(event) => {
               setUsername(event.target.value);
+              setEditedUsername(true);
               setFeedback((previous) => previous?.nickname ? { kind: 'error', nickname: previous.nickname } : undefined);
             }} />
-          <small id={usernameId + '-hint'}>{t(usernameHint)}</small>
+          <AccountFieldCount id={usernameId + '-hint'} hint={usernameHint} count={usernameCount} invalid={invalidUsernameLength} />
         </div>
         <div className="account-field">
           <label htmlFor={nicknameId}>{t('Nickname')}</label>
           <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
-            value={nickname} readOnly={busy} aria-required="true" aria-invalid={Boolean(feedback?.nickname) || overLimit}
+            value={nickname} readOnly={busy} aria-required="true"
+            aria-invalid={Boolean(feedback?.nickname) || invalidNicknameLength || invalidNicknameStorage}
             aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
               setNickname(event.target.value);
+              setEditedNickname(true);
               setFeedback((previous) => previous?.username ? { kind: 'error', username: previous.username } : undefined);
             }} />
-          <div id={countId} className="account-field-meta">
-            <small>{t('Your display name can use any writing system.')}</small>
-            <small className="account-count" data-over-limit={overLimit}>
-              {issue === 'length' ? t('Over {limit} characters', { limit: nicknameLimit })
-                : t('{count} / {limit} characters', { count: details.count, limit: nicknameLimit })}
-            </small>
-          </div>
+          <AccountFieldCount id={countId} hint={invalidNicknameStorage && !feedback?.nickname ? nicknameStorageError : nicknameHint}
+            count={details.count} invalid={invalidNicknameLength} />
         </div>
         <AccountFormActions busy={busy} submit="Save changes" kind={feedback?.kind}>
           {feedback?.username && <p id={usernameErrorId}>{t(feedback.username)}</p>}

@@ -148,6 +148,7 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   const verifyEmailCode = vi.fn().mockResolvedValue(undefined);
   const resendEmailCode = vi.fn().mockResolvedValue(undefined);
   const finishSignup = vi.fn()
+    .mockRejectedValueOnce(new Error('passwordCompromised'))
     .mockRejectedValueOnce(new Error('usernameTaken'))
     .mockRejectedValueOnce(new Error('Clerk temporarily unavailable'))
     .mockResolvedValue({ subject: 'user_riichi', token: 'account-session' });
@@ -198,17 +199,42 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   await user.click(dialog.getByRole('button', { name: 'Verify code' }));
   expect(verifyEmailCode).toHaveBeenCalledWith('424242');
 
-  await user.type(dialog.getByLabelText('Username'), 'Taken_Name');
-  await user.type(dialog.getByLabelText('Nickname (optional)'), '  東é👩‍👩‍👧‍👦  ');
-  expect(dialog.getByText('3 / 32 characters')).toBeVisible();
-  expect(dialog.getByLabelText('Password')).toHaveAccessibleDescription('At least 15 characters.');
-  await user.type(dialog.getByLabelText('Password'), 'too-short');
-  await user.click(dialog.getByRole('button', { name: 'Create account' }));
+  const username = dialog.getByLabelText('Username');
+  const nickname = dialog.getByLabelText('Nickname (optional)');
+  const password = dialog.getByLabelText('Password');
+  const create = dialog.getByRole('button', { name: 'Create account' });
+  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, - or _. 0 characters');
+  expect(username).toHaveAttribute('aria-invalid', 'false');
+  expect(password).toHaveAccessibleDescription('At least 15 characters. 0 characters');
+  expect(password).toHaveAttribute('aria-invalid', 'false');
+  await user.type(username, 'Taken_Name');
+  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, - or _. 10 characters');
+  await user.type(nickname, '  ');
+  expect(nickname).toHaveAccessibleDescription('Leave blank to use your Username as typed. 0 characters');
+  expect(nickname).toBeValid();
+  await user.type(nickname, '東é👩‍👩‍👧‍👦  ');
+  expect(dialog.getByText('3 characters')).toBeVisible();
+
+  await user.type(password, 'abcdEFGhijKLM🀇');
+  expect(password).toHaveAccessibleDescription('At least 15 characters. 14 characters');
+  expect(password).toBeInvalid();
+  expect(dialog.queryByRole('alert')).toBeNull();
+  await user.click(create);
   expect(dialog.getByRole('alert')).toHaveTextContent('At least 15 characters.');
   expect(finishSignup).not.toHaveBeenCalled();
-  await user.clear(dialog.getByLabelText('Password'));
-  await user.type(dialog.getByLabelText('Password'), 'example-password-1');
-  await user.click(dialog.getByRole('button', { name: 'Create account' }));
+
+  await user.type(password, '!');
+  expect(password).toHaveAccessibleDescription('At least 15 characters. 15 characters');
+  expect(password).toBeValid();
+  await user.click(create);
+  expect(await dialog.findByRole('alert')).toHaveTextContent('This password appeared in a data breach. Choose a different password.');
+  expect(password).toBeInvalid();
+  expect(password).toHaveFocus();
+  expect(finishSignup).toHaveBeenCalledWith('taken_name', 'abcdEFGhijKLM🀇!');
+
+  await user.clear(password);
+  await user.type(password, 'example-password-1');
+  await user.click(create);
   expect(await dialog.findByText('That Username is taken. Choose another.')).toBeVisible();
   expect(dialog.getByLabelText('Nickname (optional)')).toHaveValue('  東é👩‍👩‍👧‍👦  ');
   expect(dialog.getByLabelText('Password')).toHaveValue('example-password-1');

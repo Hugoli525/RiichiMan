@@ -313,13 +313,25 @@ body:has(.account-dialog[open]) {
   gap: 4px 12px;
 }
 
+.account-field-meta > :first-child {
+  flex: 1 1 12em;
+}
+
 .account-count {
   margin-inline-start: auto;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.account-count[data-over-limit='true'],
+.account-count[data-length-invalid='true'] {
+  border-color: #c78278;
+  color: #97372d;
+  background: #fbefed;
+}
+
 .account-feedback[data-kind='error'] {
   color: #97372d;
 }

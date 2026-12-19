@@ -57,6 +57,7 @@ function renderTool() {
           recoveryVerified = true;
         },
         async finish(password) {
+          if (recoveryVerified && password === 'disclosed-field') throw new Error('passwordCompromised');
           if (!recoveryVerified || password !== 'replacement-password') throw new Error('passwordInvalid');
           setSignedIn(true);
         },
@@ -130,18 +131,32 @@ it('signs in to the existing Account with the new password and preserves the con
   await user.type(recovery.getByRole('textbox', { name: 'Verification code' }), '123456');
   await user.click(recovery.getByRole('button', { name: 'Verify code' }));
   const password = recovery.getByLabelText('New password');
-  expect(password).toHaveAccessibleDescription('At least 15 characters.');
+  const reset = recovery.getByRole('button', { name: 'Reset password and sign in' });
+  expect(password).toHaveAccessibleDescription('At least 15 characters. 0 characters');
+  expect(password).toHaveAttribute('aria-invalid', 'false');
 
-  await user.type(password, 'weak');
-  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
+  await user.type(password, 'longer-but-wea');
+  expect(password).toHaveAccessibleDescription('At least 15 characters. 14 characters');
+  expect(password).toBeInvalid();
+  expect(recovery.queryByRole('alert')).toBeNull();
+  await user.click(reset);
   expect(await recovery.findByRole('alert')).toHaveTextContent('At least 15 characters.');
-  await user.clear(password);
-  await user.type(password, 'longer-but-weak');
-  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
+  await user.type(password, '́');
+  expect(password).toHaveAccessibleDescription('At least 15 characters. 15 characters');
+  expect(password).toBeValid();
+  await user.click(reset);
   expect(await recovery.findByRole('alert')).toHaveTextContent('Choose a stronger password and try again.');
+
+  await user.clear(password);
+  await user.type(password, 'disclosed-field');
+  await user.click(reset);
+  expect(await recovery.findByRole('alert')).toHaveTextContent('This password appeared in a data breach. Choose a different password.');
+  expect(password).toBeInvalid();
+  expect(password).toHaveFocus();
+
   await user.clear(password);
   await user.type(password, 'replacement-password');
-  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
+  await user.click(reset);
 
   const profile = within(await screen.findByRole('region', { name: 'Account' }));
   expect(await profile.findByText('East Wind')).toBeVisible();

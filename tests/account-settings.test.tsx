@@ -80,6 +80,41 @@ it('saves only the edited Username and displays the confirmed name in Account se
   expect(JSON.parse(String(save?.body))).toEqual({ username: 'new-wind' });
 });
 
+it('shows the typed Username count and distinguishes length from format at both boundaries', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') return Response.json({ nickname: '東風', ...JSON.parse(String(init.body)) });
+    return Response.json({ nickname: '東風', username: 'eastwind' });
+  }));
+  const { user, settings } = await openSettings();
+  const username = settings.getByRole('textbox', { name: 'Username' });
+  const save = settings.getByRole('button', { name: 'Save changes' });
+  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, - or _. 8 characters');
+
+  for (const [draft, count] of [['abc', 3], ['x'.repeat(33), 33]] as const) {
+    fireEvent.change(username, { target: { value: draft } });
+    expect(username).toHaveAccessibleDescription(`4–32 English letters, digits, - or _. ${count} characters`);
+    expect(username).toBeInvalid();
+    expect(settings.queryByRole('alert')).toBeNull();
+    await user.click(save);
+    expect(settings.getByRole('alert')).toHaveTextContent('Enter a Username of 4–32 characters.');
+    expect(username).toHaveFocus();
+  }
+
+  fireEvent.change(username, { target: { value: 'ri!1' } });
+  expect(username).toBeValid();
+  await user.click(save);
+  expect(settings.getByRole('alert')).toHaveTextContent('Use 4–32 English letters, digits, hyphens, or underscores for your Username.');
+
+  for (const [valid, count] of [['a_1-', 4], ['x'.repeat(32), 32]] as const) {
+    fireEvent.change(username, { target: { value: valid } });
+    expect(username).toHaveAccessibleDescription(`4–32 English letters, digits, - or _. ${count} characters`);
+    expect(username).toBeValid();
+    await user.click(save);
+    expect(await settings.findByRole('status')).toHaveTextContent('Username updated.');
+  }
+});
+
 it('shows simultaneous field errors for a taken Username and an invalid Nickname without losing drafts', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -97,7 +132,7 @@ it('shows simultaneous field errors for a taken Username and an invalid Nickname
   fireEvent.change(nickname, { target: { value: '　' } });
   fireEvent.change(username, { target: { value: '東風' } });
   await user.click(save);
-  expect(settings.getByRole('alert')).toHaveTextContent('Use 4–32 English letters, digits, hyphens, or underscores for your Username.');
+  expect(settings.getByRole('alert')).toHaveTextContent('Enter a Username of 4–32 characters.');
   expect(settings.getByRole('alert')).toHaveTextContent('Enter a Nickname.');
   expect(fetchProfile.mock.calls.filter(([, request]) => request?.method === 'PATCH')).toHaveLength(0);
 
@@ -105,8 +140,8 @@ it('shows simultaneous field errors for a taken Username and an invalid Nickname
   await user.click(save);
   expect(await settings.findByText('That Username is taken. Choose another.')).toBeVisible();
   expect(settings.getByRole('alert')).toHaveTextContent('Enter a Nickname.');
-  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, hyphens, or underscores. That Username is taken. Choose another.');
-  expect(nickname).toHaveAccessibleDescription('Your display name can use any writing system. 0 / 32 characters Enter a Nickname.');
+  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, - or _. 10 characters That Username is taken. Choose another.');
+  expect(nickname).toHaveAccessibleDescription('1–32 characters. Any writing system. 0 characters Enter a Nickname.');
   expect(username).toHaveValue('South-Wind');
   expect(nickname).toHaveValue('　');
 });
@@ -158,12 +193,14 @@ it('counts trimmed graphemes and rejects empty, overlength, and oversized Nickna
   const byteLimit = 'é' + '́'.repeat(511);
 
   for (const [draft, count, error] of [
-    ['　 ', '0 / 32 characters', 'Enter a Nickname.'],
-    [graphemes + '風', 'Over 32 characters', 'Shorten your Nickname to 32 characters or fewer.'],
-    [byteLimit + '́', '1 / 32 characters', 'This Nickname exceeds the storage limit. Try a shorter Nickname.'],
+    ['　 ', '0 characters', 'Enter a Nickname.'],
+    [graphemes + '風', '33 characters', 'Shorten your Nickname to 32 characters or fewer.'],
+    [byteLimit + '́', '1 character', 'This Nickname exceeds the storage limit. Try a shorter Nickname.'],
   ]) {
     fireEvent.change(nickname, { target: { value: draft } });
     expect(settings.getByText(count)).toBeVisible();
+    expect(nickname).toBeInvalid();
+    expect(settings.queryByRole('alert')).toBeNull();
     await user.click(save);
     expect(settings.getByRole('alert')).toHaveTextContent(error);
     expect(nickname).toHaveValue(draft);
@@ -175,10 +212,11 @@ it('counts trimmed graphemes and rejects empty, overlength, and oversized Nickna
 
   await user.click(screen.getByRole('button', { name: 'Account settings' }));
   const reopened = within(screen.getByRole('dialog', { name: 'Account settings' }));
-  for (const [valid, count] of [[graphemes, '32 / 32 characters'], [byteLimit, '1 / 32 characters']]) {
+  for (const [valid, count] of [[graphemes, '32 characters'], [byteLimit, '1 character']]) {
     const input = reopened.getByRole('textbox', { name: 'Nickname' });
     fireEvent.change(input, { target: { value: '　' + valid + '  ' } });
     expect(reopened.getByText(count)).toBeVisible();
+    expect(input).toBeValid();
     await user.click(reopened.getByRole('button', { name: 'Save changes' }));
     expect(await reopened.findByRole('status')).toHaveTextContent('Nickname updated');
     expect(input).toHaveValue(valid);
