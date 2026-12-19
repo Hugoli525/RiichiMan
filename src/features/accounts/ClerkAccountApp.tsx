@@ -35,7 +35,9 @@ function checkClerkError({ error }: { error: unknown }, operation: ClerkOperatio
         (code.startsWith('verification_') || code === 'form_code_incorrect')) {
         throw new Error('verificationInvalid');
       }
-      if (operation === 'changePassword' && code === 'form_password_incorrect') throw new Error('currentPasswordIncorrect');
+      if (operation === 'changePassword' && (code === 'form_password_incorrect' || code === 'form_password_validation_failed')) {
+        throw new Error('currentPasswordIncorrect');
+      }
       if ((operation === 'signupDetails' || operation === 'recoveryPassword' || operation === 'changePassword') &&
         code.startsWith('form_password_')) {
         throw new Error(code === 'form_password_pwned' || code === 'form_password_compromised'

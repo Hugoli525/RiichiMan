@@ -96,6 +96,17 @@ it('returns to the masked form on Clerk cancellation, then accepts a password al
   expect(clerk.user.updatePassword).toHaveBeenCalledTimes(2);
 });
 
+it('shows the Clerk Development wrong-current-password response on the current password field', async () => {
+  clerk.user.updatePassword.mockRejectedValueOnce(new ClerkAPIResponseError('Password validation failed', {
+    status: 422, data: [{ code: 'form_password_validation_failed', message: 'Password validation failed' }],
+  }));
+  const { user, form, update } = await startChange();
+  await user.click(update);
+  expect(form.getByLabelText('Current password')).toHaveAccessibleDescription('Your current password is incorrect. Try again.');
+  expect(form.getByLabelText('Current password')).toHaveFocus();
+  expect(form.getByLabelText('New password')).not.toHaveAccessibleDescription(/incorrect/);
+});
+
 it('keeps a single submission pending and resumes the original change after ordinary reverification', async () => {
   clerk.user.updatePassword.mockRejectedValueOnce(needsReverification()).mockResolvedValueOnce(clerk.user);
   const { form, update } = await startChange();
