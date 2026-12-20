@@ -103,5 +103,11 @@ The stable internal identifier RiichiMan assigns to an **Account**.
 **Email verification**:
 Confirmation that a player can receive messages at the email address supplied for their **Account**. During sign-up, the player enters their email address and confirms the code sent to it before reaching the screen for their **Username**, optional **Nickname**, and password.
 
+**Password change**:
+A signed-in player replaces their **Account** password by confirming their current password.
+
+**Password reset**:
+A player recovers access to their **Account** by confirming a code sent to their verified email address and choosing a new password.
+
 **Guest**:
 A visitor using RiichiMan without signing in.
