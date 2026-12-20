@@ -9,7 +9,11 @@ import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAcc
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
 
-type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | { settingsSubject: string };
+type SettingsDialog = {
+  settingsSubject: string;
+  recoverySignOut?: { profile: AccountProfile; status: 'pending' | 'complete' };
+};
+type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog;
 
 export default function AccountControls({ auth, pathname, onNotice }: {
   auth: AccountAuth;
@@ -34,10 +38,14 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const [pendingProfile, setPendingProfile] = useState<PendingAccountProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<{ subject: string; profile: AccountProfile } | null>(null);
   const [profileLookup, setProfileLookup] = useState<{ subject: string; status: 'missing' | 'unavailable' } | null>(null);
-  const { status, subject, getToken } = auth;
+  const { status, subject, getToken, passwordRecovery } = auth;
+  const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
   const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup';
+  const settings = dialog && typeof dialog === 'object' ? dialog : null;
+  const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
+  const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut?.profile;
   const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
 
@@ -76,11 +84,17 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     if (status !== 'loading') previousSession.current = status;
     setDialog((current) => {
       if ((status === 'guest' && current === 'signOut' && !signedOut) || (status !== 'signedIn' && current === 'setup')) return null;
-      if (current && typeof current === 'object' &&
-        (status !== 'signedIn' || current.settingsSubject !== subject)) return null;
+      if (current && typeof current === 'object') {
+        if (current.recoverySignOut && status !== 'signedIn') {
+          // Clerk can report Guest before or after signOut resolves. Keep the confirmation mounted until both happen.
+          if (status === 'guest' && current.recoverySignOut.status === 'complete' && canRecoverPassword) return 'passwordReset';
+          return current;
+        }
+        if (status !== 'signedIn' || current.settingsSubject !== subject) return null;
+      }
       return current;
     });
-  }, [status, subject, open, onCalculator, onNotice]);
+  }, [status, subject, open, onCalculator, onNotice, recoverySignOut, canRecoverPassword]);
 
   useEffect(() => {
     if (status !== 'signedIn' || !subject || profile || inSignupOrSetup) return;
@@ -129,6 +143,28 @@ export default function AccountControls({ auth, pathname, onNotice }: {
 
   function dismissDialog() {
     setDialog(null);
+  }
+
+  async function signOut() {
+    intentionalSignOut.current = true;
+    try {
+      await auth.signOut();
+    } catch (error) {
+      intentionalSignOut.current = false;
+      throw error;
+    }
+  }
+
+  async function signOutForRecovery(settings: SettingsDialog, profile: AccountProfile) {
+    const pending: SettingsDialog = { ...settings, recoverySignOut: { profile, status: 'pending' } };
+    setDialog(pending);
+    try {
+      await signOut();
+      setDialog((current) => current === pending ? { ...settings, recoverySignOut: { profile, status: 'complete' } } : current);
+    } catch (error) {
+      setDialog((current) => current === pending ? settings : current);
+      throw error;
+    }
   }
 
   useEffect(() => {
@@ -213,22 +249,17 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           </>
         )}
       </section>
-      {profile && subject && dialog && typeof dialog === 'object' && dialog.settingsSubject === subject && (
-        <AccountSettings profile={profile} getToken={getToken} onDismiss={dismissDialog}
+      {settingsProfile && settings && (
+        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken}
+          changePassword={auth.changePassword} onDismiss={dismissDialog}
+          onRecoverySignOut={canRecoverPassword ? () => signOutForRecovery(settings, settingsProfile) : undefined}
           onProfileSaved={(nextProfile) => {
+            const subject = settings.settingsSubject;
             setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
           }} />
       )}
       {dialog === 'signOut' && (
-        <AccountSignOut signOut={async () => {
-          intentionalSignOut.current = true;
-          try {
-            await auth.signOut();
-          } catch (error) {
-            intentionalSignOut.current = false;
-            throw error;
-          }
-        }} onDismiss={() => {
+        <AccountSignOut signOut={signOut} onDismiss={() => {
           returnToSignOut.current = true;
           setOpen(true);
           dismissDialog();
@@ -239,8 +270,9 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           setOpen(true);
         }} />
       )}
-      {dialog === 'signIn' && (
-        <AccountSignIn signIn={auth.signInWithPassword} recovery={auth.passwordRecovery} expired={expired}
+      {(dialog === 'signIn' || dialog === 'passwordReset') && (
+        <AccountSignIn signIn={auth.signInWithPassword} recovery={passwordRecovery} expired={expired}
+          startInRecovery={dialog === 'passwordReset'}
           onCreateAccount={() => showDialog('signUp')}
           onDismiss={dismissDialog} onComplete={(message) => {
             onNotice(message);

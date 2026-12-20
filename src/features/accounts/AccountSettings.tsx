@@ -1,15 +1,20 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import {
-  isUsername, nicknameDetails, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
-  usernameFormatError, usernameHint, usernameTakenError,
+  isUsername, isUsernameLengthValid, nicknameDetails, nicknameHint, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
+  usernameFormatError, usernameHint, usernameLengthError, usernameTakenError,
 } from './account-policy';
 import AccountDialog, { AccountFormActions } from './AccountDialog';
+import AccountFieldCount from './AccountFieldCount';
+import AccountPasswordChange from './AccountPasswordChange';
+import { AccountSignOutForm, useAccountSignOut } from './AccountSignOut';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
 interface SettingsProps {
   profile: AccountProfile;
   getToken: AccountAuth['getToken'];
+  changePassword?: AccountAuth['changePassword'];
+  onRecoverySignOut?(): Promise<void>;
   onProfileSaved(profile: AccountProfile): void;
   onDismiss(): void;
 }
@@ -29,7 +34,7 @@ interface SaveFeedback {
   message?: string;
 }
 
-export default function AccountSettings({ profile, getToken, onProfileSaved, onDismiss }: SettingsProps) {
+export default function AccountSettings({ profile, getToken, changePassword, onRecoverySignOut, onProfileSaved, onDismiss }: SettingsProps) {
   const { t } = useLanguage();
   const usernameId = useId();
   const nicknameId = useId();
@@ -39,12 +44,25 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   const usernameInput = useRef<HTMLInputElement>(null);
   const nicknameInput = useRef<HTMLInputElement>(null);
   const [username, setUsername] = useState(profile.username);
+  const [editedUsername, setEditedUsername] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname);
+  const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<SaveFeedback>();
+  const [step, setStep] = useState<'profile' | 'password' | 'profileFromPassword' | 'confirmRecovery' | 'passwordFromRecovery'>('profile');
+  const [passwordChange, setPasswordChange] = useState<'idle' | 'submitting' | 'verifying'>('idle');
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const recoverySignOut = useAccountSignOut(onRecoverySignOut);
+  const editingPassword = (step === 'password' || step === 'passwordFromRecovery') && Boolean(changePassword);
+  const confirmingRecovery = step === 'confirmRecovery';
+  const usernameCount = [...username].length;
+  const validUsernameLength = isUsernameLengthValid(usernameCount);
+  const invalidUsernameLength = (editedUsername || Boolean(feedback?.username)) && !validUsernameLength;
   const details = nicknameDetails(nickname);
   const issue = nicknameIssue(details);
-  const overLimit = issue === 'length' || issue === 'bytes';
+  const invalidNicknameLength = (editedNickname || Boolean(feedback?.nickname))
+    && (details.count === 0 || details.count > nicknameLimit);
+  const invalidNicknameStorage = editedNickname && details.overByteLimit;
 
   function showErrors(errors: Omit<SaveFeedback, 'kind'>) {
     setFeedback({ kind: 'error', ...errors });
@@ -55,10 +73,12 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    setPasswordChanged(false);
     const candidate = username.toLowerCase();
     const editsUsername = candidate !== profile.username;
     const editsNickname = details.nickname !== profile.nickname;
-    const usernameError = isUsername(username) ? undefined : usernameFormatError;
+    const usernameError = !validUsernameLength ? usernameLengthError
+      : isUsername(username) ? undefined : usernameFormatError;
     const nicknameError = issue && nicknameErrors[issue];
     if (usernameError || (nicknameError && !editsUsername)) {
       showErrors({ username: usernameError, nickname: nicknameError });
@@ -116,42 +136,71 @@ export default function AccountSettings({ profile, getToken, onProfileSaved, onD
   }
 
   return (
-    <AccountDialog title="Account settings" busy={busy} onDismiss={onDismiss}>
-      <form className="account-form" onSubmit={submit} aria-busy={busy}>
-        <div className="account-field">
-          <label htmlFor={usernameId}>{t('Username')}</label>
-          <input id={usernameId} ref={usernameInput} data-account-initial type="text" autoComplete="username" autoCapitalize="none"
-            spellCheck={false} value={username} readOnly={busy} aria-required="true"
-            aria-invalid={Boolean(feedback?.username)}
-            aria-describedby={feedback?.username ? `${usernameId}-hint ${usernameErrorId}` : `${usernameId}-hint`}
-            onChange={(event) => {
-              setUsername(event.target.value);
-              setFeedback((previous) => previous?.nickname ? { kind: 'error', nickname: previous.nickname } : undefined);
-            }} />
-          <small id={usernameId + '-hint'}>{t(usernameHint)}</small>
-        </div>
-        <div className="account-field">
-          <label htmlFor={nicknameId}>{t('Nickname')}</label>
-          <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
-            value={nickname} readOnly={busy} aria-required="true" aria-invalid={Boolean(feedback?.nickname) || overLimit}
-            aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
-              setNickname(event.target.value);
-              setFeedback((previous) => previous?.username ? { kind: 'error', username: previous.username } : undefined);
-            }} />
-          <div id={countId} className="account-field-meta">
-            <small>{t('Your display name can use any writing system.')}</small>
-            <small className="account-count" data-over-limit={overLimit}>
-              {issue === 'length' ? t('Over {limit} characters', { limit: nicknameLimit })
-                : t('{count} / {limit} characters', { count: details.count, limit: nicknameLimit })}
-            </small>
-          </div>
-        </div>
-        <AccountFormActions busy={busy} submit="Save changes" kind={feedback?.kind}>
-          {feedback?.username && <p id={usernameErrorId}>{t(feedback.username)}</p>}
-          {feedback?.nickname && <p id={nicknameErrorId}>{t(feedback.nickname)}</p>}
-          {feedback?.message && <p>{t(feedback.message)}</p>}
-        </AccountFormActions>
-      </form>
+    <AccountDialog title={confirmingRecovery ? 'Reset your password?' : editingPassword ? 'Change password' : 'Account settings'}
+      description={confirmingRecovery && t('To reset your password by email, you’ll sign out of this browser first.')} focusKey={step}
+      busy={busy || recoverySignOut.busy || passwordChange !== 'idle'} suspended={passwordChange === 'verifying'} onDismiss={onDismiss}>
+      {changePassword && <p className={passwordChanged ? 'account-feedback account-password-status' : 'sr-only'}
+        data-kind={passwordChanged ? 'success' : undefined} role="status" aria-atomic="true">
+        {passwordChanged && t('Password changed.')}
+      </p>}
+      {confirmingRecovery ? (
+        <AccountSignOutForm busy={recoverySignOut.busy} failed={recoverySignOut.failed} submit="Sign out and continue" stretchSubmit
+          onSubmit={recoverySignOut.confirm} onCancel={() => setStep('passwordFromRecovery')} />
+      ) : editingPassword && changePassword ? (
+        <AccountPasswordChange changePassword={changePassword} busy={passwordChange !== 'idle'}
+          focusForgotPassword={step === 'passwordFromRecovery'} onForgotPassword={onRecoverySignOut && (() => {
+            recoverySignOut.reset();
+            setStep('confirmRecovery');
+          })}
+          onStatusChange={setPasswordChange} onBack={() => setStep('profileFromPassword')} onChanged={() => {
+            setPasswordChanged(true);
+            setStep('profileFromPassword');
+          }} />
+      ) : (
+        <>
+          <form className="account-form" onSubmit={submit} aria-busy={busy}>
+            <div className="account-field">
+              <label htmlFor={usernameId}>{t('Username')}</label>
+              <input id={usernameId} ref={usernameInput} data-account-initial={step === 'profile' ? '' : undefined}
+                type="text" autoComplete="username" autoCapitalize="none"
+                spellCheck={false} value={username} readOnly={busy} aria-required="true"
+                aria-invalid={invalidUsernameLength || Boolean(feedback?.username)}
+                aria-describedby={feedback?.username ? `${usernameId}-hint ${usernameErrorId}` : `${usernameId}-hint`}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setEditedUsername(true);
+                  setFeedback((previous) => previous?.nickname ? { kind: 'error', nickname: previous.nickname } : undefined);
+                }} />
+              <AccountFieldCount id={usernameId + '-hint'} hint={usernameHint} count={usernameCount} invalid={invalidUsernameLength} />
+            </div>
+            <div className="account-field">
+              <label htmlFor={nicknameId}>{t('Nickname')}</label>
+              <input id={nicknameId} ref={nicknameInput} type="text" autoComplete="nickname" dir="auto"
+                value={nickname} readOnly={busy} aria-required="true"
+                aria-invalid={Boolean(feedback?.nickname) || invalidNicknameLength || invalidNicknameStorage}
+                aria-describedby={feedback?.nickname ? `${countId} ${nicknameErrorId}` : countId} onChange={(event) => {
+                  setNickname(event.target.value);
+                  setEditedNickname(true);
+                  setFeedback((previous) => previous?.username ? { kind: 'error', username: previous.username } : undefined);
+                }} />
+              <AccountFieldCount id={countId} hint={invalidNicknameStorage && !feedback?.nickname ? nicknameStorageError : nicknameHint}
+                count={details.count} invalid={invalidNicknameLength} />
+            </div>
+            <AccountFormActions busy={busy} submit="Save changes" kind={feedback?.kind}>
+              {feedback?.username && <p id={usernameErrorId}>{t(feedback.username)}</p>}
+              {feedback?.nickname && <p id={nicknameErrorId}>{t(feedback.nickname)}</p>}
+              {feedback?.message && <p>{t(feedback.message)}</p>}
+            </AccountFormActions>
+          </form>
+          {changePassword && <div className="account-footer account-password-entry">
+            <button className="account-text-button" type="button" disabled={busy}
+              data-account-initial={step === 'profileFromPassword' ? '' : undefined} onClick={() => {
+                setPasswordChanged(false);
+                setStep('password');
+              }}>{t('Change password')}</button>
+          </div>}
+        </>
+      )}
     </AccountDialog>
   );
 }

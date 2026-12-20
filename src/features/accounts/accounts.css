@@ -294,6 +294,68 @@ body:has(.account-dialog[open]) {
   border-color: #97372d;
 }
 
+.account-password-input {
+  position: relative;
+  min-width: 0;
+}
+
+.account-password-input input {
+  padding-inline-end: 48px;
+}
+
+.account-password-input input::-ms-reveal {
+  display: none;
+}
+
+.account-password-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--green);
+  background: transparent;
+  cursor: pointer;
+}
+
+.account-password-toggle:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.account-password-eye {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #9bb5ae;
+  border-radius: 50%;
+}
+
+.account-password-toggle:enabled:hover .account-password-eye {
+  background: var(--nav-highlight);
+}
+
+.account-control .account-password-toggle:focus-visible {
+  outline: none;
+}
+
+.account-password-toggle:focus-visible .account-password-eye {
+  outline: 2px solid #17796c;
+  outline-offset: 2px;
+}
+
+.account-password-eye-slash {
+  stroke: var(--paper);
+  stroke-width: 4px;
+}
+
 .account-code input {
   max-width: 12ch;
   letter-spacing: 0.16em;
@@ -313,13 +375,25 @@ body:has(.account-dialog[open]) {
   gap: 4px 12px;
 }
 
+.account-field-meta > :first-child {
+  flex: 1 1 12em;
+}
+
 .account-count {
   margin-inline-start: auto;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.account-count[data-over-limit='true'],
+.account-count[data-length-invalid='true'] {
+  border-color: #c78278;
+  color: #97372d;
+  background: #fbefed;
+}
+
 .account-feedback[data-kind='error'] {
   color: #97372d;
 }
@@ -410,9 +484,48 @@ body:has(.account-dialog[open]) {
   flex-wrap: wrap;
 }
 
+.account-password-entry {
+  justify-content: center;
+  margin-block-start: 0;
+}
+
+.account-password-recovery-entry {
+  min-height: 37px;
+  margin-block-start: 3px;
+  font-size: 0.82rem;
+}
+
+.account-password-session-note {
+  margin: 0;
+  color: var(--secondary-ink);
+  font-size: 0.85rem;
+}
+
+.account-password-status {
+  margin-block: 15px 0;
+}
+
+.account-password-error {
+  margin: 0;
+}
+
+.account-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-password-actions .account-primary {
+  flex: 1;
+}
+
 .account-confirm-actions {
   justify-content: flex-end;
   gap: 8px;
+}
+
+.account-confirm-actions[data-stretch-submit] > .account-primary {
+  flex: 1;
 }
 
 .account-confirm-form,

@@ -8,9 +8,10 @@ function isBackdrop({ target, currentTarget, clientX, clientY }: MouseEvent<HTML
   return clientX < left || clientX > right || clientY < top || clientY > bottom;
 }
 
-export default function AccountDialog({ title, busy, onDismiss, focusKey, focusHeading, step, description, children }: {
+export default function AccountDialog({ title, busy, suspended, onDismiss, focusKey, focusHeading, step, description, children }: {
   title: string;
   busy: boolean;
+  suspended?: boolean;
   onDismiss(): void;
   focusKey?: string;
   focusHeading?: boolean;
@@ -20,22 +21,24 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
 }) {
   const { t } = useLanguage();
   const titleId = useId();
+  const descriptionId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressBeganOnBackdrop = useRef(false);
 
   useLayoutEffect(() => {
     const element = dialog.current;
+    if (suspended) return;
     element?.showModal();
     return () => {
       if (element?.open) element.close();
     };
-  }, []);
+  }, [suspended]);
 
   useLayoutEffect(() => {
-    if (!dialog.current) return;
+    if (suspended || !dialog.current) return;
     dialog.current.scrollTop = 0;
     dialog.current.querySelector<HTMLElement>('[data-account-initial]')?.focus();
-  }, [focusKey, focusHeading]);
+  }, [focusKey, focusHeading, suspended]);
 
   function dismiss() {
     if (busy) return;
@@ -44,7 +47,7 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
   }
 
   return (
-    <dialog ref={dialog} className="account-dialog" aria-labelledby={titleId}
+    <dialog ref={dialog} className="account-dialog" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onPointerDown={(event) => {
         if (event.isPrimary) pressBeganOnBackdrop.current = event.button === 0 && isBackdrop(event);
@@ -64,7 +67,7 @@ export default function AccountDialog({ title, busy, onDismiss, focusKey, focusH
           </button>
         </div>
         {step !== undefined && <p className="account-step">{t('Step {step} of 3', { step })}</p>}
-        {description && <p className="account-copy">{description}</p>}
+        {description && <p className="account-copy" id={descriptionId}>{description}</p>}
         {children}
       </div>
     </dialog>

@@ -170,11 +170,17 @@ it('asks for a Nickname after sign-in if the profile and draft are missing', asy
   const resume = within(await screen.findByRole('dialog', { name: 'Finish setting up your account' }));
   const nickname = resume.getByRole('textbox', { name: 'Nickname' });
   expect(nickname).toHaveFocus();
+  expect(nickname).toHaveAccessibleDescription('1–32 characters. Any writing system. 0 characters');
+  expect(nickname).toHaveAttribute('aria-invalid', 'false');
   await user.type(nickname, '　');
+  expect(nickname).toHaveAttribute('aria-invalid', 'true');
+  expect(resume.queryByRole('alert')).toBeNull();
   await user.click(resume.getByRole('button', { name: 'Finish setup' }));
   expect(nickname).toBeInvalid();
   await user.clear(nickname);
   await user.type(nickname, '  South WIND  ');
+  expect(nickname).toHaveAccessibleDescription('1–32 characters. Any writing system. 10 characters');
+  expect(nickname).toBeValid();
   await user.click(resume.getByRole('button', { name: 'Finish setup' }));
 
   const panel = within(await screen.findByRole('region', { name: 'Account' }));

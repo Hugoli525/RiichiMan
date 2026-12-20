@@ -276,12 +276,14 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
   );
 }
 
-export default function App({ accountAuth }: { accountAuth?: AccountAuth }) {
+export function LocalizedApp({ accountAuth }: { accountAuth?: AccountAuth }) {
   return (
-    <LanguageProvider>
-      <BrowserRouter>
-        <SiteLayout accountAuth={accountAuth} />
-      </BrowserRouter>
-    </LanguageProvider>
+    <BrowserRouter>
+      <SiteLayout accountAuth={accountAuth} />
+    </BrowserRouter>
   );
+}
+
+export default function App({ accountAuth }: { accountAuth?: AccountAuth }) {
+  return <LanguageProvider><LocalizedApp accountAuth={accountAuth} /></LanguageProvider>;
 }

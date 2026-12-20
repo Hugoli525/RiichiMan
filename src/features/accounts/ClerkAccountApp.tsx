@@ -1,15 +1,24 @@
-import { ClerkProvider, useAuth, useClerk, useSignIn, useSignUp } from '@clerk/react';
-import { isClerkAPIResponseError } from '@clerk/react/errors';
+import { ClerkProvider, useAuth, useClerk, useReverification, useSignIn, useSignUp } from '@clerk/react';
+import { isClerkAPIResponseError, isReverificationCancelledError } from '@clerk/react/errors';
 import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
 import { useCallback, useRef } from 'react';
-import App from '../../App';
+import { LocalizedApp } from '../../App';
+import { LanguageProvider, useLanguage } from '../../i18n/language';
+import type { ChangePassword } from './account-client';
+import { clerkEnglish, clerkTraditionalChinese } from './clerk-localization';
 
 // With Clerk React 6.22.2, the Core 3 helper did not send a code after identifier-only sign-in on Development.
 // Passing the strategy at creation lets Clerk prepare the recovery email factor.
 const recoveryStrategy = 'reset_password_email_code';
 
 type ClerkOperation = 'signIn' | 'signupEmail' | 'signupVerification' | 'signupDetails'
-  | 'recoveryRequest' | 'recoveryVerification' | 'recoveryPassword';
+  | 'recoveryRequest' | 'recoveryVerification' | 'recoveryPassword' | 'changePassword';
+
+type PasswordUpdateAttempt = Parameters<ChangePassword>[2] & {
+  currentPassword: string;
+  newPassword: string;
+  sessionId: string;
+};
 
 function checkClerkError({ error }: { error: unknown }, operation: ClerkOperation) {
   if (!error) return;
@@ -28,8 +37,13 @@ function checkClerkError({ error }: { error: unknown }, operation: ClerkOperatio
         (code.startsWith('verification_') || code === 'form_code_incorrect')) {
         throw new Error('verificationInvalid');
       }
-      if ((operation === 'signupDetails' || operation === 'recoveryPassword') && code.startsWith('form_password_')) {
-        throw new Error('passwordInvalid');
+      if (operation === 'changePassword' && (code === 'form_password_incorrect' || code === 'form_password_validation_failed')) {
+        throw new Error('currentPasswordIncorrect');
+      }
+      if ((operation === 'signupDetails' || operation === 'recoveryPassword' || operation === 'changePassword') &&
+        code.startsWith('form_password_')) {
+        throw new Error(code === 'form_password_pwned' || code === 'form_password_compromised'
+          ? 'passwordCompromised' : 'passwordInvalid');
       }
       if (operation === 'signupDetails' && code.startsWith('form_username_')) throw new Error('usernameInvalid');
     }
@@ -49,7 +63,33 @@ function ConnectedApp() {
   const recovery = useRecoverySignIn();
   const recoveryAttempt = useRef<NonNullable<typeof recovery.signIn> | null>(null);
 
-  return <App accountAuth={{
+  function activePasswordChangeUser({ signal, sessionId }: PasswordUpdateAttempt) {
+    signal.throwIfAborted();
+    if (!clerk.user || clerk.session?.id !== sessionId || clerk.session.user.id !== clerk.user.id) {
+      throw new Error('Session unavailable.');
+    }
+    return clerk.user;
+  }
+
+  const updatePassword = useReverification(async (reverification, attempt: PasswordUpdateAttempt) => {
+    const user = activePasswordChangeUser(attempt);
+    if (reverification?.passwordReset) return user;
+    return user.updatePassword({
+      currentPassword: attempt.currentPassword, newPassword: attempt.newPassword, signOutOfOtherSessions: true,
+    });
+  }, {
+    passReverificationResult: true,
+    prefill(attempt: PasswordUpdateAttempt) {
+      activePasswordChangeUser(attempt);
+      // Clerk's prompt is outside the native dialog's top layer. Suspend the Account dialog before Clerk opens it.
+      attempt.onReverification();
+      const { signal } = attempt;
+      signal.addEventListener('abort', clerk.__internal_closeReverification, { once: true });
+      return { passwordReset: { newPassword: attempt.newPassword, signOutOfOtherSessions: true } };
+    },
+  });
+
+  return <LocalizedApp accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
     getToken,
@@ -112,6 +152,21 @@ function ConnectedApp() {
     async signOut() {
       await clerk.signOut(() => {});
     },
+    async changePassword(currentPassword, newPassword, options) {
+      const session = clerk.session;
+      if (!userId || session?.user.id !== userId) throw new Error('Session unavailable.');
+      try {
+        const result = await updatePassword({ ...options, currentPassword, newPassword, sessionId: session.id });
+        if (result?.id !== userId) throw new Error('Password change is incomplete.');
+        return 'changed';
+      } catch (error) {
+        if (options.signal.aborted || isReverificationCancelledError(error)) return 'cancelled';
+        checkClerkError({ error }, 'changePassword');
+        throw error;
+      } finally {
+        options.signal.removeEventListener('abort', clerk.__internal_closeReverification);
+      }
+    },
     async beginSignup(email) {
       checkClerkError(await signUp.reset(), 'signupEmail');
       checkClerkError(await signUp.create({ emailAddress: email }), 'signupEmail');
@@ -137,5 +192,14 @@ function ConnectedApp() {
 }
 
 export default function ClerkAccountApp({ publishableKey }: { publishableKey: string }) {
-  return <ClerkProvider publishableKey={publishableKey}><ConnectedApp /></ClerkProvider>;
+  return <LanguageProvider><LocalizedClerkProvider publishableKey={publishableKey} /></LanguageProvider>;
+}
+
+function LocalizedClerkProvider({ publishableKey }: { publishableKey: string }) {
+  const { language } = useLanguage();
+  return (
+    <ClerkProvider publishableKey={publishableKey} localization={language === 'zh-Hant' ? clerkTraditionalChinese : clerkEnglish}>
+      <ConnectedApp />
+    </ClerkProvider>
+  );
 }

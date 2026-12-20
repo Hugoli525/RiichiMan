@@ -1,9 +1,12 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
+import AccountFieldCount from './AccountFieldCount';
+import AccountPasswordInput from './AccountPasswordInput';
 import { useLanguage } from '../../i18n/language';
 import {
-  isUsername, nicknameDetails, nicknameIssue, nicknameLengthError, nicknameLimit, nicknameStorageError,
-  passwordMinimum, passwordMinimumMessage, usernameFormatError, usernameHint, usernameTakenError, verificationError,
+  countPasswordCharacters, isUsername, isUsernameLengthValid, nicknameDetails, nicknameHint, nicknameIssue, nicknameLengthError,
+  nicknameLimit, nicknameStorageError, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage,
+  usernameFormatError, usernameHint, usernameLengthError, usernameTakenError, verificationError,
 } from './account-policy';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import type { PendingAccountProfile } from './account-profile-draft';
@@ -26,6 +29,7 @@ const fieldMessages: Record<string, { field: Field; text: string }> = {
   usernameTaken: { field: 'username', text: usernameTakenError },
   usernameInvalid: { field: 'username', text: usernameFormatError },
   passwordInvalid: { field: 'password', text: 'Choose a stronger password and try again.' },
+  passwordCompromised: { field: 'password', text: passwordCompromisedMessage },
   emailUnavailable: { field: 'email', text: 'This email is already in use. Sign in or use another email.' },
   verificationInvalid: { field: 'code', text: verificationError },
 };
@@ -50,13 +54,23 @@ export default function AccountSignup({
   const [code, setCode] = useState('');
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
-  const [password, setPassword] = useState('');
+  const [passwordCount, setPasswordCount] = useState<number>();
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
+  const [editedUsername, setEditedUsername] = useState(false);
+  const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const nicknameState = nicknameDetails(nickname);
   const nicknameTooLong = nicknameState.count > nicknameLimit;
+  const usernameCount = [...username].length;
+  const validUsernameLength = isUsernameLengthValid(usernameCount);
+  const invalidUsernameLength = (editedUsername || Boolean(fieldErrors.username)) && !validUsernameLength;
+  const invalidNicknameLength = (editedNickname || Boolean(fieldErrors.nickname))
+    && (nicknameTooLong || (step === 'profile' && nicknameState.count === 0));
+  const invalidNicknameStorage = editedNickname && nicknameState.overByteLimit;
+  const invalidPasswordLength = passwordCount !== undefined && passwordCount < passwordMinimum;
   const screen = screens[step];
 
   function focusField(field: Field) {
@@ -73,10 +87,10 @@ export default function AccountSignup({
     if (fieldErrors[field]) setFieldErrors((previous) => ({ ...previous, [field]: undefined }));
   }
 
-  function fieldFeedback(field: Field, hint?: string) {
+  function fieldFeedback(field: Field, hint?: string, invalid = false) {
     return {
       id: formId + '-' + field,
-      'aria-invalid': Boolean(fieldErrors[field]),
+      'aria-invalid': invalid || Boolean(fieldErrors[field]),
       'aria-describedby': [hint, fieldErrors[field] && formId + '-' + field + '-error'].filter(Boolean).join(' ') || undefined,
     };
   }
@@ -110,6 +124,7 @@ export default function AccountSignup({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordRevealed(false);
     if (busy) return;
     if (step === 'email') {
       const submittedEmail = email.trim();
@@ -127,23 +142,26 @@ export default function AccountSignup({
         setStep('details');
       }, 'We couldn’t verify this code. Please try again.');
     } else if (step === 'details') {
+      const password = String(new FormData(event.currentTarget).get('password') ?? '');
+      const submittedPasswordCount = countPasswordCharacters(password);
+      setPasswordCount(submittedPasswordCount);
       const errors: Partial<Record<Field, string>> = {};
-      if (!isUsername(username)) errors.username = fieldMessages.usernameInvalid.text;
+      if (!validUsernameLength) errors.username = usernameLengthError;
+      else if (!isUsername(username)) errors.username = usernameFormatError;
       if (nicknameState.overByteLimit) errors.nickname = nicknameStorageError;
       else if (nicknameTooLong) errors.nickname = nicknameLengthError;
+      if (submittedPasswordCount < passwordMinimum) errors.password = passwordMinimumMessage;
       if (Object.keys(errors).length > 0) {
         setError('');
         setFieldErrors(errors);
-        focusField(errors.username ? 'username' : 'nickname');
+        focusField(errors.username ? 'username' : errors.nickname ? 'nickname' : 'password');
         return;
       }
-      if (password.length < passwordMinimum) return showFieldError('password', passwordMinimumMessage);
       void run(async () => {
         const session = await auth.finishSignup(username.toLowerCase(), password);
         const draft = { subject: session.subject, nickname: nicknameState.nickname || username };
         onPendingProfile(draft);
         setStep('profile');
-        setPassword('');
         try {
           if (!session.token) throw new Error('Session unavailable.');
           await saveProfile(draft, session.token);
@@ -183,9 +201,10 @@ export default function AccountSignup({
           : !setupSubject && busy ? 'Saving your account details…' : setupFailure)}
       </span>
     );
-  const nicknameCount = nicknameTooLong
-    ? t('Over {limit} characters', { limit: nicknameLimit })
-    : t('{count} / {limit} characters', { count: nicknameState.count, limit: nicknameLimit });
+  const nicknameRule = step === 'details' ? 'Leave blank to use your Username as typed.' : nicknameHint;
+  const nicknameRuleOrIssue = fieldErrors.nickname ? nicknameRule
+    : invalidNicknameStorage ? nicknameStorageError
+    : step === 'details' && invalidNicknameLength ? nicknameLengthError : nicknameRule;
   const describesNickname = formId + '-nickname-meta';
   const fieldErrorEntries = Object.entries(fieldErrors).filter(([, message]) => Boolean(message));
   const showFormError = error && error !== setupFailure;
@@ -221,13 +240,14 @@ export default function AccountSignup({
         {step === 'details' && (
           <div className="account-field">
             <label htmlFor={formId + '-username'}>{t('Username')}</label>
-            <input {...fieldFeedback('username', formId + '-username-hint')} data-account-initial
+            <input {...fieldFeedback('username', formId + '-username-hint', invalidUsernameLength)} data-account-initial
               autoComplete="username" autoCapitalize="none" spellCheck={false} readOnly={busy} required
               value={username} onChange={(event) => {
                 setUsername(event.target.value);
+                setEditedUsername(true);
                 clearFieldError('username');
               }} />
-            <small id={formId + '-username-hint'}>{t(usernameHint)}</small>
+            <AccountFieldCount id={formId + '-username-hint'} hint={usernameHint} count={usernameCount} invalid={invalidUsernameLength} />
           </div>
         )}
         {(step === 'details' || (step === 'profile' && confirmNickname)) && (
@@ -235,30 +255,28 @@ export default function AccountSignup({
             <label htmlFor={formId + '-nickname'}>
               {t('Nickname')}{step === 'details' && <> <span>{t('(optional)')}</span></>}
             </label>
-            <input {...fieldFeedback('nickname', describesNickname)} dir="auto" autoComplete="nickname"
+            <input {...fieldFeedback('nickname', describesNickname, invalidNicknameLength || invalidNicknameStorage)}
+              dir="auto" autoComplete="nickname"
               data-account-initial={step === 'profile' ? '' : undefined} readOnly={busy} required={step === 'profile'}
-              aria-invalid={Boolean(fieldErrors.nickname) || nicknameTooLong || nicknameState.overByteLimit}
               value={nickname} onChange={(event) => {
                 setNickname(event.target.value);
+                setEditedNickname(true);
                 clearFieldError('nickname');
               }} />
-            <div id={describesNickname} className="account-field-meta">
-              {step === 'details' && <small>{t('Leave blank to use your Username as typed.')}</small>}
-              <small className="account-count" data-over-limit={nicknameTooLong || nicknameState.overByteLimit}>
-                {nicknameCount}
-              </small>
-            </div>
+            <AccountFieldCount id={describesNickname} hint={nicknameRuleOrIssue} count={nicknameState.count} invalid={invalidNicknameLength} />
           </div>
         )}
         {step === 'details' && (
           <div className="account-field">
             <label htmlFor={formId + '-password'}>{t('Password')}</label>
-            <input {...fieldFeedback('password', formId + '-password-hint')} type="password"
-              autoComplete="new-password" required readOnly={busy} value={password} onChange={(event) => {
-                setPassword(event.target.value);
+            <AccountPasswordInput {...fieldFeedback('password', formId + '-password-hint', invalidPasswordLength)} name="password"
+              passwordLabel="Password" revealed={passwordRevealed} onRevealChange={setPasswordRevealed}
+              autoComplete="new-password" required readOnly={busy} onChange={(event) => {
+                setPasswordCount(countPasswordCharacters(event.target.value));
                 clearFieldError('password');
               }} />
-            <small id={formId + '-password-hint'}>{t(passwordMinimumMessage)}</small>
+            <AccountFieldCount id={formId + '-password-hint'} hint={passwordMinimumMessage} count={passwordCount ?? 0}
+              invalid={invalidPasswordLength} />
           </div>
         )}
         {step === 'profile' ? (

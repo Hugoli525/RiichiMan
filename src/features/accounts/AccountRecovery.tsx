@@ -1,8 +1,10 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
+import AccountFieldCount from './AccountFieldCount';
+import AccountPasswordInput from './AccountPasswordInput';
 import type { PasswordRecovery } from './account-client';
-import { passwordMinimum, passwordMinimumMessage, verificationError } from './account-policy';
+import { countPasswordCharacters, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage, verificationError } from './account-policy';
 
 const screens = {
   email: { title: 'Reset your password', step: 1, label: 'Email address', submit: 'Send reset code' },
@@ -14,6 +16,7 @@ const messages: Record<string, string> = {
   verificationInvalid: verificationError,
   rateLimited: 'Too many attempts. Wait a moment and try again.',
   passwordInvalid: 'Choose a stronger password and try again.',
+  passwordCompromised: passwordCompromisedMessage,
 };
 
 export default function AccountRecovery({ recovery, initialEmail, onBack, onComplete, onDismiss }: {
@@ -26,12 +29,15 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
   const { t } = useLanguage();
   const [step, setStep] = useState<keyof typeof screens>('email');
   const [email, setEmail] = useState(initialEmail);
+  const [passwordCount, setPasswordCount] = useState<number>();
   const [busy, setBusy] = useState(false);
+  const [passwordRevealed, setPasswordRevealed] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<{ message: string; field?: boolean }>();
   const field = useRef<HTMLInputElement>(null);
   const id = useId();
   const screen = screens[step];
+  const invalidPasswordLength = passwordCount !== undefined && passwordCount < passwordMinimum;
 
   function showFieldError(message: string) {
     setError({ message, field: true });
@@ -46,7 +52,7 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
       await action();
     } catch (cause) {
       const key = cause instanceof Error ? cause.message : '';
-      if (key === 'verificationInvalid' || key === 'passwordInvalid') showFieldError(messages[key]);
+      if (key === 'verificationInvalid' || key === 'passwordInvalid' || key === 'passwordCompromised') showFieldError(messages[key]);
       else setError({ message: messages[key] ?? fallback });
     } finally {
       setBusy(false);
@@ -55,6 +61,7 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setPasswordRevealed(false);
     if (busy || !field.current) return;
     const input = field.current;
     if (step === 'email') {
@@ -74,7 +81,9 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
       }, 'We couldn’t verify this code. Please try again.');
     } else {
       const password = input.value;
-      if (password.length < passwordMinimum) return showFieldError(passwordMinimumMessage);
+      const submittedPasswordCount = countPasswordCharacters(password);
+      setPasswordCount(submittedPasswordCount);
+      if (submittedPasswordCount < passwordMinimum) return showFieldError(passwordMinimumMessage);
       void run(async () => {
         await recovery.finish(password);
         onComplete('Password updated. You’re signed in.');
@@ -100,28 +109,46 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
       </span>
     );
 
+  const input = {
+    ref: field,
+    id,
+    name: step,
+    'data-account-initial': '',
+    readOnly: busy,
+    required: true,
+    onChange(event: ChangeEvent<HTMLInputElement>) {
+      if (step === 'email') setEmail(event.target.value);
+      if (step === 'password') setPasswordCount(countPasswordCharacters(event.target.value));
+      if (error?.field) setError(undefined);
+    },
+    'aria-invalid': Boolean(error?.field) || (step === 'password' && invalidPasswordLength),
+    'aria-describedby': [
+      step === 'code' && id + '-destination',
+      step === 'password' && id + '-hint',
+      error?.field && id + '-error',
+    ].filter(Boolean).join(' ') || undefined,
+  };
+
   return (
     <AccountDialog title={screen.title} step={screen.step} description={description}
       busy={busy} onDismiss={onDismiss} focusKey={step}>
       <form className="account-form" onSubmit={submit} aria-busy={busy} noValidate>
         <div className={step === 'code' ? 'account-field account-code' : 'account-field'} key={step}>
           <label htmlFor={id}>{t(screen.label)}</label>
-          <input ref={field} id={id} name={step} data-account-initial readOnly={busy} required
-            type={step === 'code' ? 'text' : step}
-            autoComplete={step === 'email' ? 'email' : step === 'code' ? 'one-time-code' : 'new-password'}
-            autoCapitalize={step === 'email' ? 'none' : undefined} spellCheck={false}
-            inputMode={step === 'code' ? 'numeric' : undefined} maxLength={step === 'code' ? 6 : undefined}
-            value={step === 'email' ? email : undefined} onChange={(event) => {
-              if (step === 'email') setEmail(event.target.value);
-              if (error?.field) setError(undefined);
-            }}
-            aria-invalid={Boolean(error?.field)}
-            aria-describedby={[
-              step === 'code' && id + '-destination',
-              step === 'password' && id + '-hint',
-              error?.field && id + '-error',
-            ].filter(Boolean).join(' ') || undefined} />
-          {step === 'password' && <small id={id + '-hint'}>{t(passwordMinimumMessage)}</small>}
+          {step === 'password' ? (
+            <>
+              <AccountPasswordInput {...input} autoComplete="new-password" passwordLabel="New password"
+                revealed={passwordRevealed} onRevealChange={setPasswordRevealed} />
+              <AccountFieldCount id={id + '-hint'} hint={passwordMinimumMessage} count={passwordCount ?? 0}
+                invalid={invalidPasswordLength} />
+            </>
+          ) : (
+            <input {...input} type={step === 'code' ? 'text' : 'email'}
+              autoComplete={step === 'email' ? 'email' : 'one-time-code'}
+              autoCapitalize={step === 'email' ? 'none' : undefined} spellCheck={false}
+              inputMode={step === 'code' ? 'numeric' : undefined} maxLength={step === 'code' ? 6 : undefined}
+              value={step === 'email' ? email : undefined} />
+          )}
         </div>
         <AccountFormActions busy={busy} submit={screen.submit} kind={error && 'error'}>
           {error && <p id={id + '-error'}>{t(error.message)}</p>}
