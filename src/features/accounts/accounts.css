@@ -489,6 +489,12 @@ body:has(.account-dialog[open]) {
   margin-block-start: 0;
 }
 
+.account-password-recovery-entry {
+  min-height: 37px;
+  margin-block-start: 3px;
+  font-size: 0.82rem;
+}
+
 .account-password-session-note {
   margin: 0;
   color: var(--secondary-ink);
@@ -516,6 +522,10 @@ body:has(.account-dialog[open]) {
 .account-confirm-actions {
   justify-content: flex-end;
   gap: 8px;
+}
+
+.account-confirm-actions[data-stretch-submit] > .account-primary {
+  flex: 1;
 }
 
 .account-confirm-form,

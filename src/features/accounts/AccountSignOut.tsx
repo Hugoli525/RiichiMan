@@ -30,17 +30,31 @@ export default function AccountSignOut({ signOut, onComplete, onDismiss }: {
   return (
     <AccountDialog title="Sign out?" busy={busy} onDismiss={onDismiss}
       description={t('You can keep using RiichiMan as a Guest.')}>
-      <form className="account-confirm-form" onSubmit={confirm} aria-busy={busy}>
-        {failed && <p className="account-feedback" data-kind="error" role="alert">
-          {t('We couldn’t sign you out. Please try again.')}
-        </p>}
-        <div className="account-confirm-actions">
-          <button className="account-secondary" type="button" data-account-initial disabled={busy} onClick={onDismiss}>
-            {t('Cancel')}
-          </button>
-          <button className="account-primary" type="submit" disabled={busy}>{t('Sign out')}</button>
-        </div>
-      </form>
+      <AccountSignOutForm busy={busy} failed={failed} submit="Sign out" onSubmit={confirm} onCancel={onDismiss} />
     </AccountDialog>
+  );
+}
+
+export function AccountSignOutForm({ busy, failed, submit, stretchSubmit, onSubmit, onCancel }: {
+  busy: boolean;
+  failed: boolean;
+  submit: string;
+  stretchSubmit?: boolean;
+  onSubmit(event: FormEvent<HTMLFormElement>): void;
+  onCancel(): void;
+}) {
+  const { t } = useLanguage();
+  return (
+    <form className="account-confirm-form" onSubmit={onSubmit} aria-busy={busy}>
+      {failed && <p className="account-feedback" data-kind="error" role="alert">
+        {t('We couldn’t sign you out. Please try again.')}
+      </p>}
+      <div className="account-confirm-actions" data-stretch-submit={stretchSubmit}>
+        <button className="account-secondary" type="button" data-account-initial disabled={busy} onClick={onCancel}>
+          {t('Cancel')}
+        </button>
+        <button className="account-primary" type="submit" disabled={busy}>{t(submit)}</button>
+      </div>
+    </form>
   );
 }

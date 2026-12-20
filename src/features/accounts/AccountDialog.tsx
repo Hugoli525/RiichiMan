@@ -21,6 +21,7 @@ export default function AccountDialog({ title, busy, suspended, onDismiss, focus
 }) {
   const { t } = useLanguage();
   const titleId = useId();
+  const descriptionId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressBeganOnBackdrop = useRef(false);
 
@@ -46,7 +47,7 @@ export default function AccountDialog({ title, busy, suspended, onDismiss, focus
   }
 
   return (
-    <dialog ref={dialog} className="account-dialog" aria-labelledby={titleId}
+    <dialog ref={dialog} className="account-dialog" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onPointerDown={(event) => {
         if (event.isPrimary) pressBeganOnBackdrop.current = event.button === 0 && isBackdrop(event);
@@ -66,7 +67,7 @@ export default function AccountDialog({ title, busy, suspended, onDismiss, focus
           </button>
         </div>
         {step !== undefined && <p className="account-step">{t('Step {step} of 3', { step })}</p>}
-        {description && <p className="account-copy">{description}</p>}
+        {description && <p className="account-copy" id={descriptionId}>{description}</p>}
         {children}
       </div>
     </dialog>

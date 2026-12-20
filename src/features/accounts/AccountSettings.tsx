@@ -6,6 +6,7 @@ import {
 import AccountDialog, { AccountFormActions } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordChange from './AccountPasswordChange';
+import { AccountSignOutForm } from './AccountSignOut';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
@@ -13,6 +14,7 @@ interface SettingsProps {
   profile: AccountProfile;
   getToken: AccountAuth['getToken'];
   changePassword?: AccountAuth['changePassword'];
+  onRecoverySignOut?(): Promise<void>;
   onProfileSaved(profile: AccountProfile): void;
   onDismiss(): void;
 }
@@ -32,7 +34,7 @@ interface SaveFeedback {
   message?: string;
 }
 
-export default function AccountSettings({ profile, getToken, changePassword, onProfileSaved, onDismiss }: SettingsProps) {
+export default function AccountSettings({ profile, getToken, changePassword, onRecoverySignOut, onProfileSaved, onDismiss }: SettingsProps) {
   const { t } = useLanguage();
   const usernameId = useId();
   const nicknameId = useId();
@@ -47,10 +49,13 @@ export default function AccountSettings({ profile, getToken, changePassword, onP
   const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<SaveFeedback>();
-  const [step, setStep] = useState<'profile' | 'password' | 'return'>('profile');
+  const [step, setStep] = useState<'profile' | 'password' | 'return' | 'confirmRecovery' | 'returnToPassword'>('profile');
   const [passwordChange, setPasswordChange] = useState<'idle' | 'submitting' | 'verifying'>('idle');
   const [passwordChanged, setPasswordChanged] = useState(false);
-  const editingPassword = step === 'password' && Boolean(changePassword);
+  const [recoverySignOutBusy, setRecoverySignOutBusy] = useState(false);
+  const [recoverySignOutFailed, setRecoverySignOutFailed] = useState(false);
+  const editingPassword = (step === 'password' || step === 'returnToPassword') && Boolean(changePassword);
+  const confirmingRecovery = step === 'confirmRecovery';
   const usernameCount = [...username].length;
   const validUsernameLength = isUsernameLengthValid(usernameCount);
   const invalidUsernameLength = (editedUsername || Boolean(feedback?.username)) && !validUsernameLength;
@@ -64,6 +69,19 @@ export default function AccountSettings({ profile, getToken, changePassword, onP
     setFeedback({ kind: 'error', ...errors });
     if (errors.username) usernameInput.current?.focus();
     else if (errors.nickname) nicknameInput.current?.focus();
+  }
+
+  async function submitRecoverySignOut(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (recoverySignOutBusy || !onRecoverySignOut) return;
+    setRecoverySignOutFailed(false);
+    setRecoverySignOutBusy(true);
+    try {
+      await onRecoverySignOut();
+    } catch {
+      setRecoverySignOutFailed(true);
+      setRecoverySignOutBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -132,10 +150,18 @@ export default function AccountSettings({ profile, getToken, changePassword, onP
   }
 
   return (
-    <AccountDialog title={editingPassword ? 'Change password' : 'Account settings'} focusKey={step}
-      busy={busy || passwordChange !== 'idle'} suspended={passwordChange === 'verifying'} onDismiss={onDismiss}>
-      {editingPassword && changePassword ? (
+    <AccountDialog title={confirmingRecovery ? 'Reset your password?' : editingPassword ? 'Change password' : 'Account settings'}
+      description={confirmingRecovery && t('To reset your password by email, you’ll sign out of this browser first.')} focusKey={step}
+      busy={busy || recoverySignOutBusy || passwordChange !== 'idle'} suspended={passwordChange === 'verifying'} onDismiss={onDismiss}>
+      {confirmingRecovery ? (
+        <AccountSignOutForm busy={recoverySignOutBusy} failed={recoverySignOutFailed} submit="Sign out and continue" stretchSubmit
+          onSubmit={submitRecoverySignOut} onCancel={() => setStep('returnToPassword')} />
+      ) : editingPassword && changePassword ? (
         <AccountPasswordChange changePassword={changePassword} busy={passwordChange !== 'idle'}
+          focusForgotPassword={step === 'returnToPassword'} onForgotPassword={onRecoverySignOut && (() => {
+            setRecoverySignOutFailed(false);
+            setStep('confirmRecovery');
+          })}
           onStatusChange={setPasswordChange} onBack={() => setStep('return')} onChanged={() => {
             setPasswordChanged(true);
             setStep('return');

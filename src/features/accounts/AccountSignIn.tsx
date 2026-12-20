@@ -10,10 +10,11 @@ const messages: Record<string, string> = {
   rateLimited: 'Too many attempts. Wait a moment and try again.',
 };
 
-export default function AccountSignIn({ signIn, recovery, expired, onCreateAccount, onComplete, onDismiss }: {
+export default function AccountSignIn({ signIn, recovery, expired, startInRecovery, onCreateAccount, onComplete, onDismiss }: {
   signIn: AccountAuth['signInWithPassword'];
   recovery?: PasswordRecovery;
   expired: boolean;
+  startInRecovery?: boolean;
   onCreateAccount(): void;
   onComplete(message: string): void;
   onDismiss(): void;
@@ -22,7 +23,7 @@ export default function AccountSignIn({ signIn, recovery, expired, onCreateAccou
   const [busy, setBusy] = useState(false);
   const [passwordRevealed, setPasswordRevealed] = useState(false);
   const [error, setError] = useState<{ message: string; field?: 'identifier' | 'password' }>();
-  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
+  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(startInRecovery ? '' : null);
   const identifierInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const passwordId = useId();

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
@@ -18,7 +18,7 @@ afterEach(() => {
 const returningPlayer = { username: 'east_wind', nickname: 'East Wind' };
 const verifiedEmail = 'player@example.com';
 
-function renderTool() {
+function renderTool(initiallySignedIn = false, signOut = async (becomeGuest: () => void) => { becomeGuest(); }) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   vi.stubGlobal('fetch', async (path: string, options: RequestInit) => {
     if (path === '/api/account/profile' && (options.method ?? 'GET') === 'GET'
@@ -29,7 +29,7 @@ function renderTool() {
   });
 
   function TestApp() {
-    const [signedIn, setSignedIn] = useState(false);
+    const [signedIn, setSignedIn] = useState(initiallySignedIn);
     let requestedEmail = '';
     let currentCode = '';
     let recoveryVerified = false;
@@ -38,7 +38,8 @@ function renderTool() {
       subject: signedIn ? 'clerk_returning_player' : undefined,
       getToken: async () => signedIn ? 'existing-session' : null,
       signInWithPassword: vi.fn(),
-      signOut: vi.fn(),
+      signOut: () => signOut(() => setSignedIn(false)),
+      changePassword: vi.fn(),
       beginSignup: vi.fn(),
       verifyEmailCode: vi.fn(),
       resendEmailCode: vi.fn(),
@@ -69,6 +70,98 @@ function renderTool() {
   render(<TestApp />);
   return userEvent.setup();
 }
+
+async function openChangePassword(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(await screen.findByRole('button', { name: 'Account settings' }));
+  const settings = within(screen.getByRole('dialog', { name: 'Account settings' }));
+  await user.clear(settings.getByLabelText('Username'));
+  await user.type(settings.getByLabelText('Username'), 'south_wind');
+  await user.clear(settings.getByLabelText('Nickname'));
+  await user.type(settings.getByLabelText('Nickname'), 'South Wind');
+  await user.click(settings.getByRole('button', { name: 'Change password' }));
+  return within(screen.getByRole('dialog', { name: 'Change password' }));
+}
+
+it('cancels the password reset confirmation without signing out or losing Account settings drafts', async () => {
+  const user = renderTool(true);
+  const change = await openChangePassword(user);
+  await user.type(change.getByLabelText('Current password'), 'sample-current-password');
+  await user.type(change.getByLabelText('New password'), 'sample-new-password');
+  await user.click(change.getByRole('button', { name: 'Show current password' }));
+  await user.click(change.getByRole('button', { name: 'Forgot password?' }));
+
+  const confirmationDialog = screen.getByRole('dialog', { name: 'Reset your password?' });
+  expect(confirmationDialog).toHaveAccessibleDescription('To reset your password by email, you’ll sign out of this browser first.');
+  const confirmation = within(confirmationDialog);
+  expect(confirmation.queryByLabelText('Current password')).toBeNull();
+  expect(confirmation.queryByLabelText('New password')).toBeNull();
+  expect(confirmation.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+
+  const returned = within(screen.getByRole('dialog', { name: 'Change password' }));
+  expect(returned.getByRole('button', { name: 'Forgot password?' })).toHaveFocus();
+  expect(returned.getByLabelText('Current password')).toHaveValue('');
+  expect(returned.getByLabelText('Current password')).toHaveAttribute('type', 'password');
+  expect(returned.getByLabelText('New password')).toHaveValue('');
+  await user.click(returned.getByRole('button', { name: 'Back' }));
+
+  const settings = within(screen.getByRole('dialog', { name: 'Account settings' }));
+  expect(settings.getByLabelText('Username')).toHaveValue('south_wind');
+  expect(settings.getByLabelText('Nickname')).toHaveValue('South Wind');
+});
+
+it.each(['signOut', 'guest'] as const)('retries sign-out and completes recovery when %s becomes ready first', async (readyFirst) => {
+  let firstAttempt = true;
+  let becomeGuest!: () => void;
+  let finishSignOut!: () => void;
+  const user = renderTool(true, async (updateSession) => {
+    if (firstAttempt) {
+      firstAttempt = false;
+      throw new Error('Sign-out failed');
+    }
+    becomeGuest = updateSession;
+    await new Promise<void>((resolve) => { finishSignOut = resolve; });
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
+  const change = await openChangePassword(user);
+  await user.click(change.getByRole('button', { name: 'Forgot password?' }));
+
+  const confirmation = within(screen.getByRole('dialog', { name: 'Reset your password?' }));
+  const continueButton = confirmation.getByRole('button', { name: 'Sign out and continue' });
+  await user.click(continueButton);
+  expect(await confirmation.findByRole('alert')).toHaveTextContent('We couldn’t sign you out. Please try again.');
+  expect(screen.queryByRole('dialog', { name: 'Reset your password' })).toBeNull();
+  expect(continueButton).toBeEnabled();
+  expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+
+  await user.click(continueButton);
+  await act(async () => { (readyFirst === 'signOut' ? finishSignOut : becomeGuest)(); });
+  expect(screen.getByRole('dialog', { name: 'Reset your password?' })).toBeVisible();
+  expect(continueButton).toBeDisabled();
+  expect(screen.queryByRole('dialog', { name: 'Reset your password' })).toBeNull();
+  await act(async () => { (readyFirst === 'signOut' ? becomeGuest : finishSignOut)(); });
+
+  const recovery = within(screen.getByRole('dialog', { name: 'Reset your password' }));
+  const email = recovery.getByRole('textbox', { name: 'Email address' });
+  expect(email).toHaveFocus();
+  expect(email).toHaveValue('');
+  expect(screen.queryByText('Your session ended. You can keep using the calculator.')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+  await user.type(email, verifiedEmail);
+  await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
+  const code = recovery.getByRole('textbox', { name: 'Verification code' });
+  expect(code).toHaveAccessibleDescription('If player@example.com belongs to an account, we’ll send a code there.');
+  await user.type(code, '123456');
+  await user.click(recovery.getByRole('button', { name: 'Verify code' }));
+  await user.type(recovery.getByLabelText('New password'), 'replacement-password');
+  await user.click(recovery.getByRole('button', { name: 'Reset password and sign in' }));
+
+  expect(await screen.findByText('East Wind')).toBeVisible();
+  expect(screen.getByText('Password updated. You’re signed in.')).toBeVisible();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+});
 
 async function openRecovery(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Account' }));

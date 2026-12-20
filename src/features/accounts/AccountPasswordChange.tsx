@@ -8,6 +8,8 @@ import AccountPasswordInput from './AccountPasswordInput';
 interface PasswordChangeProps {
   changePassword: ChangePassword;
   busy: boolean;
+  focusForgotPassword?: boolean;
+  onForgotPassword?(): void;
   onStatusChange(status: 'idle' | 'submitting' | 'verifying'): void;
   onBack(): void;
   onChanged(): void;
@@ -25,7 +27,8 @@ const errors: Partial<Record<string, Feedback>> = {
   rateLimited: { message: 'Too many attempts. Wait a moment and try again.' },
 };
 
-export default function AccountPasswordChange({ changePassword, busy, onStatusChange, onChanged, onBack }: PasswordChangeProps) {
+export default function AccountPasswordChange({ changePassword, busy, focusForgotPassword, onForgotPassword,
+  onStatusChange, onChanged, onBack }: PasswordChangeProps) {
   const { t } = useLanguage();
   const currentId = useId();
   const newId = useId();
@@ -37,6 +40,7 @@ export default function AccountPasswordChange({ changePassword, busy, onStatusCh
   const [newRevealed, setNewRevealed] = useState(false);
   const [count, setCount] = useState<number>();
   const [error, setError] = useState<Feedback>();
+  const [focusRecoveryEntry, setFocusRecoveryEntry] = useState(focusForgotPassword);
   const invalidLength = count !== undefined && count < passwordMinimum;
 
   useLayoutEffect(() => () => pending.current?.abort(), []);
@@ -82,14 +86,23 @@ export default function AccountPasswordChange({ changePassword, busy, onStatusCh
 
   return (
     <form className="account-form" onSubmit={submit} aria-busy={busy} noValidate>
-      <div className="account-field">
-        <label htmlFor={currentId}>{t('Current password')}</label>
-        <AccountPasswordInput id={currentId} name="currentPassword" ref={currentInput} required readOnly={busy}
-          data-account-initial={error?.field === 'new' ? undefined : ''}
-          autoComplete="current-password" passwordLabel="Current password"
-          aria-invalid={error?.field === 'current'} aria-describedby={error?.field === 'current' ? errorId : undefined}
-          revealed={currentRevealed} onRevealChange={setCurrentRevealed}
-          onChange={() => { if (error?.field === 'current') setError(undefined); }} />
+      <div>
+        <div className="account-field">
+          <label htmlFor={currentId}>{t('Current password')}</label>
+          <AccountPasswordInput id={currentId} name="currentPassword" ref={currentInput} required readOnly={busy}
+            data-account-initial={focusRecoveryEntry || error?.field === 'new' ? undefined : ''}
+            autoComplete="current-password" passwordLabel="Current password"
+            aria-invalid={error?.field === 'current'} aria-describedby={error?.field === 'current' ? errorId : undefined}
+            revealed={currentRevealed} onRevealChange={setCurrentRevealed}
+            onChange={() => { if (error?.field === 'current') setError(undefined); }} />
+        </div>
+        {onForgotPassword && (
+          <button className="account-text-button account-password-recovery-entry" type="button" disabled={busy}
+            data-account-initial={focusRecoveryEntry ? '' : undefined} onFocus={() => setFocusRecoveryEntry(false)}
+            onClick={onForgotPassword}>
+            {t('Forgot password?')}
+          </button>
+        )}
       </div>
       <div className="account-field">
         <label htmlFor={newId}>{t('New password')}</label>
