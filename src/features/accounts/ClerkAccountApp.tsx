@@ -2,8 +2,10 @@ import { ClerkProvider, useAuth, useClerk, useReverification, useSignIn, useSign
 import { isClerkAPIResponseError, isReverificationCancelledError } from '@clerk/react/errors';
 import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
 import { useCallback, useRef } from 'react';
-import App from '../../App';
+import { LocalizedApp } from '../../App';
+import { LanguageProvider, useLanguage } from '../../i18n/language';
 import type { ChangePassword } from './account-client';
+import { clerkEnglish, clerkTraditionalChinese } from './clerk-localization';
 
 // With Clerk React 6.22.2, the Core 3 helper did not send a code after identifier-only sign-in on Development.
 // Passing the strategy at creation lets Clerk prepare the recovery email factor.
@@ -87,7 +89,7 @@ function ConnectedApp() {
     },
   });
 
-  return <App accountAuth={{
+  return <LocalizedApp accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
     getToken,
@@ -190,5 +192,14 @@ function ConnectedApp() {
 }
 
 export default function ClerkAccountApp({ publishableKey }: { publishableKey: string }) {
-  return <ClerkProvider publishableKey={publishableKey}><ConnectedApp /></ClerkProvider>;
+  return <LanguageProvider><LocalizedClerkProvider publishableKey={publishableKey} /></LanguageProvider>;
+}
+
+function LocalizedClerkProvider({ publishableKey }: { publishableKey: string }) {
+  const { language } = useLanguage();
+  return (
+    <ClerkProvider publishableKey={publishableKey} localization={language === 'zh-Hant' ? clerkTraditionalChinese : clerkEnglish}>
+      <ConnectedApp />
+    </ClerkProvider>
+  );
 }

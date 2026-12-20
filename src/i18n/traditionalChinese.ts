@@ -80,6 +80,8 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'That Username is taken. Choose another.': '此使用者名稱已有人使用。請選擇其他名稱。',
   '{count} character': '{count} 個字元',
   '{count} characters': '{count} 個字元',
+  'Character count is outside the allowed range.': '字元數超出允許範圍。',
+  'Character count is within the allowed range.': '字元數符合要求。',
   '4–32 English letters, digits, - or _.': '4 至 32 個英文字母、數字、- 或 _。',
   'Enter a Username of 4–32 characters.': '請輸入 4 至 32 個字元的使用者名稱。',
   'Use 4–32 English letters, digits, hyphens, or underscores for your Username.': '使用者名稱請使用 4 至 32 個英文字母、數字、連字號或底線。',

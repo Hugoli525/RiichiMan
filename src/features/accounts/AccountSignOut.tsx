@@ -3,29 +3,34 @@ import { useLanguage } from '../../i18n/language';
 import AccountDialog from './AccountDialog';
 import type { AccountAuth } from './account-client';
 
+export function useAccountSignOut(signOut?: AccountAuth['signOut']) {
+  const [attempt, setAttempt] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (attempt === 'busy' || !signOut) return;
+    setAttempt('busy');
+    try {
+      // The caller leaves this screen on success. Password recovery also waits for Clerk's Guest state.
+      await signOut();
+    } catch {
+      setAttempt('failed');
+    }
+  }
+
+  return { busy: attempt === 'busy', failed: attempt === 'failed', confirm, reset: () => setAttempt('idle') };
+}
+
 export default function AccountSignOut({ signOut, onComplete, onDismiss }: {
   signOut: AccountAuth['signOut'];
   onComplete(): void;
   onDismiss(): void;
 }) {
   const { t } = useLanguage();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function confirm(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    setFailed(false);
-    setBusy(true);
-    try {
-      await signOut();
-      onComplete();
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, failed, confirm } = useAccountSignOut(async () => {
+    await signOut();
+    onComplete();
+  });
 
   return (
     <AccountDialog title="Sign out?" busy={busy} onDismiss={onDismiss}

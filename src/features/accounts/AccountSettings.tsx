@@ -6,7 +6,7 @@ import {
 import AccountDialog, { AccountFormActions } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordChange from './AccountPasswordChange';
-import { AccountSignOutForm } from './AccountSignOut';
+import { AccountSignOutForm, useAccountSignOut } from './AccountSignOut';
 import { useLanguage } from '../../i18n/language';
 import { parseAccountProfile, readAccountProfile, updateAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 
@@ -49,12 +49,11 @@ export default function AccountSettings({ profile, getToken, changePassword, onR
   const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<SaveFeedback>();
-  const [step, setStep] = useState<'profile' | 'password' | 'return' | 'confirmRecovery' | 'returnToPassword'>('profile');
+  const [step, setStep] = useState<'profile' | 'password' | 'profileFromPassword' | 'confirmRecovery' | 'passwordFromRecovery'>('profile');
   const [passwordChange, setPasswordChange] = useState<'idle' | 'submitting' | 'verifying'>('idle');
   const [passwordChanged, setPasswordChanged] = useState(false);
-  const [recoverySignOutBusy, setRecoverySignOutBusy] = useState(false);
-  const [recoverySignOutFailed, setRecoverySignOutFailed] = useState(false);
-  const editingPassword = (step === 'password' || step === 'returnToPassword') && Boolean(changePassword);
+  const recoverySignOut = useAccountSignOut(onRecoverySignOut);
+  const editingPassword = (step === 'password' || step === 'passwordFromRecovery') && Boolean(changePassword);
   const confirmingRecovery = step === 'confirmRecovery';
   const usernameCount = [...username].length;
   const validUsernameLength = isUsernameLengthValid(usernameCount);
@@ -69,19 +68,6 @@ export default function AccountSettings({ profile, getToken, changePassword, onR
     setFeedback({ kind: 'error', ...errors });
     if (errors.username) usernameInput.current?.focus();
     else if (errors.nickname) nicknameInput.current?.focus();
-  }
-
-  async function submitRecoverySignOut(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (recoverySignOutBusy || !onRecoverySignOut) return;
-    setRecoverySignOutFailed(false);
-    setRecoverySignOutBusy(true);
-    try {
-      await onRecoverySignOut();
-    } catch {
-      setRecoverySignOutFailed(true);
-      setRecoverySignOutBusy(false);
-    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -152,25 +138,26 @@ export default function AccountSettings({ profile, getToken, changePassword, onR
   return (
     <AccountDialog title={confirmingRecovery ? 'Reset your password?' : editingPassword ? 'Change password' : 'Account settings'}
       description={confirmingRecovery && t('To reset your password by email, you’ll sign out of this browser first.')} focusKey={step}
-      busy={busy || recoverySignOutBusy || passwordChange !== 'idle'} suspended={passwordChange === 'verifying'} onDismiss={onDismiss}>
+      busy={busy || recoverySignOut.busy || passwordChange !== 'idle'} suspended={passwordChange === 'verifying'} onDismiss={onDismiss}>
+      {changePassword && <p className={passwordChanged ? 'account-feedback account-password-status' : 'sr-only'}
+        data-kind={passwordChanged ? 'success' : undefined} role="status" aria-atomic="true">
+        {passwordChanged && t('Password changed.')}
+      </p>}
       {confirmingRecovery ? (
-        <AccountSignOutForm busy={recoverySignOutBusy} failed={recoverySignOutFailed} submit="Sign out and continue" stretchSubmit
-          onSubmit={submitRecoverySignOut} onCancel={() => setStep('returnToPassword')} />
+        <AccountSignOutForm busy={recoverySignOut.busy} failed={recoverySignOut.failed} submit="Sign out and continue" stretchSubmit
+          onSubmit={recoverySignOut.confirm} onCancel={() => setStep('passwordFromRecovery')} />
       ) : editingPassword && changePassword ? (
         <AccountPasswordChange changePassword={changePassword} busy={passwordChange !== 'idle'}
-          focusForgotPassword={step === 'returnToPassword'} onForgotPassword={onRecoverySignOut && (() => {
-            setRecoverySignOutFailed(false);
+          focusForgotPassword={step === 'passwordFromRecovery'} onForgotPassword={onRecoverySignOut && (() => {
+            recoverySignOut.reset();
             setStep('confirmRecovery');
           })}
-          onStatusChange={setPasswordChange} onBack={() => setStep('return')} onChanged={() => {
+          onStatusChange={setPasswordChange} onBack={() => setStep('profileFromPassword')} onChanged={() => {
             setPasswordChanged(true);
-            setStep('return');
+            setStep('profileFromPassword');
           }} />
       ) : (
         <>
-          {passwordChanged && <p className="account-feedback account-password-status" data-kind="success" role="status">
-            {t('Password changed.')}
-          </p>}
           <form className="account-form" onSubmit={submit} aria-busy={busy}>
             <div className="account-field">
               <label htmlFor={usernameId}>{t('Username')}</label>
@@ -207,7 +194,7 @@ export default function AccountSettings({ profile, getToken, changePassword, onR
           </form>
           {changePassword && <div className="account-footer account-password-entry">
             <button className="account-text-button" type="button" disabled={busy}
-              data-account-initial={step === 'return' ? '' : undefined} onClick={() => {
+              data-account-initial={step === 'profileFromPassword' ? '' : undefined} onClick={() => {
                 setPasswordChanged(false);
                 setStep('password');
               }}>{t('Change password')}</button>

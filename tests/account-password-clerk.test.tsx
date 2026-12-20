@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import ClerkAccountApp from '../src/features/accounts/ClerkAccountApp';
 
 type Reset = { newPassword: string; signOutOfOtherSessions: boolean };
+type ClerkLocalization = React.ComponentProps<typeof import('@clerk/react').ClerkProvider>['localization'];
 type VerificationPrompt = {
   resetPassword: { password: string; signOutOfOtherSessions: boolean };
   afterVerification(result: { passwordReset?: Reset }): void;
@@ -16,6 +17,7 @@ const clerk = vi.hoisted(() => ({
   user: { id: 'user_player', updatePassword: vi.fn() },
   __internal_openReverification: vi.fn<(prompt: VerificationPrompt) => void>(),
   __internal_closeReverification: vi.fn(),
+  setLocalization: vi.fn<(localization: ClerkLocalization) => void>(),
 }));
 
 vi.mock('@clerk/react', async (importOriginal) => {
@@ -23,11 +25,14 @@ vi.mock('@clerk/react', async (importOriginal) => {
   const { ClerkInstanceContext } = await import('@clerk/shared/react');
   return {
     ...sdk,
-    ClerkProvider: ({ children }: { children: React.ReactNode }) => (
-      <ClerkInstanceContext.Provider value={{ value: clerk as unknown as ReturnType<typeof sdk.useClerk> }}>
-        {children}
-      </ClerkInstanceContext.Provider>
-    ),
+    ClerkProvider: ({ children, localization }: React.ComponentProps<typeof sdk.ClerkProvider>) => {
+      clerk.setLocalization(localization);
+      return (
+        <ClerkInstanceContext.Provider value={{ value: clerk as unknown as ReturnType<typeof sdk.useClerk> }}>
+          {children}
+        </ClerkInstanceContext.Provider>
+      );
+    },
     useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: clerk.user.id }),
     useSignIn: () => ({}),
     useSignUp: () => ({}),
@@ -42,6 +47,7 @@ Object.assign(HTMLDialogElement.prototype, {
 });
 
 afterEach(() => {
+  window.localStorage?.removeItem('riichiman.language');
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -67,6 +73,35 @@ function needsReverification() {
     status: 403, data: [{ code: 'session_reverification_required', message: 'Reverification required' }],
   });
 }
+
+it('switches Clerk reverification and RiichiMan together while keeping the hand and account draft', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ nickname: '東風', username: 'eastwind' })));
+  const user = userEvent.setup();
+  render(<ClerkAccountApp publishableKey="test-placeholder" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(await screen.findByRole('button', { name: 'Account settings' }));
+  const nickname = screen.getByRole('textbox', { name: 'Nickname' });
+  await user.type(nickname, ' draft');
+
+  // The selector is normally behind the modal. Trigger the language change with the draft still open.
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+  fireEvent.click(screen.getByRole('button', { name: '繁體中文' }));
+
+  const chinese = clerk.setLocalization.mock.lastCall?.[0];
+  expect(chinese?.locale).toBe('zh-TW');
+  expect(chinese?.reverification?.password?.title).toMatch(/身分/);
+  expect(chinese?.reverification?.resetPasswordCode?.title__saveNewPassword_email).toBe('查看你的電子郵件');
+  expect(screen.getByRole('button', { name: '從暗手移除一萬' })).toBeVisible();
+  expect(nickname).toBeVisible();
+  expect(nickname).toHaveValue('東風 draft');
+
+  fireEvent.click(screen.getByRole('button', { name: '語言' }));
+  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+  expect(clerk.setLocalization.mock.lastCall?.[0]?.locale).toBe('en-US');
+  expect(screen.getByRole('textbox', { name: 'Nickname' })).toBe(nickname);
+});
 
 it('returns to the masked form on Clerk cancellation, then accepts a password already saved during reverification', async () => {
   clerk.user.updatePassword.mockRejectedValue(needsReverification());

@@ -19,7 +19,7 @@ export function nicknameInitial(nickname: string) {
 }
 
 export function isUsername(value: string): boolean {
-  return /^[A-Za-z0-9_-]{4,32}$/.test(value);
+  return isUsernameLengthValid(value.length) && /^[A-Za-z0-9_-]+$/.test(value);
 }
 
 export function isUsernameLengthValid(count: number): boolean {

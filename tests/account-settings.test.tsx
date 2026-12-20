@@ -88,6 +88,8 @@ it('remasks both fields, rejects the wrong password, and lets the player retry w
   const current = settings.getByLabelText('Current password');
   const replacement = settings.getByLabelText('New password');
   const update = settings.getByRole('button', { name: 'Update password' });
+  const successStatus = settings.getByRole('status');
+  expect(successStatus).toBeEmptyDOMElement();
   await user.type(current, 'wrong');
   await user.type(replacement, '1234567890123😀');
   await user.click(update);
@@ -112,7 +114,8 @@ it('remasks both fields, rejects the wrong password, and lets the player retry w
   await user.type(current, 'old');
   await user.click(update);
   expect(changePassword).toHaveBeenLastCalledWith('old', '1234567890123😀字', expect.anything());
-  expect(await settings.findByText('Password changed.')).toBeVisible();
+  expect(await settings.findByText('Password changed.')).toBe(successStatus);
+  expect(successStatus).toBeVisible();
   const change = settings.getByRole('button', { name: 'Change password' });
   expect(change).toHaveFocus();
   expect(settings.getByRole('textbox', { name: 'Nickname' })).toHaveValue('Draft nickname');
@@ -135,7 +138,7 @@ it('edits a Nickname from Account settings and shows the confirmed profile in th
 
   fireEvent.change(nickname, { target: { value: '  白龍  ' } });
   await user.click(settings.getByRole('button', { name: 'Save changes' }));
-  expect(await settings.findByRole('status')).toHaveTextContent('Nickname updated');
+  expect((await settings.findByText('Nickname updated.')).closest('[role="status"]')).toBeVisible();
   expect(nickname).toHaveValue('白龍');
   expect(dialog).toBeVisible();
 
@@ -160,7 +163,7 @@ it('saves only the edited Username and displays the confirmed name in Account se
   expect(username).toHaveValue('eastwind');
   fireEvent.change(username, { target: { value: 'New-Wind' } });
   await user.click(settings.getByRole('button', { name: 'Save changes' }));
-  expect(await settings.findByRole('status')).toHaveTextContent('Username updated');
+  expect((await settings.findByText('Username updated.')).closest('[role="status"]')).toBeVisible();
   expect(username).toHaveValue('new-wind');
   expect(settings.getByRole('textbox', { name: 'Nickname' })).toHaveValue('東風');
   expect(dialog).toBeVisible();
@@ -178,6 +181,15 @@ it('shows the typed Username count and distinguishes length from format at both 
   const username = settings.getByRole('textbox', { name: 'Username' });
   const save = settings.getByRole('button', { name: 'Save changes' });
   expect(username).toHaveAccessibleDescription('4–32 English letters, digits, - or _. 8 characters');
+
+  fireEvent.change(username, { target: { value: 'a' } });
+  const lengthAnnouncement = settings.getByText('Character count is outside the allowed range.');
+  expect(lengthAnnouncement).toHaveAttribute('aria-live', 'polite');
+  fireEvent.change(username, { target: { value: 'ab' } });
+  expect(username).toHaveAccessibleDescription('4–32 English letters, digits, - or _. 2 characters');
+  expect(lengthAnnouncement).toHaveTextContent('Character count is outside the allowed range.');
+  fireEvent.change(username, { target: { value: 'abcd' } });
+  expect(lengthAnnouncement).toHaveTextContent('Character count is within the allowed range.');
 
   for (const [draft, count] of [['abc', 3], ['x'.repeat(33), 33]] as const) {
     fireEvent.change(username, { target: { value: draft } });
@@ -199,7 +211,7 @@ it('shows the typed Username count and distinguishes length from format at both 
     expect(username).toHaveAccessibleDescription(`4–32 English letters, digits, - or _. ${count} characters`);
     expect(username).toBeValid();
     await user.click(save);
-    expect(await settings.findByRole('status')).toHaveTextContent('Username updated.');
+    expect((await settings.findByText('Username updated.')).closest('[role="status"]')).toBeVisible();
   }
 });
 
@@ -262,7 +274,7 @@ it('confirms the saved Username and keeps the Nickname draft available for a man
   expect(changes).toEqual([{ username: 'new-wind', nickname: '南風' }]);
 
   await user.click(save);
-  expect(await settings.findByRole('status')).toHaveTextContent('Nickname updated');
+  expect((await settings.findByText('Nickname updated.')).closest('[role="status"]')).toBeVisible();
   expect(nickname).toHaveValue('南風');
   expect(changes).toEqual([{ username: 'new-wind', nickname: '南風' }, { nickname: '南風' }]);
 });
@@ -306,7 +318,7 @@ it('counts trimmed graphemes and rejects empty, overlength, and oversized Nickna
     expect(reopened.getByText(count)).toBeVisible();
     expect(input).toBeValid();
     await user.click(reopened.getByRole('button', { name: 'Save changes' }));
-    expect(await reopened.findByRole('status')).toHaveTextContent('Nickname updated');
+    expect((await reopened.findByText('Nickname updated.')).closest('[role="status"]')).toBeVisible();
     expect(input).toHaveValue(valid);
   }
 });
@@ -333,7 +345,7 @@ it('keeps the Nickname draft after a temporary write failure and lets the player
   expect(saves).toBe(1);
 
   await user.click(save);
-  expect(await settings.findByRole('status')).toHaveTextContent('Nickname updated');
+  expect((await settings.findByText('Nickname updated.')).closest('[role="status"]')).toBeVisible();
   expect(settings.queryByRole('alert')).toBeNull();
   expect(nickname).toHaveValue('南風');
 });
