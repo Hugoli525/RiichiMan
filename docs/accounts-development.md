@@ -28,9 +28,21 @@ npm exec -- playwright install --only-shell chromium
 npm run test:browser
 ```
 
-On Linux, add `--with-deps` to the install command if Chromium's system dependencies are missing. The suite starts a local Vite server on port 5184 with a test page that renders the app as a Guest. It needs no Clerk keys, D1 database, or email delivery. The **Browser checks** PR workflow runs the same suite independently of deployment.
+On Linux, add `--with-deps` to the install command if Chromium's system dependencies are missing. The suite starts a local Vite server on port 5184. Its Account fixture starts as a Guest by default and can start with a synthetic signed-in Account. The fixture runs without Clerk keys, a Worker, a D1 database, or email delivery. The **Browser checks** PR workflow runs the same suite independently of deployment.
 
-The test checks dialog centering, scrolling within the dialog at short heights, draft and focus retention on resize, and focus restoration on close. Follow the [visual review checklist](agents/development.md#visual-review-before-merge) to compare the changed UI with the approved prototype.
+The tests check dialog centering, scrolling within the dialog at short heights, draft and focus retention on resize, focus restoration on close, and cancellation of password reset while signed in.
+
+### Review signed-in Account screens
+
+Start Vite from the repository root.
+
+```sh
+npm run dev -- --host 127.0.0.1 --strictPort
+```
+
+Open the [signed-in fixture](http://127.0.0.1:5183/tests/browser/accounts.html?account=signed-in). Open the **Account** menu and select **Account settings**, **Change password**, and **Forgot password?** to reach the **Reset your password?** confirmation. Select **Cancel** to return to **Change password** while staying signed in. Open the fixture URL again to restart the review.
+
+Use the browser's responsive mode to review each dialog at 1440 × 900 for desktop and 375 × 667 for mobile. Follow the visual review checklist when comparing with the approved prototype and capturing screenshots. [Visual review checklist](agents/development.md#visual-review-before-merge) · [Reference screenshots](https://github.com/Hugoli525/RiichiMan/blob/bc68d6bb07d9e89bd05bc5d8f02318570a14033f/design/account-password-controls/review/README.md)
 
 ## Launch Accounts on riichiman.com
 

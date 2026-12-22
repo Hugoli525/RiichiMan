@@ -20,6 +20,31 @@ test('keeps the Account and Language panels open when clicking inside them', asy
   await expect(language).toBeFocused();
 });
 
+test('returns to Change password and stays signed in when cancelling password reset', async ({ page }) => {
+  await page.goto('/tests/browser/accounts.html?account=signed-in');
+  const account = page.getByRole('button', { name: 'Account', exact: true });
+  await account.click();
+  await page.getByRole('button', { name: 'Account settings' }).click();
+
+  const settings = page.getByRole('dialog', { name: 'Account settings' });
+  await expect(settings.getByRole('textbox', { name: 'Username' })).toHaveValue('fixture_player');
+  await settings.getByRole('button', { name: 'Change password' }).click();
+
+  const changePassword = page.getByRole('dialog', { name: 'Change password' });
+  await changePassword.getByRole('button', { name: 'Forgot password?' }).click();
+
+  const confirmation = page.getByRole('dialog', { name: 'Reset your password?' });
+  await expect(confirmation.getByRole('button', { name: 'Sign out and continue' })).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(changePassword).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await account.click();
+  const accountPanel = page.getByRole('region', { name: 'Account' });
+  await expect(accountPanel.getByText('Fixture Player', { exact: true })).toBeVisible();
+  await expect(accountPanel.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+});
+
 test('dismisses an Account dialog only when the pointer starts and ends on the backdrop', async ({ page }) => {
   await page.goto('/tests/browser/accounts.html');
   const account = page.getByRole('button', { name: 'Account', exact: true });
