@@ -21,13 +21,14 @@ test('keeps the Account and Language panels open when clicking inside them', asy
 });
 
 test('returns to Change password and stays signed in when cancelling password reset', async ({ page }) => {
+  const username = 'fixture_player';
   await page.goto('/tests/browser/accounts.html?account=signed-in');
   const account = page.getByRole('button', { name: 'Account', exact: true });
   await account.click();
   await page.getByRole('button', { name: 'Account settings' }).click();
 
   const settings = page.getByRole('dialog', { name: 'Account settings' });
-  await expect(settings.getByRole('textbox', { name: 'Username' })).toHaveValue('fixture_player');
+  await expect(settings.getByRole('textbox', { name: 'Username' })).toHaveValue(username);
   await settings.getByRole('button', { name: 'Change password' }).click();
 
   const changePassword = page.getByRole('dialog', { name: 'Change password' });
@@ -42,6 +43,7 @@ test('returns to Change password and stays signed in when cancelling password re
   await account.click();
   const accountPanel = page.getByRole('region', { name: 'Account' });
   await expect(accountPanel.getByText('Fixture Player', { exact: true })).toBeVisible();
+  await expect(accountPanel.getByText(username, { exact: true })).toBeVisible();
   await expect(accountPanel.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
 });
 
