@@ -8,8 +8,14 @@ const publishableKey = clerkKey?.startsWith('pk_live_') && window.location.origi
   ? undefined
   : clerkKey;
 
+const signupPolicyVariant = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('variant') : null;
+const SignupPolicyPrototype = signupPolicyVariant === 'A' || signupPolicyVariant === 'B'
+  ? React.lazy(() => import('./features/accounts/SignupPolicyPrototype'))
+  : null;
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {publishableKey ? <ClerkAccountApp publishableKey={publishableKey} /> : <App />}
+    {SignupPolicyPrototype ? <React.Suspense><SignupPolicyPrototype /></React.Suspense>
+      : publishableKey ? <ClerkAccountApp publishableKey={publishableKey} /> : <App />}
   </React.StrictMode>,
 );

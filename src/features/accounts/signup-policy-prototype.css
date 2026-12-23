@@ -1,0 +1,154 @@
+.signup-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding-block-start: 3px;
+  border-block-start: 1px solid var(--line);
+}
+
+.signup-policy-links button {
+  min-block-size: 38px;
+  padding: 0;
+  border: 0;
+  color: var(--green);
+  background: transparent;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+
+.signup-policy-links button:is(:hover, :focus-visible) {
+  color: #94392d;
+}
+
+.signup-policy-reader {
+  display: grid;
+  gap: 17px;
+  color: var(--secondary-ink);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.signup-policy-reader h3 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.signup-policy-reader p {
+  margin: 0;
+}
+
+.signup-policy-sample {
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--line);
+}
+
+.signup-policy-back {
+  width: 100%;
+  margin-block-start: 22px;
+}
+
+.signup-policy-back:hover {
+  background: var(--nav-highlight);
+  color: var(--green);
+}
+
+.account-dialog:has(.signup-policy-reader-layered)::backdrop {
+  background: #183b3933;
+}
+
+.account-dialog:has(+ .account-dialog[open] .signup-policy-reader-layered) .signup-policy-switcher {
+  visibility: hidden;
+}
+
+.account-dialog:has(.signup-policy-switcher) {
+  scroll-padding-block-end: 8.5rem;
+}
+
+.signup-policy-switcher {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  gap: 6px;
+  margin-block-start: 22px;
+  padding: 6px 8px;
+  border: 1px solid var(--green);
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 3px 12px #183b3940;
+  font-size: 0.86rem;
+}
+
+.signup-policy-variants {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) 35px;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.signup-policy-preview-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.signup-policy-switcher button,
+.signup-policy-switcher select {
+  min-block-size: 34px;
+  min-height: 34px;
+  padding-inline: 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.signup-policy-switcher button[aria-pressed='true'],
+.signup-policy-switcher button:hover {
+  background: var(--nav-highlight);
+  color: var(--green);
+}
+
+.signup-policy-switcher :focus-visible {
+  outline-color: var(--paper);
+}
+
+.signup-policy-preview-options select {
+  margin-inline-start: auto;
+}
+
+.signup-policy-reopen {
+  position: fixed;
+  z-index: 10;
+  inset-inline-start: 50%;
+  inset-block-end: 12px;
+  translate: -50%;
+  width: min(410px, calc(100% - 28px));
+  text-align: center;
+}
+
+.signup-policy-reopen .signup-policy-switcher {
+  margin-block-start: 8px;
+}
+
+@media (min-width: 50rem) {
+  .account-dialog:has(.signup-policy-reader-layered) {
+    translate: clamp(128px, 20vw, 220px) 0;
+  }
+}
+
+@media (max-width: 36rem) {
+  .account-dialog:has(.signup-policy-reader-layered) {
+    margin-block: auto 0;
+    width: min(456px, calc(100% - 12px));
+    max-height: calc(100dvh - 48px);
+  }
+}

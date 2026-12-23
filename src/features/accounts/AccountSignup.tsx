@@ -1,5 +1,5 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
-import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import AccountDialog, { AccountEmailCopy, AccountFormActions, type AccountDialogProps } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordInput from './AccountPasswordInput';
 import { useLanguage } from '../../i18n/language';
@@ -20,10 +20,18 @@ interface SignupProps {
   onPendingProfile(draft: PendingAccountProfile): void;
   onComplete(profile: AccountProfile, subject: string): void;
   onDismiss(): void;
+  prototype?: SignupPolicyPreview;
 }
 
 type Step = 'email' | 'code' | 'details' | 'profile';
 type Field = 'email' | 'code' | 'username' | 'nickname' | 'password';
+
+interface SignupPolicyPreview {
+  initialStep: 'email' | 'details';
+  renderDialog(props: AccountDialogProps): ReactNode;
+  renderPolicies(): ReactNode;
+  onSubmit(): void;
+}
 
 const fieldMessages: Record<string, { field: Field; text: string }> = {
   usernameTaken: { field: 'username', text: usernameTakenError },
@@ -42,15 +50,15 @@ const screens = {
 const setupFailure = 'Your email is verified. We couldn’t save your account details.';
 
 export default function AccountSignup({
-  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss,
+  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss, prototype,
 }: SignupProps) {
   const { t } = useLanguage();
   const formId = useId();
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
-  const [step, setStep] = useState<Step>(setupSubject ? 'profile' : 'email');
+  const [step, setStep] = useState<Step>(setupSubject ? 'profile' : prototype?.initialStep ?? 'email');
   const [confirmNickname] = useState(Boolean(setupSubject && !pendingProfile));
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(prototype ? 'preview@example.test' : '');
   const [code, setCode] = useState('');
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
@@ -132,7 +140,7 @@ export default function AccountSignup({
       void run(async () => {
         await auth.beginSignup(submittedEmail);
         setEmail(submittedEmail);
-        setCode('');
+        setCode(prototype ? '123456' : '');
         setStep('code');
       }, 'We couldn’t send a verification code. Please try again.');
     } else if (step === 'code') {
@@ -142,6 +150,10 @@ export default function AccountSignup({
         setStep('details');
       }, 'We couldn’t verify this code. Please try again.');
     } else if (step === 'details') {
+      if (prototype) {
+        prototype.onSubmit();
+        return;
+      }
       const password = String(new FormData(event.currentTarget).get('password') ?? '');
       const submittedPasswordCount = countPasswordCharacters(password);
       setPasswordCount(submittedPasswordCount);
@@ -209,9 +221,8 @@ export default function AccountSignup({
   const fieldErrorEntries = Object.entries(fieldErrors).filter(([, message]) => Boolean(message));
   const showFormError = error && error !== setupFailure;
 
-  return (
-    <AccountDialog title={screen.title} step={screen.step} description={description}
-      busy={busy} onDismiss={onDismiss} focusKey={step} focusHeading={step === 'profile' && busy}>
+  const content = (
+    <>
       <form className={step === 'profile' ? 'account-form account-setup-form' : 'account-form'}
         onSubmit={submit} aria-busy={busy} noValidate>
         {step === 'email' && (
@@ -279,6 +290,7 @@ export default function AccountSignup({
               invalid={invalidPasswordLength} />
           </div>
         )}
+        {step === 'email' && prototype?.renderPolicies()}
         {step === 'profile' ? (
           <>
             {(fieldErrorEntries.length > 0 || showFormError) && (
@@ -316,7 +328,7 @@ export default function AccountSignup({
             <button type="button" className="account-text-button" disabled={busy} onClick={() => {
               void run(async () => {
                 await auth.resendEmailCode();
-                setCode('');
+                setCode(prototype ? '123456' : '');
                 setNotice('Verification code resent.');
                 codeInput.current?.focus();
               }, 'We couldn’t resend the verification code. Please try again.');
@@ -331,6 +343,10 @@ export default function AccountSignup({
           <p className="account-notice" role="status">{notice && t(notice)}</p>
         </>
       )}
-    </AccountDialog>
+    </>
   );
+
+  const dialogProps = { title: screen.title, step: screen.step, description, busy, onDismiss,
+    focusKey: step, focusHeading: step === 'profile' && busy, children: content };
+  return prototype ? prototype.renderDialog(dialogProps) : <AccountDialog {...dialogProps} />;
 }
