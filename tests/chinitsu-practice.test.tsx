@@ -128,7 +128,8 @@ it('keeps focus in navigation across the breakpoint and recognizes a route with 
   expect(menu).toHaveFocus();
   await user.keyboard('{Enter}');
   await user.click(practice());
-  expect(screen.getByRole('link', { name: 'Chinitsu Practice' })).toHaveAttribute('aria-current', 'page');
+  const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(navigation.getByRole('link', { name: 'Chinitsu Practice' })).toHaveAttribute('aria-current', 'page');
 
   act(() => {
     media.matches = false;

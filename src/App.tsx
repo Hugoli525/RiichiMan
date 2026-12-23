@@ -15,6 +15,7 @@ import LanguageSelector from './i18n/LanguageSelector';
 import AccountControls from './features/accounts/AccountControls';
 import type { AccountAuth } from './features/accounts/account-client';
 import PracticeNavigation from './PracticeNavigation';
+import SiteFooter from './SiteFooter';
 import ScoreCalculator from './features/score-calculator/ScoreCalculator';
 import ScoringTables from './features/scoring-tables/ScoringTables';
 import YakuReference from './features/yaku-reference/YakuReference';
@@ -268,10 +269,7 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
           <Route path="*" element={<section className="intro"><h1>{t('Page not found')}</h1></section>} />
         </Routes>
       </main>
-      <footer className="page-footer">
-        <span>RiichiMan</span>
-        <span>{t('Japanese mahjong')}</span>
-      </footer>
+      <SiteFooter tools={tools} />
     </div>
   );
 }

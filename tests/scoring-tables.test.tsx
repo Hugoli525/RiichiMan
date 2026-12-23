@@ -7,10 +7,11 @@ afterEach(() => window.history.replaceState(null, '', '/'));
 
 const fuRow = (table: HTMLElement, fu: number) =>
   within(within(table).getByRole('rowheader', { name: `${fu} fu` }).closest('tr')!);
+const mainNavigation = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
 
 it('opens Scoring Tables at a clean URL and compares both Kiriage Mangan hands', () => {
   render(<App />);
-  const link = screen.getByRole('link', { name: 'Scoring Tables' });
+  const link = mainNavigation().getByRole('link', { name: 'Scoring Tables' });
   fireEvent.click(link);
   expect(window.location.pathname).toBe('/scoring-tables');
   expect(link).toHaveAttribute('aria-current', 'page');
@@ -59,7 +60,7 @@ it('loads the tables directly and distinguishes unavailable payments and limit t
   const fu = screen.getByRole('table', { name: 'Fu calculation' });
   expect(within(fu).getByRole('rowheader', { name: 'Seven Pairs' })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('link', { name: 'Score Calculator' }));
+  fireEvent.click(mainNavigation().getByRole('link', { name: 'Score Calculator' }));
   expect(window.location.pathname).toBe('/');
   expect(screen.getByRole('heading', { name: 'Score calculator' })).toBeInTheDocument();
 });
@@ -84,7 +85,7 @@ it('shows the Kiriage explanation on hover and keyboard focus and dismisses it w
   await user.unhover(tooltip);
 
   for (let index = 0; index < 5; index++) await user.tab();
-  expect(screen.getByRole('link', { name: 'Yaku' })).toHaveFocus();
+  expect(mainNavigation().getByRole('link', { name: 'Yaku' })).toHaveFocus();
   await user.tab();
   expect(screen.getByRole('button', { name: 'Language' })).toHaveFocus();
   await user.tab();

@@ -195,7 +195,8 @@ it('restores Account focus on expiry and retains the expiry prompt when switchin
   expect(account).toHaveFocus();
   expect(screen.queryByRole('region', { name: 'Account' })).toBeNull();
 
-  await user.click(screen.getByRole('link', { name: 'Yaku' }));
+  const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  await user.click(navigation.getByRole('link', { name: 'Yaku' }));
   await user.click(account);
   expect(screen.getByText('Your session ended. Sign in again when you’re ready.')).toBeVisible();
 });
