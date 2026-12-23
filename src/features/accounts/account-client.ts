@@ -17,7 +17,8 @@ export interface AccountAuth {
   passwordRecovery?: PasswordRecovery;
   changePassword?: ChangePassword;
   signOut(): Promise<void>;
-  beginSignup(email: string): Promise<void>;
+  signupTermsReady?: boolean;
+  beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;
   resendEmailCode(): Promise<void>;
   finishSignup(username: string, password: string): Promise<{ subject: string; token: string | null }>;

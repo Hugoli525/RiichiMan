@@ -4,22 +4,24 @@ import App from '../../src/App';
 import type { AccountAuth, AccountProfile } from '../../src/features/accounts/account-client';
 import { policyFixtures } from '../site-policy-fixtures';
 
+const fixtureParams = new URLSearchParams(window.location.search);
+
 async function unexpectedAuthRequest(): Promise<never> {
   throw new Error('This auth action is outside the Account browser fixture.');
 }
 
 const guestAuth: AccountAuth = {
   status: 'guest',
+  signupTermsReady: fixtureParams.get('signup-terms') === 'ready',
   signInWithPassword: unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},
-  verifyEmailCode: unexpectedAuthRequest,
+  async verifyEmailCode() {},
   resendEmailCode: unexpectedAuthRequest,
   finishSignup: unexpectedAuthRequest,
   getToken: async () => null,
 };
 
-const fixtureParams = new URLSearchParams(window.location.search);
 const initiallySignedIn = fixtureParams.get('account') === 'signed-in';
 const publication = fixtureParams.get('published');
 const policies = {

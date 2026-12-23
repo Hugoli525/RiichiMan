@@ -92,6 +92,7 @@ function ConnectedApp() {
   return <LocalizedApp accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
+    signupTermsReady: import.meta.env.VITE_SIGNUP_TERMS_READY === 'true',
     getToken,
     async signInWithPassword(identifier, password) {
       checkClerkError(await signIn.password({ identifier, password }), 'signIn');
@@ -167,9 +168,13 @@ function ConnectedApp() {
         options.signal.removeEventListener('abort', clerk.__internal_closeReverification);
       }
     },
-    async beginSignup(email) {
+    async beginSignup(email, acceptedTermsVersion) {
       checkClerkError(await signUp.reset(), 'signupEmail');
-      checkClerkError(await signUp.create({ emailAddress: email }), 'signupEmail');
+      checkClerkError(await signUp.create({
+        emailAddress: email,
+        ...(acceptedTermsVersion ? { legalAccepted: true } : {}),
+      }), 'signupEmail');
+      if (acceptedTermsVersion && signUp.legalAcceptedAt == null) throw new Error('Clerk did not record Terms agreement.');
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupEmail');
     },
     async verifyEmailCode(code) {

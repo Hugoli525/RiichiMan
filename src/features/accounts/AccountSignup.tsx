@@ -1,8 +1,11 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordInput from './AccountPasswordInput';
 import { useLanguage } from '../../i18n/language';
+import { usePublishedPolicies } from '../policies/policy-context';
+import PolicyContent from '../policies/PolicyContent';
+import { policyTitles, type PolicyKind } from '../policies/policy-publication';
 import {
   countPasswordCharacters, isUsername, isUsernameLengthValid, nicknameDetails, nicknameHint, nicknameIssue, nicknameLengthError,
   nicknameLimit, nicknameStorageError, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage,
@@ -23,7 +26,7 @@ interface SignupProps {
 }
 
 type Step = 'email' | 'code' | 'details' | 'profile';
-type Field = 'email' | 'code' | 'username' | 'nickname' | 'password';
+type Field = 'email' | 'agreement' | 'code' | 'username' | 'nickname' | 'password';
 
 const fieldMessages: Record<string, { field: Field; text: string }> = {
   usernameTaken: { field: 'username', text: usernameTakenError },
@@ -45,12 +48,17 @@ export default function AccountSignup({
   auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss,
 }: SignupProps) {
   const { t } = useLanguage();
+  const policies = usePublishedPolicies();
+  const terms = auth.signupTermsReady && policies.privacy ? policies.terms : undefined;
   const formId = useId();
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
+  const policyOpener = useRef<HTMLButtonElement>(null);
   const [step, setStep] = useState<Step>(setupSubject ? 'profile' : 'email');
   const [confirmNickname] = useState(Boolean(setupSubject && !pendingProfile));
   const [email, setEmail] = useState('');
+  const [acceptedTermsVersion, setAcceptedTermsVersion] = useState<string>();
+  const [openPolicy, setOpenPolicy] = useState<PolicyKind>();
   const [code, setCode] = useState('');
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
@@ -72,6 +80,17 @@ export default function AccountSignup({
   const invalidNicknameStorage = editedNickname && nicknameState.overByteLimit;
   const invalidPasswordLength = passwordCount !== undefined && passwordCount < passwordMinimum;
   const screen = screens[step];
+  const readingPolicy = openPolicy && policies[openPolicy];
+
+  useLayoutEffect(() => {
+    if (readingPolicy) return;
+    policyOpener.current?.focus();
+    policyOpener.current = null;
+  }, [readingPolicy]);
+
+  function closePolicy() {
+    setOpenPolicy(undefined);
+  }
 
   function focusField(field: Field) {
     document.getElementById(formId + '-' + field)?.focus();
@@ -125,12 +144,16 @@ export default function AccountSignup({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordRevealed(false);
-    if (busy) return;
+    if (busy || readingPolicy) return;
     if (step === 'email') {
       const submittedEmail = email.trim();
       if (!submittedEmail || !emailInput.current?.validity.valid) return showFieldError('email', 'Enter a valid email address.');
+      if (terms && acceptedTermsVersion !== terms.version) {
+        return showFieldError('agreement', 'Agree to the Terms of Service to continue.');
+      }
       void run(async () => {
-        await auth.beginSignup(submittedEmail);
+        if (terms) await auth.beginSignup(submittedEmail, terms.version);
+        else await auth.beginSignup(submittedEmail);
         setEmail(submittedEmail);
         setCode('');
         setStep('code');
@@ -210,10 +233,12 @@ export default function AccountSignup({
   const showFormError = error && error !== setupFailure;
 
   return (
-    <AccountDialog title={screen.title} step={screen.step} description={description}
-      busy={busy} onDismiss={onDismiss} focusKey={step} focusHeading={step === 'profile' && busy}>
+    <AccountDialog title={readingPolicy ? policyTitles[openPolicy] : screen.title}
+      step={readingPolicy ? undefined : screen.step} description={readingPolicy ? undefined : description}
+      busy={busy} onDismiss={onDismiss} onBack={readingPolicy ? closePolicy : undefined}
+      focusKey={readingPolicy ? openPolicy : step} focusHeading={Boolean(readingPolicy) || (step === 'profile' && busy)}>
       <form className={step === 'profile' ? 'account-form account-setup-form' : 'account-form'}
-        onSubmit={submit} aria-busy={busy} noValidate>
+        hidden={Boolean(readingPolicy)} onSubmit={submit} aria-busy={busy} noValidate>
         {step === 'email' && (
           <>
             <div className="account-field" key="email">
@@ -224,6 +249,26 @@ export default function AccountSignup({
                   clearFieldError('email');
                 }} />
             </div>
+            {terms && (
+              <div className="signup-policies">
+                <div className="signup-policy-links">
+                  {(['privacy', 'terms'] as const).map((policy) => (
+                    <button key={policy} className="account-text-button" type="button" disabled={busy} onClick={(event) => {
+                      policyOpener.current = event.currentTarget;
+                      setOpenPolicy(policy);
+                    }}>{t(policyTitles[policy])}</button>
+                  ))}
+                </div>
+                <label className="signup-terms-agreement">
+                  <input {...fieldFeedback('agreement')} type="checkbox" required disabled={busy}
+                    checked={acceptedTermsVersion === terms.version} onChange={(event) => {
+                      setAcceptedTermsVersion(event.target.checked ? terms.version : undefined);
+                      clearFieldError('agreement');
+                    }} />
+                  {t('I agree to the Terms of Service')}
+                </label>
+              </div>
+            )}
             <div id="clerk-captcha" />
           </>
         )}
@@ -304,7 +349,15 @@ export default function AccountSignup({
           </AccountFormActions>
         )}
       </form>
-      {step === 'email' && (
+      {readingPolicy && (
+        <div className="signup-policy-reader">
+          <PolicyContent policy={readingPolicy} />
+          <button className="account-secondary signup-policy-back" type="button" onClick={closePolicy}>
+            {t('Back to sign-up')}
+          </button>
+        </div>
+      )}
+      {step === 'email' && !readingPolicy && (
         <div className="account-footer">
           {t('Already have an account?')}
           <button className="account-text-button" type="button" disabled={busy} onClick={onSignIn}>{t('Sign in')}</button>

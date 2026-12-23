@@ -83,6 +83,81 @@ async function expectCentered(dialog: Locator) {
   })).toBeLessThanOrEqual(1);
 }
 
+for (const review of [
+  {
+    viewport: { width: 1440, height: 900 }, locale: 'en', account: 'Account', signup: 'Create an account',
+    email: 'Email address', agreement: 'I agree to the Terms of Service', send: 'Send code',
+    missing: 'Agree to the Terms of Service to continue.', privacy: 'Privacy Policy', privacySection: 'Account information',
+    terms: 'Terms of Service', termsSection: 'Using the site', back: 'Back to sign-up',
+    verify: 'Check your email', code: 'Verification code', verifyButton: 'Verify code', details: 'Set up your account',
+    username: 'Username', nickname: 'Nickname (optional)', password: 'Password',
+  },
+  {
+    viewport: { width: 375, height: 667 }, locale: 'zh-Hant', account: '帳號', signup: '建立帳號',
+    email: '電子郵件', agreement: '我同意服務條款', send: '傳送驗證碼', missing: '請同意服務條款後再繼續。',
+    privacy: '隱私權政策', privacySection: '帳號資料', terms: '服務條款', termsSection: '使用本網站', back: '返回註冊',
+    verify: '查看電子郵件', code: '驗證碼', verifyButton: '驗證代碼', details: '設定帳號',
+    username: '使用者名稱', nickname: '暱稱 （選填）', password: '密碼',
+  },
+]) {
+  test(`reads both policies inside sign-up and returns focus in ${review.locale}`, async ({ page }) => {
+    await page.setViewportSize(review.viewport);
+    await page.addInitScript(language => localStorage.setItem('riichiman.language', language), review.locale);
+    await page.goto('/tests/browser/accounts.html?published=both&signup-terms=ready');
+    await page.getByRole('button', { name: review.account, exact: true }).click();
+    await page.getByRole('button', { name: review.signup, exact: true }).click();
+
+    const signup = page.getByRole('dialog', { name: review.signup });
+    const email = signup.getByRole('textbox', { name: review.email });
+    const privacy = signup.getByRole('button', { name: review.privacy });
+    const terms = signup.getByRole('button', { name: review.terms });
+    const agreement = signup.getByRole('checkbox', { name: review.agreement });
+    await email.fill('draft@example.com');
+    await expect(agreement).not.toBeChecked();
+
+    await email.press('Tab');
+    await expect(privacy).toBeFocused();
+    await page.keyboard.press('Enter');
+    const privacyReader = page.getByRole('dialog', { name: review.privacy });
+    await expect(privacyReader.getByRole('heading', { name: review.privacy })).toBeFocused();
+    await expect(privacyReader.getByRole('heading', { name: review.privacySection })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(privacyReader.getByRole('textbox')).toHaveCount(0);
+    await privacyReader.getByRole('button', { name: review.back }).click();
+    await expect(privacy).toBeFocused();
+    await expect(email).toHaveValue('draft@example.com');
+    await expect(agreement).not.toBeChecked();
+
+    await signup.getByRole('button', { name: review.send }).click();
+    await expect(signup.getByRole('alert')).toHaveText(review.missing);
+    await expect(agreement).toBeFocused();
+    await page.keyboard.press('Space');
+    await terms.click();
+    const termsReader = page.getByRole('dialog', { name: review.terms });
+    await expect(termsReader.getByRole('heading', { name: review.terms })).toBeFocused();
+    await expect(termsReader.getByRole('heading', { name: review.termsSection })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(terms).toBeFocused();
+    await expect(email).toHaveValue('draft@example.com');
+    await expect(agreement).toBeChecked();
+
+    await signup.getByRole('button', { name: review.send }).click();
+    const verification = page.getByRole('dialog', { name: review.verify });
+    await expect(verification.getByRole('checkbox')).toHaveCount(0);
+    await expect(verification.getByRole('button', { name: review.privacy })).toHaveCount(0);
+    await expect(verification.getByRole('button', { name: review.terms })).toHaveCount(0);
+    await verification.getByRole('textbox', { name: review.code }).fill('424242');
+    await verification.getByRole('button', { name: review.verifyButton }).click();
+    const details = page.getByRole('dialog', { name: review.details });
+    await expect(details.getByLabel(review.username)).toBeFocused();
+    await expect(details.getByLabel(review.nickname)).toBeVisible();
+    await expect(details.getByLabel(review.password, { exact: true })).toBeVisible();
+    await expect(details.getByRole('checkbox')).toHaveCount(0);
+    await expect(details.getByRole('button', { name: review.privacy })).toHaveCount(0);
+    await expect(details.getByRole('button', { name: review.terms })).toHaveCount(0);
+  });
+}
+
 test('keeps the Account dialog centered, scrollable, and focused across viewport changes', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/tests/browser/accounts.html');
