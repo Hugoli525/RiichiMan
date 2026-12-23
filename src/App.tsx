@@ -14,6 +14,8 @@ import ChinitsuPractice from './features/chinitsu-practice/ChinitsuPractice';
 import LanguageSelector from './i18n/LanguageSelector';
 import AccountControls from './features/accounts/AccountControls';
 import type { AccountAuth } from './features/accounts/account-client';
+import { PublishedPoliciesContext } from './features/policies/policy-context';
+import { publishedPolicies, type PublishedPolicies } from './features/policies/policy-publication';
 import PracticeNavigation from './PracticeNavigation';
 import SiteFooter from './SiteFooter';
 import ScoreCalculator from './features/score-calculator/ScoreCalculator';
@@ -269,19 +271,23 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
           <Route path="*" element={<section className="intro"><h1>{t('Page not found')}</h1></section>} />
         </Routes>
       </main>
-      <SiteFooter tools={tools} />
+      <SiteFooter tools={tools} onCloseDirectPolicy={() => main.current?.focus({ preventScroll: true })} />
     </div>
   );
 }
 
-export function LocalizedApp({ accountAuth }: { accountAuth?: AccountAuth }) {
+type AppProps = { accountAuth?: AccountAuth; policies?: PublishedPolicies };
+
+export function LocalizedApp({ accountAuth, policies = publishedPolicies }: AppProps) {
   return (
-    <BrowserRouter>
-      <SiteLayout accountAuth={accountAuth} />
-    </BrowserRouter>
+    <PublishedPoliciesContext.Provider value={policies}>
+      <BrowserRouter>
+        <SiteLayout accountAuth={accountAuth} />
+      </BrowserRouter>
+    </PublishedPoliciesContext.Provider>
   );
 }
 
-export default function App({ accountAuth }: { accountAuth?: AccountAuth }) {
-  return <LanguageProvider><LocalizedApp accountAuth={accountAuth} /></LanguageProvider>;
+export default function App(props: AppProps) {
+  return <LanguageProvider><LocalizedApp {...props} /></LanguageProvider>;
 }

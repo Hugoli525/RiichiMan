@@ -2,6 +2,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../../src/App';
 import type { AccountAuth, AccountProfile } from '../../src/features/accounts/account-client';
+import { policyFixtures } from '../site-policy-fixtures';
 
 async function unexpectedAuthRequest(): Promise<never> {
   throw new Error('This auth action is outside the Account browser fixture.');
@@ -18,7 +19,13 @@ const guestAuth: AccountAuth = {
   getToken: async () => null,
 };
 
-const initiallySignedIn = new URLSearchParams(window.location.search).get('account') === 'signed-in';
+const fixtureParams = new URLSearchParams(window.location.search);
+const initiallySignedIn = fixtureParams.get('account') === 'signed-in';
+const publication = fixtureParams.get('published');
+const policies = {
+  privacy: publication === 'both' || publication === 'privacy' ? policyFixtures.privacy : undefined,
+  terms: publication === 'both' || publication === 'terms' ? policyFixtures.terms : undefined,
+};
 
 if (initiallySignedIn) {
   const profile: AccountProfile = { username: 'fixture_player', nickname: 'Fixture Player' };
@@ -50,10 +57,11 @@ function AccountFixture() {
     },
   } : guestAuth;
 
-  return <App accountAuth={accountAuth} />;
+  return <App accountAuth={accountAuth} policies={policies} />;
 }
 
-window.history.replaceState(null, '', '/');
+const policy = fixtureParams.get('policy');
+window.history.replaceState(null, '', policy ? `/?policy=${encodeURIComponent(policy)}` : '/');
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AccountFixture />
