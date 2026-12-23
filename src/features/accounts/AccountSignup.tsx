@@ -128,7 +128,10 @@ export default function AccountSignup({
     } catch (cause) {
       const key = cause instanceof Error ? cause.message : '';
       const fieldMessage = fieldMessages[key];
-      if (fieldMessage) {
+      if (key === 'termsChanged') {
+        setAcceptedTermsVersion(undefined);
+        showFieldError('agreement', 'Reload this page to review the current Terms of Service and try again.');
+      } else if (fieldMessage) {
         showFieldError(fieldMessage.field, fieldMessage.text);
       } else setError(key === 'rateLimited' ? 'Too many attempts. Wait a moment and try again.' : fallback);
     } finally {

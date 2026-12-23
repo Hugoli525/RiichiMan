@@ -30,6 +30,14 @@ export interface AccountProfile {
   username: string;
 }
 
+export function recordSignupTerms(signupId: string, termsVersion: string) {
+  return fetch('/api/account/signup-terms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ signupId, termsVersion }),
+  });
+}
+
 export function requestAccountProfile(token: string, nickname?: string) {
   const headers = new Headers({ Authorization: 'Bearer ' + token });
   if (nickname === undefined) return fetch('/api/account/profile', { headers });

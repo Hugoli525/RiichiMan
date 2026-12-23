@@ -4,7 +4,7 @@ import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
 import { useCallback, useRef } from 'react';
 import { LocalizedApp } from '../../App';
 import { LanguageProvider, useLanguage } from '../../i18n/language';
-import type { ChangePassword } from './account-client';
+import { recordSignupTerms, type ChangePassword } from './account-client';
 import { clerkEnglish, clerkTraditionalChinese } from './clerk-localization';
 
 // With Clerk React 6.22.2, the Core 3 helper did not send a code after identifier-only sign-in on Development.
@@ -62,6 +62,7 @@ function ConnectedApp() {
   const { signUp } = useSignUp();
   const recovery = useRecoverySignIn();
   const recoveryAttempt = useRef<NonNullable<typeof recovery.signIn> | null>(null);
+  const termsAttempt = useRef<{ id: string; email: string; version: string } | null>(null);
 
   function activePasswordChangeUser({ signal, sessionId }: PasswordUpdateAttempt) {
     signal.throwIfAborted();
@@ -169,12 +170,26 @@ function ConnectedApp() {
       }
     },
     async beginSignup(email, acceptedTermsVersion) {
-      checkClerkError(await signUp.reset(), 'signupEmail');
-      checkClerkError(await signUp.create({
-        emailAddress: email,
-        ...(acceptedTermsVersion ? { legalAccepted: true } : {}),
-      }), 'signupEmail');
-      if (acceptedTermsVersion && signUp.legalAcceptedAt == null) throw new Error('Clerk did not record Terms agreement.');
+      const previous = termsAttempt.current;
+      if (!previous || previous.id !== signUp.id || previous.email !== email || previous.version !== acceptedTermsVersion) {
+        termsAttempt.current = null;
+        checkClerkError(await signUp.reset(), 'signupEmail');
+        checkClerkError(await signUp.create({
+          emailAddress: email,
+          ...(acceptedTermsVersion ? { legalAccepted: true } : {}),
+        }), 'signupEmail');
+        if (acceptedTermsVersion) {
+          if (!signUp.id || signUp.legalAcceptedAt == null) throw new Error('Clerk did not record Terms agreement.');
+          termsAttempt.current = { id: signUp.id, email, version: acceptedTermsVersion };
+        }
+      }
+      if (termsAttempt.current) {
+        const { id, version } = termsAttempt.current;
+        const receipt = await recordSignupTerms(id, version);
+        if (receipt.status === 409) throw new Error('termsChanged');
+        if (receipt.status === 422) termsAttempt.current = null;
+        if (!receipt.ok) throw new Error('Could not save the Terms agreement.');
+      }
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupEmail');
     },
     async verifyEmailCode(code) {

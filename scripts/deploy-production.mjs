@@ -11,8 +11,15 @@ if (process.env.WORKERS_CI !== '1' || process.env.WORKERS_CI_BRANCH !== 'main') 
 const { CLERK_SECRET_KEY: clerkSecret, ...wranglerEnv } = process.env;
 delete wranglerEnv.CLERK_PUBLISHABLE_KEY;
 const publishableKey = process.env.VITE_CLERK_PUBLISHABLE_KEY;
+const termsReady = process.env.VITE_SIGNUP_TERMS_READY === 'true';
+const termsCutover = process.env.ACCOUNT_TERMS_CUTOVER_AT;
+if ((termsReady || termsCutover) && (!termsCutover || !Number.isFinite(Date.parse(termsCutover)))) {
+  throw new Error('Set ACCOUNT_TERMS_CUTOVER_AT to the UTC signup cutover before deploying Terms agreement.');
+}
 const wrangler = fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js', import.meta.url));
-const args = ['deploy', ...process.argv.slice(2)];
+const args = ['deploy', '--var', `ACCOUNT_SIGNUP_TERMS_READY:${termsReady}`];
+if (termsCutover) args.push('--var', `ACCOUNT_TERMS_CUTOVER_AT:${termsCutover}`);
+args.push(...process.argv.slice(2));
 let secretsDirectory;
 let secretsFile;
 

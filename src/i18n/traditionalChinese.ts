@@ -61,6 +61,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Send code': '傳送驗證碼',
   'I agree to the Terms of Service': '我同意服務條款',
   'Agree to the Terms of Service to continue.': '請同意服務條款後再繼續。',
+  'Reload this page to review the current Terms of Service and try again.': '請重新載入此頁面，閱讀現行服務條款後再試一次。',
   'Back to sign-up': '返回註冊',
   'Step {step} of 3': '第 {step} 步，共 3 步',
   'Verification code': '驗證碼',
