@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -30,6 +32,7 @@ const practiceTools = [
   { path: '/practice/chinitsu', label: 'Chinitsu Practice', screen: <ChinitsuPractice /> },
 ];
 const tools = [scoreCalculator, ...practiceTools, scoringTables, yakuReference];
+const FooterPrototype = import.meta.env.DEV ? lazy(() => import('./FooterPrototype')) : null;
 const narrowNavigation = '(max-width: 560px), (max-width: 35em)';
 const narrowAccountNavigation = '(max-width: 620px), (max-width: 38.75em)';
 
@@ -224,10 +227,16 @@ function SiteHeader({ pathname, accountAuth, onAccountNotice }: {
 
 function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
   const { t } = useLanguage();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const previousPath = useRef(pathname);
   const main = useRef<HTMLElement>(null);
   const [accountNotice, setAccountNotice] = useState('');
+  const footer = (
+    <footer className="page-footer">
+      <span>RiichiMan</span>
+      <span>{t('Japanese mahjong')}</span>
+    </footer>
+  );
 
   useEffect(() => {
     const tool = tools.find(({ path }) => matchPath(path, pathname));
@@ -268,10 +277,9 @@ function SiteLayout({ accountAuth }: { accountAuth?: AccountAuth }) {
           <Route path="*" element={<section className="intro"><h1>{t('Page not found')}</h1></section>} />
         </Routes>
       </main>
-      <footer className="page-footer">
-        <span>RiichiMan</span>
-        <span>{t('Japanese mahjong')}</span>
-      </footer>
+      {FooterPrototype && new URLSearchParams(search).has('variant') ? (
+        <Suspense fallback={footer}><FooterPrototype tools={tools} /></Suspense>
+      ) : footer}
     </div>
   );
 }
