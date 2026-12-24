@@ -3,7 +3,7 @@ import { isClerkAPIResponseError } from '@clerk/backend/errors';
 import type { D1Database } from '@cloudflare/workers-types/index';
 import { publishedPolicies, type PublishedPolicies } from '../policies/policy-publication';
 import { isUsername, nicknameDetails, nicknameIssue } from './account-policy';
-import { activeSignupTerms, authorizedOrigins, recordSignupTerms, termsCutoverAt, termsReceiptPrefix } from './signup-terms';
+import { authorizedOrigins, handleSignupTerms, termsCutoverAt, termsReceiptPrefix } from './signup-terms';
 
 export interface AccountWorkerEnv {
   ACCOUNTS: D1Database;
@@ -126,7 +126,7 @@ async function updateProfile(env: AccountWorkerEnv, identity: AccountIdentity, b
 }
 
 async function createProfile(
-  env: AccountWorkerEnv, identity: AccountIdentity, nickname: string, policies: PublishedPolicies, origin: string,
+  env: AccountWorkerEnv, identity: AccountIdentity, nickname: string,
 ) {
   const { subject, externalId, legalAcceptedAt, createdAt } = identity;
   const username = identity.username.toLowerCase();
@@ -150,8 +150,14 @@ async function createProfile(
     if (insert.results[0]) return json({ nickname: insert.results[0].nickname, username }, 201);
   } else {
     const cutover = termsCutoverAt(env);
-    if (createdAt !== undefined && createdAt >= cutover && (legalAcceptedAt != null || await activeSignupTerms(env, policies, origin))) {
-      return json({ error: 'termsReceiptMissing' }, 409);
+    // Clerk enforces consent at sign-up. A later change in readiness cannot change this User's acceptance.
+    if (Number.isFinite(cutover)) {
+      if (createdAt === undefined || !Number.isFinite(createdAt) || legalAcceptedAt === undefined) {
+        throw new Error('Missing Clerk sign-up details.');
+      }
+      if (createdAt >= cutover && legalAcceptedAt !== null) {
+        return json({ error: 'termsReceiptMissing' }, 409);
+      }
     }
     const saved = await env.ACCOUNTS.prepare(
       'INSERT INTO account_profiles (account_id, clerk_user_id, nickname) VALUES (?, ?, ?) ' +
@@ -173,7 +179,7 @@ export function createAccountWorker(
       const path = new URL(request.url).pathname;
       if (path === '/api/account/signup-terms') {
         try {
-          return await recordSignupTerms(request, env, policies);
+          return await handleSignupTerms(request, env, policies);
         } catch {
           return json({ error: 'accountUnavailable' }, 503);
         }
@@ -206,7 +212,7 @@ export function createAccountWorker(
             return json({ error: 'nicknameInvalid' }, 422);
           }
 
-          return await createProfile(env, identity, details.nickname, policies, new URL(request.url).origin);
+          return await createProfile(env, identity, details.nickname);
         }
 
         const profile = await findProfile(env.ACCOUNTS, identity.subject);

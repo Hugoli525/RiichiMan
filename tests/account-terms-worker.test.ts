@@ -83,7 +83,7 @@ function profile(subject: string, nickname: string) {
   return new Request(origin + '/api/account/profile', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + subject, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nickname, termsVersion: 'forged-version', acceptedAt: 1 }),
+    body: JSON.stringify({ nickname, termsVersion: 'forged-version', acceptedAt: 1, legalAcceptedAt: null, createdAt: 1 }),
   });
 }
 
@@ -107,6 +107,51 @@ it('keeps sign-up and profile setup available after cutover while Clerk consent 
   const response = await worker.fetch(readiness(), env);
   expect(await response.json()).toEqual({ termsVersion: null });
   expect((await worker.fetch(profile('user_clerk_off', 'East'), env)).status).toBe(201);
+});
+
+it('retries a failed profile insert after Clerk consent turns on for a staged Account', async () => {
+  const worker = createAccountWorker(async () => ({
+    subject: 'user_staged', username: 'east-wind', createdAt: cutover + 1000, legalAcceptedAt: null,
+  }), policyFixtures);
+  const env = environment();
+  const save = () => worker.fetch(profile('user_staged', 'East'), env);
+  mockClerkEnvironment(false);
+  expect(await (await worker.fetch(readiness(), env)).json()).toEqual({ termsVersion: null });
+  await local.env.ACCOUNTS.prepare(`
+    CREATE TRIGGER fail_staged_profile BEFORE INSERT ON account_profiles
+    WHEN NEW.clerk_user_id = 'user_staged'
+    BEGIN SELECT RAISE(ABORT, 'Simulated write failure'); END
+  `).run();
+  try {
+    expect((await save()).status).toBe(503);
+  } finally {
+    await local.env.ACCOUNTS.prepare('DROP TRIGGER fail_staged_profile').run();
+  }
+  vi.unstubAllGlobals();
+  mockClerkEnvironment(true);
+  expect(await (await worker.fetch(readiness(), env)).json()).toEqual({ termsVersion: 'terms-fixture-2' });
+  expect((await save()).status).toBe(201);
+  expect(await (await save()).json()).toEqual({ nickname: 'East', username: 'east-wind' });
+});
+
+it.each([
+  { missing: 'creation time', createdAt: undefined, legalAcceptedAt: acceptedAt },
+  { missing: 'acceptance field', createdAt: acceptedAt, legalAcceptedAt: undefined },
+])('rejects profile setup when Clerk omits the $missing', async ({ createdAt, legalAcceptedAt }) => {
+  const worker = createAccountWorker(async () => ({
+    subject: 'user_incomplete', username: 'east-wind', createdAt, legalAcceptedAt,
+  }), policyFixtures);
+  expect((await worker.fetch(profile('user_incomplete', 'East'), environment())).status).toBe(503);
+});
+
+it('requires a receipt for an accepted Account even during rollback', async () => {
+  const worker = createAccountWorker(async () => ({
+    subject: 'user_accepted', username: 'east-wind', createdAt: acceptedAt + 1000, legalAcceptedAt: acceptedAt,
+  }), policyFixtures);
+  const env = { ...environment(), ACCOUNT_SIGNUP_TERMS_READY: 'false' };
+  const response = await worker.fetch(profile('user_accepted', 'East'), env);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: 'termsReceiptMissing' });
 });
 
 it('does not silently fall back to legacy setup for an invalid cutover', async () => {
@@ -236,20 +281,20 @@ it('keeps legacy profile setup available across each staged publication state', 
     };
   };
   const stages = [
-    { policies: {}, ready: 'true', newProfileStatus: 201 },
-    { policies: { privacy: policyFixtures.privacy }, ready: 'true', newProfileStatus: 201 },
-    { policies: { terms: policyFixtures.terms }, ready: 'true', newProfileStatus: 201 },
-    { policies: policyFixtures, ready: 'false', newProfileStatus: 201 },
-    { policies: policyFixtures, ready: 'true', newProfileStatus: 409 },
+    { policies: {}, ready: 'true', termsVersion: null },
+    { policies: { privacy: policyFixtures.privacy }, ready: 'true', termsVersion: null },
+    { policies: { terms: policyFixtures.terms }, ready: 'true', termsVersion: null },
+    { policies: policyFixtures, ready: 'false', termsVersion: null },
+    { policies: policyFixtures, ready: 'true', termsVersion: 'terms-fixture-2' },
   ] as const;
-  for (const [index, { policies, ready, newProfileStatus }] of stages.entries()) {
+  for (const [index, { policies, ready, termsVersion }] of stages.entries()) {
     const worker = createAccountWorker(authenticate, policies);
     const env = { ...environment(), ACCOUNT_SIGNUP_TERMS_READY: ready };
     expect(await (await worker.fetch(readiness(), env)).json())
-      .toEqual({ termsVersion: newProfileStatus === 409 ? 'terms-fixture-2' : null });
+      .toEqual({ termsVersion });
     const response = await worker.fetch(profile('user_legacy' + index, 'East'), env);
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ nickname: 'East', username: 'east-wind' });
-    expect((await worker.fetch(profile('user_new' + index, 'East'), env)).status).toBe(newProfileStatus);
+    if (!termsVersion) expect((await worker.fetch(profile('user_new' + index, 'East'), env)).status).toBe(201);
   }
 });

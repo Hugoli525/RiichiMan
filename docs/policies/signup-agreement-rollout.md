@@ -10,6 +10,8 @@ The Worker reads Clerk's [Frontend API environment](https://clerk.com/docs/refer
 
 Before sending a code, the browser checks that the new Clerk attempt's required fields match the form. For an agreement, the Worker checks the current version, native requirement, and Clerk acceptance time before saving the first receipt. A retry with the same receipt can finish across a policy change.
 
+Clerk enforces consent before sign-up completes. For profile setup, the Worker uses the authenticated Clerk User's acceptance time. An explicit `null` lets a player who signed up while consent was disabled finish setup even after activation. A User created at or after the cutover with an acceptance timestamp needs the matching receipt, including during rollback. Missing Clerk data blocks setup. [Clerk User fields](https://clerk.com/docs/reference/backend/types/backend-user) · [Clerk legal acceptance](https://clerk.com/docs/guides/development/custom-flows/authentication/legal-acceptance)
+
 ## Clerk Development rehearsal
 
 Use [local Accounts setup](../accounts-development.md) and an isolated Wrangler state directory. If both approved texts are unavailable, use two bilingual test documents in a disposable local checkout of the policy catalog. Serve them only from the local Worker. Start with legal consent and the app gate off. Save the original Clerk Development legal settings before editing them.

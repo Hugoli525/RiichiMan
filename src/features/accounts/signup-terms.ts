@@ -54,7 +54,7 @@ async function clerkRequiresConsent(env: AccountWorkerEnv, origin: string) {
   return enabled;
 }
 
-export async function activeSignupTerms(env: AccountWorkerEnv, policies: PublishedPolicies, origin: string) {
+async function activeSignupTerms(env: AccountWorkerEnv, policies: PublishedPolicies, origin: string) {
   const terms = signupTerms(policies);
   if (env.ACCOUNT_SIGNUP_TERMS_READY !== 'true' || !terms || termsCutoverAt(env) > Date.now()) return;
   if (!authorizedOrigins(env).includes(origin)) {
@@ -68,10 +68,11 @@ function result(status: number, error?: string) {
   return error ? Response.json({ error }, { status, headers }) : new Response(null, { status, headers });
 }
 
-export async function recordSignupTerms(request: Request, env: AccountWorkerEnv, policies: PublishedPolicies) {
+export async function handleSignupTerms(request: Request, env: AccountWorkerEnv, policies: PublishedPolicies) {
+  const origin = new URL(request.url).origin;
   if (request.method === 'GET') {
-    if (!authorizedOrigins(env).includes(new URL(request.url).origin)) return result(403, 'originForbidden');
-    const terms = await activeSignupTerms(env, policies, new URL(request.url).origin);
+    if (!authorizedOrigins(env).includes(origin)) return result(403, 'originForbidden');
+    const terms = await activeSignupTerms(env, policies, origin);
     return Response.json({ termsVersion: terms?.version ?? null }, {
       headers: { 'Cache-Control': 'no-store' },
     });
@@ -79,7 +80,6 @@ export async function recordSignupTerms(request: Request, env: AccountWorkerEnv,
   if (request.method !== 'POST') {
     return new Response(null, { status: 405, headers: { Allow: 'GET, POST', 'Cache-Control': 'no-store' } });
   }
-  const origin = new URL(request.url).origin;
   if (request.headers.get('Origin') !== origin || !authorizedOrigins(env).includes(origin)) {
     return result(403, 'originForbidden');
   }
