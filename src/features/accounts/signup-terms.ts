@@ -32,19 +32,21 @@ async function clerkRequiresConsent(env: AccountWorkerEnv, origin: string) {
     throw new Error('Invalid Clerk frontend configuration.');
   }
   const api = 'https://' + host.slice(0, -1) + '/v1/';
-  const options = { headers: { Origin: origin }, redirect: 'error' } as const;
+  const options = { headers: { Origin: origin }, redirect: 'manual' } as const;
   const environment = new URL(api + 'environment');
   if (development) {
     // Clerk's Development Frontend API requires a browser token. Keep it within this request.
     const browser = await fetch(api + 'dev_browser', { ...options, method: 'POST' });
+    if (!browser.ok) throw new Error('Clerk Development unavailable.');
     const { token } = await browser.json();
-    if (!browser.ok || typeof token !== 'string' || !token) throw new Error('Clerk Development unavailable.');
+    if (typeof token !== 'string' || !token) throw new Error('Clerk Development unavailable.');
     environment.searchParams.set('__dev_session', token);
   }
   const response = await fetch(environment, options);
+  if (!response.ok) throw new Error('Clerk legal settings unavailable.');
   const { user_settings, display_config } = await response.json();
   const enabled = user_settings?.sign_up?.legal_consent_enabled;
-  if (!response.ok || typeof enabled !== 'boolean') throw new Error('Clerk legal settings unavailable.');
+  if (typeof enabled !== 'boolean') throw new Error('Clerk legal settings unavailable.');
   if (enabled && (display_config?.privacy_policy_url !== origin + '/?policy=privacy'
       || display_config?.terms_url !== origin + '/?policy=terms')) {
     throw new Error('Clerk legal documents do not match this site.');

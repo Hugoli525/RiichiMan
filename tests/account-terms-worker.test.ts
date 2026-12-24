@@ -118,6 +118,21 @@ it('does not silently fall back to legacy setup for an invalid cutover', async (
   expect((await worker.fetch(profile('user_invalid_cutover', 'East'), env)).status).toBe(503);
 });
 
+it.each(['/v1/dev_browser', '/v1/environment'])('rejects a Clerk redirect at %s without following it', async (redirect) => {
+  const worker = createAccountWorker(undefined, policyFixtures);
+  const fetch = vi.fn(async (input: string | URL, _options: RequestInit) => {
+    const path = new URL(input).pathname;
+    if (path === redirect) {
+      return new Response(null, { status: 302, headers: { Location: 'https://other.example/' } });
+    }
+    return Response.json({ token: 'dev-browser-fixture' });
+  });
+  vi.stubGlobal('fetch', fetch);
+  expect((await worker.fetch(readiness(), environment())).status).toBe(503);
+  expect(fetch).toHaveBeenCalledTimes(redirect === '/v1/dev_browser' ? 1 : 2);
+  expect(fetch.mock.calls.every(([, options]) => options.redirect === 'manual')).toBe(true);
+});
+
 it('checks the production Clerk environment without a Development token and rejects incompatible settings', async () => {
   const production = 'https://riichiman.com';
   const request = new Request(production + '/api/account/signup-terms');
