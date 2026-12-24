@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type MouseEvent } from 'react';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router';
 import FooterPolicyDialog from './features/policies/FooterPolicyDialog';
 import { usePublishedPolicies } from './features/policies/policy-context';
-import { policyTitles, type PolicyKind } from './features/policies/policy-publication';
+import { policyOrder, policyTitles, type PolicyKind } from './features/policies/policy-publication';
 import { useLanguage } from './i18n/language';
 
 export default function SiteFooter({ tools, onCloseDirectPolicy }: {
@@ -15,7 +15,7 @@ export default function SiteFooter({ tools, onCloseDirectPolicy }: {
   const toolsHeading = useId();
   const policiesHeading = useId();
   const policies = usePublishedPolicies();
-  const availablePolicies = (['privacy', 'terms'] as const).filter(kind => policies[kind]);
+  const availablePolicies = policyOrder.filter(kind => policies[kind]);
   const [opened, setOpened] = useState<{ kind: PolicyKind; opener: HTMLAnchorElement; locationKey: string } | null>(null);
   const params = new URLSearchParams(search);
   const directPolicy = pathname === '/' ? availablePolicies.find(kind => kind === params.get('policy')) : undefined;

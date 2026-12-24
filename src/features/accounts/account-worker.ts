@@ -126,7 +126,7 @@ async function updateProfile(env: AccountWorkerEnv, identity: AccountIdentity, b
 }
 
 async function createProfile(
-  env: AccountWorkerEnv, identity: AccountIdentity, nickname: string, policies: PublishedPolicies,
+  env: AccountWorkerEnv, identity: AccountIdentity, nickname: string, policies: PublishedPolicies, origin: string,
 ) {
   const { subject, externalId, legalAcceptedAt, createdAt } = identity;
   const username = identity.username.toLowerCase();
@@ -150,7 +150,7 @@ async function createProfile(
     if (insert.results[0]) return json({ nickname: insert.results[0].nickname, username }, 201);
   } else {
     const cutover = termsCutoverAt(env);
-    if (createdAt !== undefined && createdAt >= cutover && (legalAcceptedAt != null || activeSignupTerms(env, policies))) {
+    if (createdAt !== undefined && createdAt >= cutover && (legalAcceptedAt != null || await activeSignupTerms(env, policies, origin))) {
       return json({ error: 'termsReceiptMissing' }, 409);
     }
     const saved = await env.ACCOUNTS.prepare(
@@ -206,7 +206,7 @@ export function createAccountWorker(
             return json({ error: 'nicknameInvalid' }, 422);
           }
 
-          return await createProfile(env, identity, details.nickname, policies);
+          return await createProfile(env, identity, details.nickname, policies, new URL(request.url).origin);
         }
 
         const profile = await findProfile(env.ACCOUNTS, identity.subject);

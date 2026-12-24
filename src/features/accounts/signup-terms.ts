@@ -1,6 +1,6 @@
 import { createClerkClient } from '@clerk/backend';
 import { isClerkAPIResponseError } from '@clerk/backend/errors';
-import type { PublishedPolicies } from '../policies/policy-publication';
+import { signupTerms, type PublishedPolicies } from '../policies/policy-publication';
 import type { AccountWorkerEnv } from './account-worker';
 
 export const termsReceiptPrefix = 'riichiman-terms:';
@@ -16,13 +16,49 @@ export function authorizedOrigins(env: AccountWorkerEnv) {
 }
 
 export function termsCutoverAt(env: AccountWorkerEnv) {
-  return Date.parse(env.ACCOUNT_TERMS_CUTOVER_AT ?? '');
+  const cutover = Date.parse(env.ACCOUNT_TERMS_CUTOVER_AT ?? '');
+  if (!Number.isFinite(cutover) && (env.ACCOUNT_SIGNUP_TERMS_READY === 'true' || env.ACCOUNT_TERMS_CUTOVER_AT)) {
+    throw new Error('Invalid Terms cutover.');
+  }
+  return cutover;
 }
 
-export function activeSignupTerms(env: AccountWorkerEnv, policies: PublishedPolicies) {
-  if (env.ACCOUNT_SIGNUP_TERMS_READY === 'true' && Number.isFinite(termsCutoverAt(env)) && policies.privacy) {
-    return policies.terms;
+async function clerkRequiresConsent(env: AccountWorkerEnv, origin: string) {
+  const key = env.CLERK_PUBLISHABLE_KEY ?? '';
+  const development = key.startsWith('pk_test_');
+  const host = atob(key.slice('pk_test_'.length));
+  if (development ? !/^[a-z0-9-]+\.clerk\.accounts\.dev\$$/.test(host)
+      : !key.startsWith('pk_live_') || host !== 'clerk.riichiman.com$') {
+    throw new Error('Invalid Clerk frontend configuration.');
   }
+  const api = 'https://' + host.slice(0, -1) + '/v1/';
+  const options = { headers: { Origin: origin }, redirect: 'error' } as const;
+  const environment = new URL(api + 'environment');
+  if (development) {
+    // Clerk's Development Frontend API requires a browser token. Keep it within this request.
+    const browser = await fetch(api + 'dev_browser', { ...options, method: 'POST' });
+    const { token } = await browser.json();
+    if (!browser.ok || typeof token !== 'string' || !token) throw new Error('Clerk Development unavailable.');
+    environment.searchParams.set('__dev_session', token);
+  }
+  const response = await fetch(environment, options);
+  const { user_settings, display_config } = await response.json();
+  const enabled = user_settings?.sign_up?.legal_consent_enabled;
+  if (!response.ok || typeof enabled !== 'boolean') throw new Error('Clerk legal settings unavailable.');
+  if (enabled && (display_config?.privacy_policy_url !== origin + '/?policy=privacy'
+      || display_config?.terms_url !== origin + '/?policy=terms')) {
+    throw new Error('Clerk legal documents do not match this site.');
+  }
+  return enabled;
+}
+
+export async function activeSignupTerms(env: AccountWorkerEnv, policies: PublishedPolicies, origin: string) {
+  const terms = signupTerms(policies);
+  if (env.ACCOUNT_SIGNUP_TERMS_READY !== 'true' || !terms || termsCutoverAt(env) > Date.now()) return;
+  if (!authorizedOrigins(env).includes(origin)) {
+    throw new Error('Invalid Terms rollout configuration.');
+  }
+  if (await clerkRequiresConsent(env, origin)) return terms;
 }
 
 function result(status: number, error?: string) {
@@ -31,8 +67,15 @@ function result(status: number, error?: string) {
 }
 
 export async function recordSignupTerms(request: Request, env: AccountWorkerEnv, policies: PublishedPolicies) {
+  if (request.method === 'GET') {
+    if (!authorizedOrigins(env).includes(new URL(request.url).origin)) return result(403, 'originForbidden');
+    const terms = await activeSignupTerms(env, policies, new URL(request.url).origin);
+    return Response.json({ termsVersion: terms?.version ?? null }, {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
   if (request.method !== 'POST') {
-    return new Response(null, { status: 405, headers: { Allow: 'POST', 'Cache-Control': 'no-store' } });
+    return new Response(null, { status: 405, headers: { Allow: 'GET, POST', 'Cache-Control': 'no-store' } });
   }
   const origin = new URL(request.url).origin;
   if (request.headers.get('Origin') !== origin || !authorizedOrigins(env).includes(origin)) {
@@ -70,7 +113,7 @@ export async function recordSignupTerms(request: Request, env: AccountWorkerEnv,
   let receipt = await findReceipt();
   if (!receipt) {
     if (attempt.externalId != null) return result(422, 'invalidSignup');
-    if (termsVersion !== activeSignupTerms(env, policies)?.version) return result(409, 'termsChanged');
+    if (termsVersion !== (await activeSignupTerms(env, policies, origin))?.version) return result(409, 'termsChanged');
     if (!attempt.requiredFields.includes('legal_accepted') || attempt.legalAcceptedAt < termsCutoverAt(env)) {
       return result(422, 'invalidSignup');
     }

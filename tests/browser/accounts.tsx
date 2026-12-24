@@ -12,7 +12,8 @@ async function unexpectedAuthRequest(): Promise<never> {
 
 const guestAuth: AccountAuth = {
   status: 'guest',
-  signupTermsReady: fixtureParams.get('signup-terms') === 'ready',
+  getSignupTerms: async () => fixtureParams.get('signup-terms') === 'ready' && publication === 'both'
+    ? policyFixtures.terms.version : null,
   signInWithPassword: unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},

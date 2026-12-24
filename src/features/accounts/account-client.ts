@@ -17,7 +17,7 @@ export interface AccountAuth {
   passwordRecovery?: PasswordRecovery;
   changePassword?: ChangePassword;
   signOut(): Promise<void>;
-  signupTermsReady?: boolean;
+  getSignupTerms?(): Promise<string | null>;
   beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;
   resendEmailCode(): Promise<void>;
@@ -28,6 +28,16 @@ export interface AccountAuth {
 export interface AccountProfile {
   nickname: string;
   username: string;
+}
+
+export async function getSignupTerms() {
+  const response = await fetch('/api/account/signup-terms', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Sign-up status unavailable.');
+  const { termsVersion } = await response.json();
+  if (termsVersion !== null && (typeof termsVersion !== 'string' || !termsVersion)) {
+    throw new Error('Invalid sign-up status.');
+  }
+  return termsVersion;
 }
 
 export function recordSignupTerms(signupId: string, termsVersion: string) {

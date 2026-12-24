@@ -17,12 +17,60 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it('waits for rollout status and keeps legacy sign-up when Clerk is off', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const beginSignup = vi.fn();
+  let resolveReadiness!: (version: null) => void;
+  const readiness = new Promise<null>(resolve => { resolveReadiness = resolve; });
+  const user = userEvent.setup();
+  render(<App policies={policyFixtures} accountAuth={{
+    status: 'guest', getSignupTerms: () => readiness, beginSignup,
+    signInWithPassword: vi.fn(), signOut: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  const send = signup.getByRole('button', { name: 'Send code' });
+  expect(send).toBeDisabled();
+  expect(signup.queryByRole('checkbox')).not.toBeInTheDocument();
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  await act(async () => resolveReadiness(null));
+  await user.click(send);
+  expect(beginSignup).toHaveBeenCalledWith('guest@example.com');
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+});
+
+it.each([
+  { name: 'newer Terms', getSignupTerms: async () => 'terms-fixture-3' },
+  { name: 'unavailable rollout status', getSignupTerms: async () => { throw new Error('Unavailable'); } },
+])('blocks email submission when the Worker reports $name', async ({ getSignupTerms }) => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const beginSignup = vi.fn();
+  const user = userEvent.setup();
+  render(<App policies={policyFixtures} accountAuth={{
+    status: 'guest', getSignupTerms, beginSignup,
+    signInWithPassword: vi.fn(), signOut: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  expect(await signup.findByRole('alert')).toHaveTextContent(/Reload this page/);
+  expect(signup.queryByRole('checkbox')).not.toBeInTheDocument();
+  const send = signup.getByRole('button', { name: 'Send code' });
+  expect(send).toBeDisabled();
+  fireEvent.submit(send.closest('form')!);
+  expect(beginSignup).not.toHaveBeenCalled();
+});
+
 it('asks for Terms agreement before sending a sign-up code', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   const beginSignup = vi.fn();
   const user = userEvent.setup();
   const accountAuth = {
-    status: 'guest', signupTermsReady: true, beginSignup,
+    status: 'guest', getSignupTerms: async () => 'terms-fixture-2', beginSignup,
     signInWithPassword: vi.fn(), signOut: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
     finishSignup: vi.fn(), getToken: vi.fn(),
   } as const;
@@ -56,7 +104,7 @@ it.each<{ name: string; policies: PublishedPolicies; clerkReady?: boolean }>([
   const beginSignup = vi.fn();
   const user = userEvent.setup();
   render(<App policies={policies} accountAuth={{
-    status: 'guest', signupTermsReady: clerkReady, beginSignup,
+    status: 'guest', getSignupTerms: async () => clerkReady && policies.privacy ? policies.terms?.version ?? null : null, beginSignup,
     signInWithPassword: vi.fn(), signOut: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
     finishSignup: vi.fn(), getToken: vi.fn(),
   }} />);

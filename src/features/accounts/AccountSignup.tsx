@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDialog';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordInput from './AccountPasswordInput';
 import { useLanguage } from '../../i18n/language';
 import { usePublishedPolicies } from '../policies/policy-context';
 import PolicyContent from '../policies/PolicyContent';
-import { policyTitles, type PolicyKind } from '../policies/policy-publication';
+import { policyOrder, policyTitles, signupTerms, type PolicyKind } from '../policies/policy-publication';
 import {
   countPasswordCharacters, isUsername, isUsernameLengthValid, nicknameDetails, nicknameHint, nicknameIssue, nicknameLengthError,
   nicknameLimit, nicknameStorageError, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage,
@@ -43,13 +43,17 @@ const screens = {
   profile: { title: 'Finish setting up your account', step: undefined, submit: 'Retry setup' },
 } as const;
 const setupFailure = 'Your email is verified. We couldn’t save your account details.';
+const termsChanged = 'Reload this page to review the current Terms of Service and try again.';
 
 export default function AccountSignup({
   auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss,
 }: SignupProps) {
   const { t } = useLanguage();
   const policies = usePublishedPolicies();
-  const terms = auth.signupTermsReady && policies.privacy ? policies.terms : undefined;
+  const { getSignupTerms } = auth;
+  const [termsVersion, setTermsVersion] = useState<string | null | undefined>(getSignupTerms ? undefined : null);
+  const publishedTerms = signupTerms(policies);
+  const terms = publishedTerms?.version === termsVersion ? publishedTerms : undefined;
   const formId = useId();
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
@@ -81,6 +85,18 @@ export default function AccountSignup({
   const invalidPasswordLength = passwordCount !== undefined && passwordCount < passwordMinimum;
   const screen = screens[step];
   const readingPolicy = openPolicy && policies[openPolicy];
+  const incompatibleTerms = termsVersion != null && !terms;
+  const blocked = step === 'email' && (termsVersion === undefined || incompatibleTerms);
+
+  useEffect(() => {
+    if (!getSignupTerms || setupSubject) return;
+    let active = true;
+    getSignupTerms().then(
+      (version) => { if (active) setTermsVersion(version); },
+      () => { if (active) setError(termsChanged); },
+    );
+    return () => { active = false; };
+  }, [getSignupTerms, setupSubject]);
 
   useLayoutEffect(() => {
     if (readingPolicy) return;
@@ -130,7 +146,8 @@ export default function AccountSignup({
       const fieldMessage = fieldMessages[key];
       if (key === 'termsChanged') {
         setAcceptedTermsVersion(undefined);
-        showFieldError('agreement', 'Reload this page to review the current Terms of Service and try again.');
+        if (terms) showFieldError('agreement', termsChanged);
+        else setError(termsChanged);
       } else if (fieldMessage) {
         showFieldError(fieldMessage.field, fieldMessage.text);
       } else setError(key === 'rateLimited' ? 'Too many attempts. Wait a moment and try again.' : fallback);
@@ -147,7 +164,7 @@ export default function AccountSignup({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordRevealed(false);
-    if (busy || readingPolicy) return;
+    if (busy || readingPolicy || blocked) return;
     if (step === 'email') {
       const submittedEmail = email.trim();
       if (!submittedEmail || !emailInput.current?.validity.valid) return showFieldError('email', 'Enter a valid email address.');
@@ -233,7 +250,7 @@ export default function AccountSignup({
     : step === 'details' && invalidNicknameLength ? nicknameLengthError : nicknameRule;
   const describesNickname = formId + '-nickname-meta';
   const fieldErrorEntries = Object.entries(fieldErrors).filter(([, message]) => Boolean(message));
-  const showFormError = error && error !== setupFailure;
+  const formError = incompatibleTerms ? termsChanged : error === setupFailure ? '' : error;
 
   return (
     <AccountDialog title={readingPolicy ? policyTitles[openPolicy] : screen.title}
@@ -255,7 +272,7 @@ export default function AccountSignup({
             {terms && (
               <div className="signup-policies">
                 <div className="signup-policy-links">
-                  {(['privacy', 'terms'] as const).map((policy) => (
+                  {policyOrder.map((policy) => (
                     <button key={policy} className="account-text-button" type="button" disabled={busy} onClick={(event) => {
                       policyOpener.current = event.currentTarget;
                       setOpenPolicy(policy);
@@ -329,10 +346,10 @@ export default function AccountSignup({
         )}
         {step === 'profile' ? (
           <>
-            {(fieldErrorEntries.length > 0 || showFormError) && (
+            {(fieldErrorEntries.length > 0 || formError) && (
               <div className="account-feedback" data-kind="error" role="alert">
                 {fieldErrorEntries.map(([field, message]) => <p key={field} id={formId + '-' + field + '-error'}>{t(message)}</p>)}
-                {showFormError && <p>{t(error)}</p>}
+                {formError && <p>{t(formError)}</p>}
               </div>
             )}
             <div className="account-confirm-actions">
@@ -346,9 +363,9 @@ export default function AccountSignup({
             </div>
           </>
         ) : (
-          <AccountFormActions busy={busy} submit={screen.submit} kind={fieldErrorEntries.length || showFormError ? 'error' : undefined}>
+          <AccountFormActions busy={busy || blocked} submit={screen.submit} kind={fieldErrorEntries.length || formError ? 'error' : undefined}>
             {fieldErrorEntries.map(([field, message]) => <p key={field} id={formId + '-' + field + '-error'}>{t(message)}</p>)}
-            {showFormError && <p>{t(error)}</p>}
+            {formError && <p>{t(formError)}</p>}
           </AccountFormActions>
         )}
       </form>

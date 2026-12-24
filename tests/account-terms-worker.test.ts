@@ -37,6 +37,7 @@ function environment() {
     ACCOUNT_AUTHORIZED_ORIGINS: origin,
     ACCOUNT_SIGNUP_TERMS_READY: 'true',
     ACCOUNT_TERMS_CUTOVER_AT: new Date(cutover).toISOString(),
+    CLERK_PUBLISHABLE_KEY: 'pk_test_' + btoa('example.clerk.accounts.dev$'),
     CLERK_SECRET_KEY: 'sk_test_disposable',
   };
 }
@@ -49,6 +50,35 @@ function receipt(version: string, attempt = signupId, requestOrigin = origin) {
   });
 }
 
+function readiness() {
+  return new Request(origin + '/api/account/signup-terms');
+}
+
+function clerkEnvironment(enabled: boolean) {
+  return Response.json({
+    user_settings: { sign_up: { legal_consent_enabled: enabled } },
+    display_config: {
+      privacy_policy_url: origin + '/?policy=privacy',
+      terms_url: origin + '/?policy=terms',
+    },
+  });
+}
+
+function mockClerkEnvironment(enabled: boolean) {
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: URL | Request | string, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== 'example.clerk.accounts.dev') return realFetch(input, init);
+    if (url.pathname === '/v1/dev_browser' && init?.method === 'POST') {
+      return Response.json({ token: 'dev-browser-fixture' });
+    }
+    if (url.pathname === '/v1/environment' && url.searchParams.get('__dev_session') === 'dev-browser-fixture') {
+      return clerkEnvironment(enabled);
+    }
+    throw new Error('Unexpected Clerk request.');
+  });
+}
+
 function profile(subject: string, nickname: string) {
   return new Request(origin + '/api/account/profile', {
     method: 'POST',
@@ -57,9 +87,64 @@ function profile(subject: string, nickname: string) {
   });
 }
 
+it('keeps the email-only flow before cutover, without contacting Clerk', async () => {
+  const worker = createAccountWorker(undefined, policyFixtures);
+  const env = { ...environment(), ACCOUNT_TERMS_CUTOVER_AT: '2099-05-02T00:00:00Z' };
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const response = await worker.fetch(readiness(), env);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(await response.json()).toEqual({ termsVersion: null });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps sign-up and profile setup available after cutover while Clerk consent is disabled', async () => {
+  mockClerkEnvironment(false);
+  const worker = createAccountWorker(async () => ({
+    subject: 'user_clerk_off', username: 'east-wind', createdAt: acceptedAt, legalAcceptedAt: null,
+  }), policyFixtures);
+  const env = environment();
+  const response = await worker.fetch(readiness(), env);
+  expect(await response.json()).toEqual({ termsVersion: null });
+  expect((await worker.fetch(profile('user_clerk_off', 'East'), env)).status).toBe(201);
+});
+
+it('does not silently fall back to legacy setup for an invalid cutover', async () => {
+  const worker = createAccountWorker(async () => ({
+    subject: 'user_invalid_cutover', username: 'east-wind', createdAt: acceptedAt, legalAcceptedAt: null,
+  }), policyFixtures);
+  const env = { ...environment(), ACCOUNT_TERMS_CUTOVER_AT: 'invalid' };
+  expect((await worker.fetch(readiness(), env)).status).toBe(503);
+  expect((await worker.fetch(profile('user_invalid_cutover', 'East'), env)).status).toBe(503);
+});
+
+it('checks the production Clerk environment without a Development token and rejects incompatible settings', async () => {
+  const production = 'https://riichiman.com';
+  const request = new Request(production + '/api/account/signup-terms');
+  const worker = createAccountWorker(undefined, policyFixtures);
+  const env = {
+    ...environment(), ACCOUNT_AUTHORIZED_ORIGINS: production,
+    CLERK_PUBLISHABLE_KEY: 'pk_live_' + btoa('clerk.riichiman.com$'),
+  };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+    user_settings: { sign_up: { legal_consent_enabled: true } },
+    display_config: {
+      privacy_policy_url: production + '/?policy=privacy',
+      terms_url: production + '/?policy=terms',
+    },
+  })).mockResolvedValueOnce(clerkEnvironment(true))
+    .mockResolvedValueOnce(Response.json({ user_settings: { sign_up: {} } }));
+  vi.stubGlobal('fetch', fetch);
+  expect(await (await worker.fetch(request, env)).json()).toEqual({ termsVersion: 'terms-fixture-2' });
+  expect(String(fetch.mock.calls[0][0])).toBe('https://clerk.riichiman.com/v1/environment');
+  expect((await worker.fetch(request, env)).status).toBe(503);
+  expect((await worker.fetch(request, env)).status).toBe(503);
+});
+
 it('recovers setup with the version bound before rollover and Clerk’s original acceptance time', async () => {
   const externalIds = new Map<string, string>();
   let failBinding = true;
+  mockClerkEnvironment(true);
   const realFetch = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: URL | Request | string, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -95,6 +180,7 @@ it('recovers setup with the version bound before rollover and Clerk’s original
   const oldWorker = createAccountWorker(authenticate, policyFixtures);
   const currentWorker = createAccountWorker(authenticate, newerPolicies);
   const env = environment();
+  expect(await (await oldWorker.fetch(readiness(), env)).json()).toEqual({ termsVersion: 'terms-fixture-2' });
   expect((await oldWorker.fetch(receipt('terms-fixture-2', signupId, 'https://other.example'), env)).status).toBe(403);
   await migrate('0002_account_terms.sql');
 
@@ -126,6 +212,7 @@ it('recovers setup with the version bound before rollover and Clerk’s original
 });
 
 it('keeps legacy profile setup available across each staged publication state', async () => {
+  mockClerkEnvironment(true);
   const authenticate = async (request: Request) => {
     const subject = request.headers.get('Authorization')!.slice('Bearer '.length);
     return {
@@ -143,6 +230,8 @@ it('keeps legacy profile setup available across each staged publication state', 
   for (const [index, { policies, ready, newProfileStatus }] of stages.entries()) {
     const worker = createAccountWorker(authenticate, policies);
     const env = { ...environment(), ACCOUNT_SIGNUP_TERMS_READY: ready };
+    expect(await (await worker.fetch(readiness(), env)).json())
+      .toEqual({ termsVersion: newProfileStatus === 409 ? 'terms-fixture-2' : null });
     const response = await worker.fetch(profile('user_legacy' + index, 'East'), env);
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ nickname: 'East', username: 'east-wind' });

@@ -2,6 +2,7 @@ import type { Language } from '../../i18n/language';
 
 export const policyTitles = { privacy: 'Privacy Policy', terms: 'Terms of Service' } as const;
 export type PolicyKind = keyof typeof policyTitles;
+export const policyOrder = ['privacy', 'terms'] as const;
 
 type PolicySection = Readonly<{ heading: string; paragraphs: readonly [string, ...string[]] }>;
 
@@ -12,6 +13,10 @@ export type PublishedPolicy = Readonly<{
 }>;
 
 export type PublishedPolicies = Readonly<Partial<Record<PolicyKind, PublishedPolicy>>>;
+
+export function signupTerms(policies: PublishedPolicies) {
+  return policies.privacy && policies.terms;
+}
 
 // Add a document only once both translations and their shared version/date are approved.
 // Keep earlier approved texts in docs/policies as described in its publication guide.
