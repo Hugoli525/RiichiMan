@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator } from '@playwright/test';
+import type { PolicyKind } from '../../src/features/policies/policy-publication';
+import type { Language } from '../../src/i18n/language';
 
-export async function expectApprovedPolicy(reader: Locator, kind: 'privacy' | 'terms', language: string) {
+export async function expectApprovedPolicy(reader: Locator, kind: PolicyKind, language: Language) {
   const filename = kind === 'privacy' ? 'privacy-policy' : 'terms-of-service';
   const archive = readFileSync(`docs/policies/${filename}-v1.0.md`, 'utf8');
   const [metadata, english, traditionalChinese] = archive.split(/^## .+$/m);

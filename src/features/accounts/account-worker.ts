@@ -3,7 +3,7 @@ import { isClerkAPIResponseError } from '@clerk/backend/errors';
 import type { D1Database } from '@cloudflare/workers-types/index';
 import { publishedPolicies, type PublishedPolicies } from '../policies/policy-publication';
 import { isUsername, nicknameDetails, nicknameIssue } from './account-policy';
-import { authorizedOrigins, handleSignupTerms, termsCutoverAt, termsReceiptPrefix } from './signup-terms';
+import { authorizedOrigins, bindTermsReceipt, handleSignupTerms, termsCutoverAt, termsReceiptPrefix } from './signup-terms';
 
 export interface AccountWorkerEnv {
   ACCOUNTS: D1Database;
@@ -134,31 +134,33 @@ async function createProfile(
   if (existing) return json({ nickname: existing.nickname, username });
 
   const accountId = crypto.randomUUID();
-  if (externalId?.startsWith(termsReceiptPrefix)) {
-    if (legalAcceptedAt == null) return json({ error: 'termsReceiptMissing' }, 409);
-    const [insert] = await env.ACCOUNTS.batch<{ nickname: string }>([
-      env.ACCOUNTS.prepare(
-        'INSERT INTO account_profiles (account_id, clerk_user_id, nickname, terms_version, terms_accepted_at) ' +
-        'SELECT ?, ?, ?, terms_version, accepted_at FROM pending_signup_terms WHERE receipt_id = ? AND accepted_at = ? ' +
-        'ON CONFLICT (clerk_user_id) DO NOTHING RETURNING nickname',
-      ).bind(accountId, subject, nickname, externalId, legalAcceptedAt),
-      env.ACCOUNTS.prepare(
-        'DELETE FROM pending_signup_terms WHERE receipt_id = ? AND ' +
-        'EXISTS (SELECT 1 FROM account_profiles WHERE account_id = ?)',
-      ).bind(externalId, accountId),
-    ]);
-    if (insert.results[0]) return json({ nickname: insert.results[0].nickname, username }, 201);
-  } else {
-    const cutover = termsCutoverAt(env);
-    // Clerk enforces consent at sign-up. A later change in readiness cannot change this User's acceptance.
-    if (Number.isFinite(cutover)) {
-      if (createdAt === undefined || !Number.isFinite(createdAt) || legalAcceptedAt === undefined) {
-        throw new Error('Missing Clerk sign-up details.');
-      }
-      if (createdAt >= cutover && legalAcceptedAt !== null) {
-        return json({ error: 'termsReceiptMissing' }, 409);
-      }
+  const cutover = termsCutoverAt(env);
+  if (Number.isFinite(cutover) && (createdAt === undefined || !Number.isFinite(createdAt) || legalAcceptedAt === undefined)) {
+    throw new Error('Missing Clerk sign-up details.');
+  }
+  const requiresReceipt = externalId?.startsWith(termsReceiptPrefix)
+    || (createdAt !== undefined && createdAt >= cutover && legalAcceptedAt !== null);
+  if (requiresReceipt) {
+    if (legalAcceptedAt == null || !Number.isSafeInteger(legalAcceptedAt) || legalAcceptedAt <= 0) {
+      return json({ error: 'termsReceiptMissing' }, 409);
     }
+    const signupId = await bindTermsReceipt(env, subject, legalAcceptedAt);
+    if (signupId) {
+      const [insert] = await env.ACCOUNTS.batch<{ nickname: string }>([
+        env.ACCOUNTS.prepare(
+          'INSERT INTO account_profiles (account_id, clerk_user_id, nickname, terms_version, terms_accepted_at) ' +
+          'SELECT ?, ?, ?, terms_version, accepted_at FROM pending_signup_terms ' +
+          'WHERE clerk_signup_id = ? AND clerk_user_id = ? AND accepted_at = ? ' +
+          'ON CONFLICT (clerk_user_id) DO NOTHING RETURNING nickname',
+        ).bind(accountId, subject, nickname, signupId, subject, legalAcceptedAt),
+        env.ACCOUNTS.prepare(
+          'DELETE FROM pending_signup_terms WHERE clerk_signup_id = ? AND clerk_user_id = ? AND ' +
+          'EXISTS (SELECT 1 FROM account_profiles WHERE account_id = ?)',
+        ).bind(signupId, subject, accountId),
+      ]);
+      if (insert.results[0]) return json({ nickname: insert.results[0].nickname, username }, 201);
+    }
+  } else {
     const saved = await env.ACCOUNTS.prepare(
       'INSERT INTO account_profiles (account_id, clerk_user_id, nickname) VALUES (?, ?, ?) ' +
       'ON CONFLICT (clerk_user_id) DO NOTHING RETURNING nickname',

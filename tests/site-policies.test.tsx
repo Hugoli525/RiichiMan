@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import App from '../src/App';
-import type { PublishedPolicies } from '../src/features/policies/policy-publication';
+import { policyOrder, type PublishedPolicies } from '../src/features/policies/policy-publication';
 import { policyFixtures } from './site-policy-fixtures';
 
 afterEach(() => window.history.replaceState(null, '', '/'));
@@ -19,7 +19,7 @@ it.each<{ name: string; published: PublishedPolicies; links: string[] }>([
   }
 });
 
-it.each(['privacy', 'terms'])('keeps the site policies group and unpublished %s reader hidden', kind => {
+it.each(policyOrder)('keeps the site policies group and unpublished %s reader hidden', kind => {
   window.history.replaceState(null, '', `/?policy=${kind}`);
   render(<App policies={{}} />);
   expect(screen.queryByRole('navigation', { name: 'Site policies' })).not.toBeInTheDocument();

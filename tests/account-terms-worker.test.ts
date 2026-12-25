@@ -20,6 +20,8 @@ beforeAll(async () => {
     configPath: 'wrangler.accounts-dev.jsonc', persist: false, remoteBindings: false, envFiles: [],
   });
   await migrate('0001_account_profiles.sql');
+  await migrate('0002_account_terms.sql');
+  await migrate('0003_pending_signup_terms_lookup.sql');
 });
 
 afterAll(async () => local?.dispose());
@@ -213,8 +215,9 @@ it('checks the production Clerk environment without a Development token and reje
 });
 
 it('recovers setup with the version bound before rollover and Clerk’s original acceptance time', async () => {
-  const externalIds = new Map<string, string>();
-  let failBinding = true;
+  let completed = false;
+  let expired = false;
+  let ambiguous = false;
   mockClerkEnvironment(true);
   const realFetch = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: URL | Request | string, init?: RequestInit) => {
@@ -224,18 +227,13 @@ it('recovers setup with the version bound before rollover and Clerk’s original
     if (!url.pathname.startsWith('/v1/sign_ups/') || ![signupId, otherSignupId].includes(id)) {
       throw new Error('Unexpected Clerk request.');
     }
-    if (init?.method === 'PATCH') {
-      if (failBinding) {
-        failBinding = false;
-        return Response.json({ errors: [{ code: 'temporary_error', message: 'Try again.' }] }, { status: 503 });
-      }
-      const { external_id } = JSON.parse(String(init.body)) as { external_id: string };
-      externalIds.set(id, external_id);
-    }
+    if (init?.method !== 'GET') throw new Error('Unexpected Clerk write.');
+    if (expired) return Response.json({ errors: [{ code: 'resource_not_found' }] }, { status: 404 });
     return Response.json({
-      object: 'sign_up_attempt', id, external_id: externalIds.get(id) ?? null, status: 'missing_requirements',
+      object: 'sign_up_attempt', id, external_id: null, status: completed ? 'complete' : 'missing_requirements',
+      created_user_id: completed ? (ambiguous ? 'user_termsfirst' : id.replace('sua_', 'user_')) : null,
       required_fields: ['email_address', 'username', 'password', 'legal_accepted'],
-      missing_fields: ['username', 'password'], email_address: 'fixture@example.com',
+      missing_fields: completed ? [] : ['username', 'password'], email_address: 'fixture@example.com',
       legal_accepted_at: acceptedAt,
     });
   });
@@ -243,28 +241,34 @@ it('recovers setup with the version bound before rollover and Clerk’s original
   const authenticate = async (request: Request) => {
     const subject = request.headers.get('Authorization')?.slice('Bearer '.length);
     if (!subject) return null;
-    return {
-      subject, username: 'east-wind', createdAt: acceptedAt + 5000, legalAcceptedAt: acceptedAt,
-      externalId: subject === 'user_termsfirst' ? externalIds.get(signupId) : null,
-    };
+    return { subject, username: 'east-wind', createdAt: acceptedAt + 5000, legalAcceptedAt: acceptedAt };
   };
   const oldWorker = createAccountWorker(authenticate, policyFixtures);
   const currentWorker = createAccountWorker(authenticate, newerPolicies);
   const env = environment();
   expect(await (await oldWorker.fetch(readiness(), env)).json()).toEqual({ termsVersion: 'terms-fixture-2' });
   expect((await oldWorker.fetch(receipt('terms-fixture-2', signupId, 'https://other.example'), env)).status).toBe(403);
-  await migrate('0002_account_terms.sql');
 
-  expect((await oldWorker.fetch(receipt('terms-fixture-2'), env)).status).toBe(503);
+  expect((await oldWorker.fetch(receipt('terms-fixture-2'), env)).status).toBe(204);
   expect((await currentWorker.fetch(receipt('terms-fixture-2'), env)).status).toBe(204);
   expect((await currentWorker.fetch(receipt('terms-fixture-3'), env)).status).toBe(409);
   expect((await currentWorker.fetch(receipt('terms-fixture-2', otherSignupId), env)).status).toBe(409);
+  expect((await currentWorker.fetch(profile('user_unbound', 'Unbound'), env)).status).toBe(409);
+
+  expect((await currentWorker.fetch(receipt('terms-fixture-3', otherSignupId), env)).status).toBe(204);
+  completed = true;
   expect((await currentWorker.fetch(profile('user_unbound', 'Unbound'), env)).status).toBe(409);
 
   // Disabling the gate during rollout still lets a completed Clerk account claim its receipt.
   const login = () => currentWorker.fetch(profile('user_termsfirst', 'East'), {
     ...env, ACCOUNT_SIGNUP_TERMS_READY: 'false',
   });
+  ambiguous = true;
+  expect((await login()).status).toBe(409);
+  ambiguous = false;
+  expired = true;
+  expect((await login()).status).toBe(409);
+  expired = false;
   await local.env.ACCOUNTS.prepare(`
     CREATE TRIGGER fail_terms_profile BEFORE INSERT ON account_profiles
     WHEN NEW.clerk_user_id = 'user_termsfirst'
@@ -272,6 +276,7 @@ it('recovers setup with the version bound before rollover and Clerk’s original
   `).run();
   expect((await login()).status).toBe(503);
   await local.env.ACCOUNTS.prepare('DROP TRIGGER fail_terms_profile').run();
+  expired = true;
   const retries = await Promise.all([login(), login()]);
   expect(retries.map(({ status }) => status).sort()).toEqual([200, 201]);
   expect(await retries[0].json()).toEqual({ username: 'east-wind', nickname: 'East' });

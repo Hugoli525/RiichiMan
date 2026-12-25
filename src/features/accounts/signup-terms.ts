@@ -68,6 +68,45 @@ function result(status: number, error?: string) {
   return error ? Response.json({ error }, { status, headers }) : new Response(null, { status, headers });
 }
 
+async function getSignupAttempt(env: AccountWorkerEnv, signupId: string) {
+  if (!env.CLERK_SECRET_KEY) throw new Error('Clerk Worker configuration is incomplete.');
+  const clerk = createClerkClient({ secretKey: env.CLERK_SECRET_KEY });
+  try {
+    return await clerk.signUps.get(signupId);
+  } catch (error) {
+    if (isClerkAPIResponseError(error) && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function bindTermsReceipt(env: AccountWorkerEnv, subject: string, acceptedAt: number) {
+  // A verified binding survives a failed profile write even if Clerk later removes the attempt.
+  const bound = await env.ACCOUNTS.prepare(
+    'SELECT clerk_signup_id FROM pending_signup_terms WHERE clerk_user_id = ? AND accepted_at = ?',
+  ).bind(subject, acceptedAt).first<string>('clerk_signup_id');
+  if (bound) return bound;
+
+  // The timestamp narrows the search. Only Clerk's completed attempt proves ownership.
+  const { results: candidates } = await env.ACCOUNTS.prepare(
+    'SELECT clerk_signup_id FROM pending_signup_terms WHERE accepted_at = ? AND clerk_user_id IS NULL',
+  ).bind(acceptedAt).all<{ clerk_signup_id: string }>();
+  let match: string | undefined;
+  for (const { clerk_signup_id: id } of candidates) {
+    const attempt = await getSignupAttempt(env, id);
+    if (attempt?.id !== id || attempt.status !== 'complete' || attempt.createdUserId !== subject
+        || attempt.legalAcceptedAt !== acceptedAt) continue;
+    if (match) return;
+    match = id;
+  }
+  if (!match) return;
+
+  const saved = await env.ACCOUNTS.prepare(
+    'UPDATE pending_signup_terms SET clerk_user_id = ? WHERE clerk_signup_id = ? AND accepted_at = ? ' +
+    'AND (clerk_user_id IS NULL OR clerk_user_id = ?) RETURNING clerk_signup_id',
+  ).bind(subject, match, acceptedAt, subject).first<string>('clerk_signup_id');
+  return saved;
+}
+
 export async function handleSignupTerms(request: Request, env: AccountWorkerEnv, policies: PublishedPolicies) {
   const origin = new URL(request.url).origin;
   if (request.method === 'GET') {
@@ -97,12 +136,7 @@ export async function handleSignupTerms(request: Request, env: AccountWorkerEnv,
     return result(400, 'invalidRequest');
   }
 
-  if (!env.CLERK_SECRET_KEY) throw new Error('Clerk Worker configuration is incomplete.');
-  const clerk = createClerkClient({ secretKey: env.CLERK_SECRET_KEY });
-  const attempt = await clerk.signUps.get(signupId).catch((error: unknown) => {
-    if (isClerkAPIResponseError(error) && error.status === 404) return null;
-    throw error;
-  });
+  const attempt = await getSignupAttempt(env, signupId);
   if (!attempt || attempt.id !== signupId || attempt.status !== 'missing_requirements'
       || attempt.createdUserId || !attempt.emailAddress || attempt.legalAcceptedAt == null
       || !Number.isSafeInteger(attempt.legalAcceptedAt) || attempt.legalAcceptedAt <= 0) {
@@ -129,12 +163,8 @@ export async function handleSignupTerms(request: Request, env: AccountWorkerEnv,
   }
   if (receipt.terms_version !== termsVersion) return result(409, 'termsChanged');
   if (receipt.accepted_at !== attempt.legalAcceptedAt) return result(422, 'invalidSignup');
-  if (attempt.externalId === receipt.receipt_id) return result(204);
-  if (attempt.externalId != null) return result(422, 'invalidSignup');
-
-  const linked = await clerk.signUps.update({ signUpAttemptId: signupId, externalId: receipt.receipt_id });
-  if (linked.id !== signupId || linked.externalId !== receipt.receipt_id) {
-    throw new Error('Clerk did not confirm the pending Terms receipt.');
+  if (attempt.externalId != null && attempt.externalId !== receipt.receipt_id) {
+    return result(422, 'invalidSignup');
   }
   return result(204);
 }

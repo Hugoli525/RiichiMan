@@ -2,6 +2,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../../src/App';
 import type { AccountAuth, AccountProfile } from '../../src/features/accounts/account-client';
+import { publishedPolicies, signupTerms } from '../../src/features/policies/policy-publication';
 import { policyFixtures } from '../site-policy-fixtures';
 
 const fixtureParams = new URLSearchParams(window.location.search);
@@ -13,7 +14,7 @@ async function unexpectedAuthRequest(): Promise<never> {
 const guestAuth: AccountAuth = {
   status: 'guest',
   getSignupTerms: async () => fixtureParams.get('signup-terms') === 'ready' && publication === 'both'
-    ? '1.0' : null,
+    ? signupTerms(publishedPolicies)?.version ?? null : null,
   signInWithPassword: unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},

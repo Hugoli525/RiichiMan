@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { policyOrder } from '../../src/features/policies/policy-publication';
 import { expectApprovedPolicy } from './approved-policies';
 
 for (const locale of [
@@ -8,8 +9,8 @@ for (const locale of [
   {
     language: 'zh-Hant', group: '網站政策', privacy: '隱私權政策', terms: '服務條款',
   },
-]) {
-  for (const kind of ['privacy', 'terms'] as const) {
+] as const) {
+  for (const kind of policyOrder) {
     test(`reads the approved ${kind} from the direct URL and footer in ${locale.language}`, async ({ page }) => {
       await page.addInitScript(language => localStorage.setItem('riichiman.language', language), locale.language);
       await page.goto(`/?policy=${kind}`);

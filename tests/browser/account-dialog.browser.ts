@@ -100,7 +100,7 @@ for (const review of [
     verify: '查看電子郵件', code: '驗證碼', verifyButton: '驗證代碼', details: '設定帳號',
     username: '使用者名稱', nickname: '暱稱 （選填）', password: '密碼',
   },
-]) {
+] as const) {
   test(`reads both policies inside sign-up and returns focus in ${review.locale}`, async ({ page }) => {
     await page.setViewportSize(review.viewport);
     await page.addInitScript(language => localStorage.setItem('riichiman.language', language), review.locale);
