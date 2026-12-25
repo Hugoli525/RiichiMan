@@ -87,6 +87,17 @@ function profile(subject: string, nickname: string) {
   });
 }
 
+it('offers the approved Terms version only when the release gate is ready', async () => {
+  const worker = createAccountWorker();
+  const env = environment();
+  const staged = await worker.fetch(readiness(), { ...env, ACCOUNT_SIGNUP_TERMS_READY: undefined });
+  expect(await staged.json()).toEqual({ termsVersion: null });
+
+  mockClerkEnvironment(true);
+  const ready = await worker.fetch(readiness(), env);
+  expect(await ready.json()).toEqual({ termsVersion: '1.0' });
+});
+
 it('keeps the email-only flow before cutover, without contacting Clerk', async () => {
   const worker = createAccountWorker(undefined, policyFixtures);
   const env = { ...environment(), ACCOUNT_TERMS_CUTOVER_AT: '2099-05-02T00:00:00Z' };

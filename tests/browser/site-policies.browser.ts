@@ -1,4 +1,34 @@
 import { expect, test } from '@playwright/test';
+import { expectApprovedPolicy } from './approved-policies';
+
+for (const locale of [
+  {
+    language: 'en', group: 'Site policies', privacy: 'Privacy Policy', terms: 'Terms of Service',
+  },
+  {
+    language: 'zh-Hant', group: '網站政策', privacy: '隱私權政策', terms: '服務條款',
+  },
+]) {
+  for (const kind of ['privacy', 'terms'] as const) {
+    test(`reads the approved ${kind} from the direct URL and footer in ${locale.language}`, async ({ page }) => {
+      await page.addInitScript(language => localStorage.setItem('riichiman.language', language), locale.language);
+      await page.goto(`/?policy=${kind}`);
+      await expect(page).toHaveURL(`/?policy=${kind}`);
+      const reader = page.getByRole('dialog', { name: locale[kind] });
+      await expect(reader.getByRole('heading', { level: 2 })).toBeFocused();
+      await expectApprovedPolicy(reader, kind, locale.language);
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL('/');
+      await expect(reader).toBeHidden();
+      await expect(page.getByRole('main')).toBeFocused();
+
+      const policies = page.getByRole('navigation', { name: locale.group });
+      await expect(policies.getByRole('link')).toHaveText([locale.privacy, locale.terms]);
+      await policies.getByRole('link', { name: locale[kind] }).click();
+      await expectApprovedPolicy(reader, kind, locale.language);
+    });
+  }
+}
 
 test('reads a published policy and restores focus to its footer link', async ({ page }) => {
   await page.goto('/tests/browser/accounts.html?published=privacy');
@@ -45,21 +75,3 @@ test('reads Traditional Chinese Terms on mobile while signed in with only the Te
   await page.getByRole('button', { name: '帳號', exact: true }).click();
   await expect(page.getByText('Fixture Player')).toBeVisible();
 });
-
-for (const [kind, title, copy] of [
-  ['privacy', 'Privacy Policy', 'English Privacy Policy fixture.'],
-  ['terms', 'Terms of Service', 'English Terms of Service fixture.'],
-]) {
-  test(`opens the published ${title} by its direct URL`, async ({ page }) => {
-    await page.goto(`/tests/browser/accounts.html?published=both&policy=${kind}`);
-    await expect(page).toHaveURL(`/?policy=${kind}`);
-    const reader = page.getByRole('dialog', { name: title });
-    await expect(reader.getByRole('heading', { name: title })).toBeFocused();
-    await expect(reader.getByText(copy)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page).toHaveURL('/');
-    await expect(reader).toBeHidden();
-    await expect(page.getByRole('main')).toBeFocused();
-    await expect(page.getByRole('navigation', { name: 'Site policies' }).getByRole('link')).toHaveCount(2);
-  });
-}

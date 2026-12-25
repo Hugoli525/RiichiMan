@@ -32,7 +32,7 @@ it('shows Traditional Chinese tool links and marks the current tool for a signed
 
 it('offers direct links to all four tools before site policies are published', () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
-  render(<App />);
+  render(<App policies={{}} />);
 
   const footer = within(screen.getByRole('contentinfo'));
   const tools = within(footer.getByRole('navigation', { name: 'Tools' }));

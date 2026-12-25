@@ -13,7 +13,7 @@ async function unexpectedAuthRequest(): Promise<never> {
 const guestAuth: AccountAuth = {
   status: 'guest',
   getSignupTerms: async () => fixtureParams.get('signup-terms') === 'ready' && publication === 'both'
-    ? policyFixtures.terms.version : null,
+    ? '1.0' : null,
   signInWithPassword: unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},
@@ -25,9 +25,9 @@ const guestAuth: AccountAuth = {
 
 const initiallySignedIn = fixtureParams.get('account') === 'signed-in';
 const publication = fixtureParams.get('published');
-const policies = {
-  privacy: publication === 'both' || publication === 'privacy' ? policyFixtures.privacy : undefined,
-  terms: publication === 'both' || publication === 'terms' ? policyFixtures.terms : undefined,
+const policies = publication === 'both' ? undefined : {
+  privacy: publication === 'privacy' ? policyFixtures.privacy : undefined,
+  terms: publication === 'terms' ? policyFixtures.terms : undefined,
 };
 
 if (initiallySignedIn) {

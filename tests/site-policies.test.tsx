@@ -21,7 +21,7 @@ it.each<{ name: string; published: PublishedPolicies; links: string[] }>([
 
 it.each(['privacy', 'terms'])('keeps the site policies group and unpublished %s reader hidden', kind => {
   window.history.replaceState(null, '', `/?policy=${kind}`);
-  render(<App />);
+  render(<App policies={{}} />);
   expect(screen.queryByRole('navigation', { name: 'Site policies' })).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });

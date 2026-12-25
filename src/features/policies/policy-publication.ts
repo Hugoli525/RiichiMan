@@ -1,4 +1,6 @@
 import type { Language } from '../../i18n/language';
+import { privacyPolicy } from './privacy-policy';
+import { termsOfService } from './terms-of-service';
 
 export const policyTitles = { privacy: 'Privacy Policy', terms: 'Terms of Service' } as const;
 export type PolicyKind = keyof typeof policyTitles;
@@ -20,4 +22,7 @@ export function signupTerms(policies: PublishedPolicies) {
 
 // Add a document only once both translations and their shared version/date are approved.
 // Keep earlier approved texts in docs/policies as described in its publication guide.
-export const publishedPolicies: PublishedPolicies = {};
+export const publishedPolicies: PublishedPolicies = {
+  privacy: privacyPolicy,
+  terms: termsOfService,
+};
