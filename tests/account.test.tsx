@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import App from '../src/App';
+import { policyFixtures } from './site-policy-fixtures';
+import type { PublishedPolicies } from '../src/features/policies/policy-publication';
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -13,6 +15,81 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
+});
+
+async function openSignup(getSignupTerms: () => Promise<string | null>, policies: PublishedPolicies = policyFixtures) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const beginSignup = vi.fn();
+  const user = userEvent.setup();
+  render(<App policies={policies} accountAuth={{
+    status: 'guest', getSignupTerms, beginSignup,
+    signInWithPassword: vi.fn(), signOut: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    finishSignup: vi.fn(), getToken: vi.fn(),
+  }} />);
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  const send = signup.getByRole('button', { name: 'Send code' });
+  return { user, signup, send, beginSignup };
+}
+
+it('waits for rollout status and keeps legacy sign-up when Clerk is off', async () => {
+  let resolveReadiness!: (version: null) => void;
+  const readiness = new Promise<null>(resolve => { resolveReadiness = resolve; });
+  const { user, signup, send, beginSignup } = await openSignup(() => readiness);
+  expect(send).toBeDisabled();
+  expect(signup.queryByRole('checkbox')).not.toBeInTheDocument();
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  await act(async () => resolveReadiness(null));
+  await user.click(send);
+  expect(beginSignup).toHaveBeenCalledWith('guest@example.com');
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+});
+
+it.each([
+  { name: 'newer Terms', getSignupTerms: async () => 'terms-fixture-3' },
+  { name: 'unavailable rollout status', getSignupTerms: async () => { throw new Error('Unavailable'); } },
+])('blocks email submission when the Worker reports $name', async ({ getSignupTerms }) => {
+  const { user, signup, send, beginSignup } = await openSignup(getSignupTerms);
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  expect(await signup.findByRole('alert')).toHaveTextContent(/Reload this page/);
+  expect(signup.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(send).toBeDisabled();
+  fireEvent.submit(send.closest('form')!);
+  expect(beginSignup).not.toHaveBeenCalled();
+});
+
+it('asks for Terms agreement before sending a sign-up code', async () => {
+  const { user, signup, send, beginSignup } = await openSignup(async () => 'terms-fixture-2');
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  await user.click(send);
+
+  const agreement = signup.getByRole('checkbox', { name: 'I agree to the Terms of Service' });
+  expect(agreement).not.toBeChecked();
+  expect(agreement).toHaveFocus();
+  expect(signup.getByRole('alert')).toHaveTextContent('Agree to the Terms of Service to continue.');
+  expect(beginSignup).not.toHaveBeenCalled();
+
+  await user.click(agreement);
+  await user.click(send);
+  expect(beginSignup).toHaveBeenCalledWith('guest@example.com', 'terms-fixture-2');
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+});
+
+it.each<{ name: string; policies: PublishedPolicies }>([
+  { name: 'neither policy is published', policies: {} },
+  { name: 'only Privacy Policy is published', policies: { privacy: policyFixtures.privacy } },
+  { name: 'only Terms of Service is published', policies: { terms: policyFixtures.terms } },
+  { name: 'Clerk legal acceptance is pending', policies: policyFixtures },
+])('keeps the current sign-up available when $name', async ({ policies }) => {
+  const { user, signup, send, beginSignup } = await openSignup(async () => null, policies);
+  expect(signup.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(signup.queryByRole('button', { name: 'Privacy Policy' })).not.toBeInTheDocument();
+  expect(signup.queryByRole('button', { name: 'Terms of Service' })).not.toBeInTheDocument();
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  await user.click(send);
+  expect(beginSignup).toHaveBeenCalledWith('guest@example.com');
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
 });
 
 it('opens Account before Language on mobile and restores focus to the tool header', async () => {

@@ -4,7 +4,8 @@ import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
 import { useCallback, useRef } from 'react';
 import { LocalizedApp } from '../../App';
 import { LanguageProvider, useLanguage } from '../../i18n/language';
-import type { ChangePassword } from './account-client';
+import type { PublishedPolicies } from '../policies/policy-publication';
+import { getSignupTerms, recordSignupTerms, type ChangePassword } from './account-client';
 import { clerkEnglish, clerkTraditionalChinese } from './clerk-localization';
 
 // With Clerk React 6.22.2, the Core 3 helper did not send a code after identifier-only sign-in on Development.
@@ -51,7 +52,8 @@ function checkClerkError({ error }: { error: unknown }, operation: ClerkOperatio
   throw error;
 }
 
-function ConnectedApp() {
+function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
+  const signupTermsEnabled = import.meta.env.VITE_SIGNUP_TERMS_READY === 'true';
   const clerk = useClerk();
   const { isLoaded, isSignedIn, userId } = useAuth();
   const getToken = useCallback(async () => {
@@ -62,6 +64,7 @@ function ConnectedApp() {
   const { signUp } = useSignUp();
   const recovery = useRecoverySignIn();
   const recoveryAttempt = useRef<NonNullable<typeof recovery.signIn> | null>(null);
+  const termsAttempt = useRef<{ id: string; email: string; version: string } | null>(null);
 
   function activePasswordChangeUser({ signal, sessionId }: PasswordUpdateAttempt) {
     signal.throwIfAborted();
@@ -89,9 +92,10 @@ function ConnectedApp() {
     },
   });
 
-  return <LocalizedApp accountAuth={{
+  return <LocalizedApp policies={policies} accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
+    getSignupTerms: signupTermsEnabled ? getSignupTerms : undefined,
     getToken,
     async signInWithPassword(identifier, password) {
       checkClerkError(await signIn.password({ identifier, password }), 'signIn');
@@ -167,9 +171,33 @@ function ConnectedApp() {
         options.signal.removeEventListener('abort', clerk.__internal_closeReverification);
       }
     },
-    async beginSignup(email) {
-      checkClerkError(await signUp.reset(), 'signupEmail');
-      checkClerkError(await signUp.create({ emailAddress: email }), 'signupEmail');
+    async beginSignup(email, acceptedTermsVersion) {
+      const previous = termsAttempt.current;
+      if (!previous || previous.id !== signUp.id || previous.email !== email || previous.version !== acceptedTermsVersion) {
+        if (signupTermsEnabled && await getSignupTerms() !== (acceptedTermsVersion ?? null)) {
+          throw new Error('termsChanged');
+        }
+        termsAttempt.current = null;
+        checkClerkError(await signUp.reset(), 'signupEmail');
+        checkClerkError(await signUp.create({
+          emailAddress: email,
+          ...(acceptedTermsVersion ? { legalAccepted: true } : {}),
+        }), 'signupEmail');
+        if (signUp.requiredFields.includes('legal_accepted') !== Boolean(acceptedTermsVersion)) {
+          throw new Error('termsChanged');
+        }
+        if (acceptedTermsVersion) {
+          if (!signUp.id || signUp.legalAcceptedAt == null) throw new Error('Clerk did not record Terms agreement.');
+          termsAttempt.current = { id: signUp.id, email, version: acceptedTermsVersion };
+        }
+      }
+      if (termsAttempt.current) {
+        const { id, version } = termsAttempt.current;
+        const receipt = await recordSignupTerms(id, version);
+        if (receipt.status === 409) throw new Error('termsChanged');
+        if (receipt.status === 422) termsAttempt.current = null;
+        if (!receipt.ok) throw new Error('Could not save the Terms agreement.');
+      }
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupEmail');
     },
     async verifyEmailCode(code) {
@@ -191,15 +219,20 @@ function ConnectedApp() {
   }} />;
 }
 
-export default function ClerkAccountApp({ publishableKey }: { publishableKey: string }) {
-  return <LanguageProvider><LocalizedClerkProvider publishableKey={publishableKey} /></LanguageProvider>;
+interface ClerkAppProps {
+  publishableKey: string;
+  policies?: PublishedPolicies;
 }
 
-function LocalizedClerkProvider({ publishableKey }: { publishableKey: string }) {
+export default function ClerkAccountApp(props: ClerkAppProps) {
+  return <LanguageProvider><LocalizedClerkProvider {...props} /></LanguageProvider>;
+}
+
+function LocalizedClerkProvider({ publishableKey, policies }: ClerkAppProps) {
   const { language } = useLanguage();
   return (
     <ClerkProvider publishableKey={publishableKey} localization={language === 'zh-Hant' ? clerkTraditionalChinese : clerkEnglish}>
-      <ConnectedApp />
+      <ConnectedApp policies={policies} />
     </ClerkProvider>
   );
 }

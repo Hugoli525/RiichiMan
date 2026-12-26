@@ -2,6 +2,10 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../../src/App';
 import type { AccountAuth, AccountProfile } from '../../src/features/accounts/account-client';
+import { publishedPolicies, signupTerms } from '../../src/features/policies/policy-publication';
+import { policyFixtures } from '../site-policy-fixtures';
+
+const fixtureParams = new URLSearchParams(window.location.search);
 
 async function unexpectedAuthRequest(): Promise<never> {
   throw new Error('This auth action is outside the Account browser fixture.');
@@ -9,16 +13,23 @@ async function unexpectedAuthRequest(): Promise<never> {
 
 const guestAuth: AccountAuth = {
   status: 'guest',
+  getSignupTerms: async () => fixtureParams.get('signup-terms') === 'ready' && publication === 'both'
+    ? signupTerms(publishedPolicies)?.version ?? null : null,
   signInWithPassword: unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},
-  verifyEmailCode: unexpectedAuthRequest,
+  async verifyEmailCode() {},
   resendEmailCode: unexpectedAuthRequest,
   finishSignup: unexpectedAuthRequest,
   getToken: async () => null,
 };
 
-const initiallySignedIn = new URLSearchParams(window.location.search).get('account') === 'signed-in';
+const initiallySignedIn = fixtureParams.get('account') === 'signed-in';
+const publication = fixtureParams.get('published');
+const policies = publication === 'both' ? undefined : {
+  privacy: publication === 'privacy' ? policyFixtures.privacy : undefined,
+  terms: publication === 'terms' ? policyFixtures.terms : undefined,
+};
 
 if (initiallySignedIn) {
   const profile: AccountProfile = { username: 'fixture_player', nickname: 'Fixture Player' };
@@ -50,10 +61,11 @@ function AccountFixture() {
     },
   } : guestAuth;
 
-  return <App accountAuth={accountAuth} />;
+  return <App accountAuth={accountAuth} policies={policies} />;
 }
 
-window.history.replaceState(null, '', '/');
+const policy = fixtureParams.get('policy');
+window.history.replaceState(null, '', policy ? `/?policy=${encodeURIComponent(policy)}` : '/');
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AccountFixture />

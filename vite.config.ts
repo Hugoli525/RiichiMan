@@ -15,9 +15,12 @@ export default defineConfig(({ command }) => {
 
   return {
     plugins: [react()],
-    define: isWorkersBuild && !isProductionBuild
-      ? { 'import.meta.env.VITE_CLERK_PUBLISHABLE_KEY': '""' }
-      : undefined,
+    define: isWorkersBuild ? {
+      ...(!isProductionBuild && { 'import.meta.env.VITE_CLERK_PUBLISHABLE_KEY': '""' }),
+      'import.meta.env.VITE_SIGNUP_TERMS_READY': JSON.stringify(
+        String(isProductionBuild && process.env.VITE_SIGNUP_TERMS_READY === 'true'),
+      ),
+    } : undefined,
     server: {
       port: 5183,
     },

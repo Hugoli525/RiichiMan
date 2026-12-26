@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { ClerkAPIResponseError } from '@clerk/react/errors';
 import { afterEach, expect, it, vi } from 'vitest';
 import ClerkAccountApp from '../src/features/accounts/ClerkAccountApp';
+import { policyFixtures } from './site-policy-fixtures';
 
 type Reset = { newPassword: string; signOutOfOtherSessions: boolean };
 type ClerkLocalization = React.ComponentProps<typeof import('@clerk/react').ClerkProvider>['localization'];
@@ -13,6 +14,13 @@ type VerificationPrompt = {
 };
 
 const clerk = vi.hoisted(() => ({
+  signedIn: true,
+  signUp: {
+    id: 'sua_test', requiredFields: ['email_address', 'username', 'password'],
+    legalAcceptedAt: null as number | null,
+    reset: vi.fn().mockResolvedValue({ error: null }), create: vi.fn().mockResolvedValue({ error: null }),
+    verifications: { sendEmailCode: vi.fn().mockResolvedValue({ error: null }) },
+  },
   session: { id: 'session_one', user: { id: 'user_player' }, getToken: vi.fn().mockResolvedValue('account-session') },
   user: { id: 'user_player', updatePassword: vi.fn() },
   __internal_openReverification: vi.fn<(prompt: VerificationPrompt) => void>(),
@@ -33,9 +41,9 @@ vi.mock('@clerk/react', async (importOriginal) => {
         </ClerkInstanceContext.Provider>
       );
     },
-    useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: clerk.user.id }),
+    useAuth: () => ({ isLoaded: true, isSignedIn: clerk.signedIn, userId: clerk.signedIn ? clerk.user.id : null }),
     useSignIn: () => ({}),
-    useSignUp: () => ({}),
+    useSignUp: () => ({ signUp: clerk.signUp }),
   };
 });
 
@@ -47,10 +55,70 @@ Object.assign(HTMLDialogElement.prototype, {
 });
 
 afterEach(() => {
+  clerk.signedIn = true;
+  clerk.signUp.requiredFields = ['email_address', 'username', 'password'];
+  clerk.signUp.legalAcceptedAt = null;
+  vi.unstubAllEnvs();
   window.localStorage?.removeItem('riichiman.language');
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+async function startSignup(ready: boolean) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  vi.stubEnv('VITE_SIGNUP_TERMS_READY', String(ready));
+  clerk.signedIn = false;
+  const user = userEvent.setup();
+  render(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
+  return { user, signup, send: signup.getByRole('button', { name: 'Send code' }) };
+}
+
+it('stops an open legacy form before sending the email when native consent turns on', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ termsVersion: null }))
+    .mockResolvedValueOnce(Response.json({ termsVersion: 'terms-fixture-2' })));
+  const { user, signup, send } = await startSignup(true);
+  await user.click(send);
+  expect(await signup.findByRole('alert')).toHaveTextContent(/Reload this page/);
+  expect(clerk.signUp.create).not.toHaveBeenCalled();
+  expect(clerk.signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+});
+
+it('uses the legacy Clerk flow without a readiness request when the build is off', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const { user, send } = await startSignup(false);
+  await user.click(send);
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(clerk.signUp.create).toHaveBeenCalledWith({ emailAddress: 'guest@example.com' });
+});
+
+it('requires native Clerk agreement and saves the matching version before sending a code', async () => {
+  const fetch = vi.fn(async (_input: string, init?: RequestInit) => init?.method === 'POST'
+    ? new Response(null, { status: 204 }) : Response.json({ termsVersion: 'terms-fixture-2' }));
+  vi.stubGlobal('fetch', fetch);
+  const { user, signup, send } = await startSignup(true);
+  const agreement = await signup.findByRole('checkbox');
+  await user.click(agreement);
+  await user.click(send);
+  expect(await signup.findByRole('alert')).toHaveTextContent(/Reload this page/);
+  expect(clerk.signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+  expect(agreement).not.toBeChecked();
+
+  clerk.signUp.requiredFields.push('legal_accepted');
+  clerk.signUp.legalAcceptedAt = Date.now();
+  await user.click(agreement);
+  await user.click(send);
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+  expect(clerk.signUp.create).toHaveBeenLastCalledWith({ emailAddress: 'guest@example.com', legalAccepted: true });
+  expect(fetch).toHaveBeenCalledWith('/api/account/signup-terms', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ signupId: 'sua_test', termsVersion: 'terms-fixture-2' }),
+  }));
 });
 
 async function startChange() {

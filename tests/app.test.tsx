@@ -16,7 +16,8 @@ it('opens the fourth navigation item and shows yaku under their closed-hand valu
   fireEvent.click(yakuLink);
 
   expect(screen.getByRole('heading', { name: 'Yaku', level: 1 })).toBeInTheDocument();
-  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+  const main = within(screen.getByRole('main'));
+  expect(main.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
     '1 han', '2 han', '3 han', '6 han', 'Yakuman',
   ]);
   expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(42);

@@ -1,18 +1,25 @@
 import { createClerkClient } from '@clerk/backend';
 import { isClerkAPIResponseError } from '@clerk/backend/errors';
 import type { D1Database } from '@cloudflare/workers-types/index';
+import { publishedPolicies, type PublishedPolicies } from '../policies/policy-publication';
 import { isUsername, nicknameDetails, nicknameIssue } from './account-policy';
+import { authorizedOrigins, bindTermsReceipt, handleSignupTerms, termsCutoverAt, termsReceiptPrefix } from './signup-terms';
 
 export interface AccountWorkerEnv {
   ACCOUNTS: D1Database;
   CLERK_PUBLISHABLE_KEY?: string;
   CLERK_SECRET_KEY?: string;
   ACCOUNT_AUTHORIZED_ORIGINS?: string;
+  ACCOUNT_SIGNUP_TERMS_READY?: string;
+  ACCOUNT_TERMS_CUTOVER_AT?: string;
 }
 
 interface AccountIdentity {
   subject: string;
   username: string;
+  createdAt?: number;
+  legalAcceptedAt?: number | null;
+  externalId?: string | null;
 }
 
 type AuthenticateAccount = (request: Request, env: AccountWorkerEnv) => Promise<AccountIdentity | null>;
@@ -20,9 +27,9 @@ type AuthenticateAccount = (request: Request, env: AccountWorkerEnv) => Promise<
 async function authenticateClerkAccount(request: Request, env: AccountWorkerEnv): Promise<AccountIdentity | null> {
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ')) return null;
-  const authorizedParties = env.ACCOUNT_AUTHORIZED_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean);
-  if (authorizedParties?.length && !authorizedParties.includes(new URL(request.url).origin)) return null;
-  if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY || !authorizedParties?.length) {
+  const authorizedParties = authorizedOrigins(env);
+  if (authorizedParties.length && !authorizedParties.includes(new URL(request.url).origin)) return null;
+  if (!env.CLERK_PUBLISHABLE_KEY || !env.CLERK_SECRET_KEY || !authorizedParties.length) {
     throw new Error('Clerk Worker configuration is incomplete.');
   }
 
@@ -40,7 +47,10 @@ async function authenticateClerkAccount(request: Request, env: AccountWorkerEnv)
       || !user.username || !isUsername(user.username)) {
     return null;
   }
-  return { subject: auth.userId, username: user.username };
+  return {
+    subject: auth.userId, username: user.username, createdAt: user.createdAt,
+    legalAcceptedAt: user.legalAcceptedAt, externalId: user.externalId,
+  };
 }
 
 function json(body: unknown, status = 200) {
@@ -115,10 +125,68 @@ async function updateProfile(env: AccountWorkerEnv, identity: AccountIdentity, b
   return profile ? json({ nickname: profile.nickname, username }) : json({ error: 'profileMissing' }, 404);
 }
 
-export function createAccountWorker(authenticate: AuthenticateAccount = authenticateClerkAccount) {
+async function createProfile(
+  env: AccountWorkerEnv, identity: AccountIdentity, nickname: string,
+) {
+  const { subject, externalId, legalAcceptedAt, createdAt } = identity;
+  const username = identity.username.toLowerCase();
+  const existing = await findProfile(env.ACCOUNTS, subject);
+  if (existing) return json({ nickname: existing.nickname, username });
+
+  const accountId = crypto.randomUUID();
+  const cutover = termsCutoverAt(env);
+  if (Number.isFinite(cutover) && (createdAt === undefined || !Number.isFinite(createdAt) || legalAcceptedAt === undefined)) {
+    throw new Error('Missing Clerk sign-up details.');
+  }
+  const requiresReceipt = externalId?.startsWith(termsReceiptPrefix)
+    || (createdAt !== undefined && createdAt >= cutover && legalAcceptedAt !== null);
+  if (requiresReceipt) {
+    if (legalAcceptedAt == null || !Number.isSafeInteger(legalAcceptedAt) || legalAcceptedAt <= 0) {
+      return json({ error: 'termsReceiptMissing' }, 409);
+    }
+    const signupId = await bindTermsReceipt(env, subject, legalAcceptedAt);
+    if (signupId) {
+      const [insert] = await env.ACCOUNTS.batch<{ nickname: string }>([
+        env.ACCOUNTS.prepare(
+          'INSERT INTO account_profiles (account_id, clerk_user_id, nickname, terms_version, terms_accepted_at) ' +
+          'SELECT ?, ?, ?, terms_version, accepted_at FROM pending_signup_terms ' +
+          'WHERE clerk_signup_id = ? AND clerk_user_id = ? AND accepted_at = ? ' +
+          'ON CONFLICT (clerk_user_id) DO NOTHING RETURNING nickname',
+        ).bind(accountId, subject, nickname, signupId, subject, legalAcceptedAt),
+        env.ACCOUNTS.prepare(
+          'DELETE FROM pending_signup_terms WHERE clerk_signup_id = ? AND clerk_user_id = ? AND ' +
+          'EXISTS (SELECT 1 FROM account_profiles WHERE account_id = ?)',
+        ).bind(signupId, subject, accountId),
+      ]);
+      if (insert.results[0]) return json({ nickname: insert.results[0].nickname, username }, 201);
+    }
+  } else {
+    const saved = await env.ACCOUNTS.prepare(
+      'INSERT INTO account_profiles (account_id, clerk_user_id, nickname) VALUES (?, ?, ?) ' +
+      'ON CONFLICT (clerk_user_id) DO NOTHING RETURNING nickname',
+    ).bind(accountId, subject, nickname).first<{ nickname: string }>();
+    if (saved) return json({ nickname: saved.nickname, username }, 201);
+  }
+
+  const profile = await findProfile(env.ACCOUNTS, subject);
+  return profile ? json({ nickname: profile.nickname, username }) : json({ error: 'termsReceiptMissing' }, 409);
+}
+
+export function createAccountWorker(
+  authenticate: AuthenticateAccount = authenticateClerkAccount,
+  policies: PublishedPolicies = publishedPolicies,
+) {
   return {
     async fetch(request: Request, env: AccountWorkerEnv): Promise<Response> {
-      if (new URL(request.url).pathname !== '/api/account/profile') return json({ error: 'notFound' }, 404);
+      const path = new URL(request.url).pathname;
+      if (path === '/api/account/signup-terms') {
+        try {
+          return await handleSignupTerms(request, env, policies);
+        } catch {
+          return json({ error: 'accountUnavailable' }, 503);
+        }
+      }
+      if (path !== '/api/account/profile') return json({ error: 'notFound' }, 404);
       if (!['GET', 'POST', 'PATCH'].includes(request.method)) {
         return new Response(null, { status: 405, headers: { Allow: 'GET, POST, PATCH', 'Cache-Control': 'no-store' } });
       }
@@ -146,11 +214,7 @@ export function createAccountWorker(authenticate: AuthenticateAccount = authenti
             return json({ error: 'nicknameInvalid' }, 422);
           }
 
-          const saved = await env.ACCOUNTS.prepare(
-            'INSERT INTO account_profiles (account_id, clerk_user_id, nickname) VALUES (?, ?, ?) ' +
-            'ON CONFLICT (clerk_user_id) DO NOTHING RETURNING nickname',
-          ).bind(crypto.randomUUID(), identity.subject, details.nickname).first<{ nickname: string }>();
-          if (saved) return json({ nickname: saved.nickname, username }, 201);
+          return await createProfile(env, identity, details.nickname);
         }
 
         const profile = await findProfile(env.ACCOUNTS, identity.subject);
