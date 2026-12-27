@@ -10,7 +10,8 @@
     "deploy:production": "node scripts/deploy-production.mjs",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "rehearse:signup": "node scripts/signup-rehearsal/cli.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.39.1",

@@ -16,13 +16,26 @@ An explicit `null` lets a player who signed up while consent was disabled finish
 
 ## Clerk Development rehearsal
 
-Use [local Accounts setup](../accounts-development.md) and an isolated Wrangler state directory. Start with the approved bilingual catalog, legal consent off and the app gate off. Save the original Clerk Development legal settings before editing them.
+Run the rehearsal in an interactive terminal from the repository root. Use Node.js 26, the [local Accounts setup](../accounts-development.md) and a dedicated Clerk Development instance with test mode enabled. Put the matching `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` in the ignored `.env.clerk.local` file. Sign in to the Clerk Dashboard with permission to edit **Development → Legal**. Reserve port 8794 for this run.
 
-1. Apply all three local D1 migrations. Open each direct policy URL in both site languages. With Clerk readiness off, verify that sign-up still follows the existing email-code flow. Use a unique disposable Clerk test email and keep the Account for the later sign-in and recovery checks.
-2. Set the local build's `VITE_SIGNUP_TERMS_READY=true` and build with the Development publishable key. Start Wrangler with `--var ACCOUNT_SIGNUP_TERMS_READY:true` and `--var ACCOUNT_TERMS_CUTOVER_AT:<UTC ISO timestamp>`. Check the endpoint and the email step with a future cutover, then restart with a past cutover while Clerk consent is disabled. Both states should show email only and return a null version. Use the same `--persist-to` directory for the migrations and each local Worker restart. [Local D1 development](https://developers.cloudflare.com/d1/best-practices/local-development/)
-3. In the Clerk Development **Legal** settings, set the URLs to the locally verified readers at `http://127.0.0.1:8794/?policy=terms` and `http://127.0.0.1:8794/?policy=privacy`. Enable **Require express consent to legal documents**. The local path should show both links and the initially unchecked Terms agreement before **Send code**. Verify that submitting unchecked makes no Clerk sign-up or email request. Exercise Clerk's Development custom flow directly and confirm that a sign-up without legal acceptance remains incomplete once the other requirements are supplied. Use a documented Development Testing Token if automated browser traffic triggers Clerk Protect. [Clerk legal settings](https://clerk.com/docs/guides/secure/legal-compliance) · [Custom legal acceptance](https://clerk.com/docs/guides/development/custom-flows/authentication/legal-acceptance) · [Testing Tokens](https://clerk.com/docs/guides/development/testing/overview#testing-tokens)
-4. Agree to version A and proceed to email verification. Review the pending receipt's version and Unix millisecond timestamp in local D1. In a disposable local checkout, change the local catalog to version B and rebuild the Worker and frontend. Finish the already-open version A attempt with the same local D1 state. Simulate temporary failure when creating the D1 profile, then reload and retry setup. Confirm the original version and Clerk timestamp match the single Account row. Start a fresh attempt to confirm that it uses version B.
-5. Verify the existing Account can still sign in and recover by email code. Verify the gate with either policy absent and with Clerk readiness off. Restore and independently reread the original Clerk Development legal settings, end the local sessions, and stop the Worker. Keep the record of test steps free of passwords, keys, and session tokens.
+```sh
+npm ci
+npm exec -- playwright install chromium
+npm run rehearse:signup
+```
+
+The command verifies the Development keys against Clerk's instance and domain, reads the legal settings, starts a loopback Worker and applies the migrations to a fresh local D1 database. Chromium uses [Clerk Testing Tokens](https://clerk.com/docs/guides/development/testing/overview#testing-tokens) and disposable test addresses. The command checks the Terms and Privacy readers against both approved translations before requesting any settings changes.
+
+Follow the prompts in the [Clerk Dashboard](https://clerk.com/docs/guides/secure/legal-compliance). The command uses the Dashboard for edits because the project keys support reading the settings and the installed Backend SDK lacks those write fields.
+
+1. Confirm the Development Frontend API hostname under **Domains**. Record the original **Require express consent to legal documents** value and both URLs, including blank values. Confirm that you can restore all three. If prompted, disable consent. Save and press Enter for a fresh settings read.
+2. The command completes email-only sign-up and tests both sides of the cutover. When prompted, set the Terms URL to `http://127.0.0.1:8794/?policy=terms` and the Privacy URL to `http://127.0.0.1:8794/?policy=privacy`. Enable express consent, save and press Enter.
+3. With consent on, the command checks each missing policy in turn. It then checks that unchecked submission sends no code and that Clerk independently blocks [missing legal acceptance](https://clerk.com/docs/guides/development/custom-flows/authentication/legal-acceptance). It changes the local catalog while a sign-up is open, simulates a failed profile save and verifies that retry saves one profile with the original version and timestamp. It checks the new version on a fresh Account and tests sign-in and email-code recovery on the existing Account.
+4. At the restoration prompt, restore the original consent setting and both URLs, save and press Enter. The command rereads all three settings, verifies removal of the run's disposable Users and stops the browser and Worker. A failed check or cleanup returns a nonzero exit code.
+
+Stay at the terminal through cleanup, including after a failure or Ctrl+C. If the process stops before cleanup finishes, restore the recorded values in the same Development instance and reopen **Legal** to confirm them. For each Username printed by the command, look up the exact address `<Username>+clerk_test@example.com`. Confirm the Username, address and creation time before deleting a matching test User, then repeat the lookup. Check that the local Worker stopped. Record the last completed check and cleanup result without keys, passwords or tokens.
+
+The rehearsal runs only on explicit invocation. The [password and reverification checklist](../accounts-development.md#smoke-test-clerk-development) is a separate exercise.
 
 ## Production activation
 
