@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { createClerkClient } from '@clerk/backend';
 import { origin, type Keys, type LegalSettings } from './run.ts';
 
+export const verificationCode = '424242';
+
 export function password() {
   return 'Test!4' + randomBytes(19).toString('hex');
 }

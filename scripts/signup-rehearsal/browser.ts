@@ -4,7 +4,7 @@ import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import type { useClerk } from '@clerk/react';
 import { origin } from './run.ts';
 import { readiness, versionB } from './local.ts';
-import { password, type Account, type Development } from './development.ts';
+import { password, verificationCode, type Account, type Development } from './development.ts';
 
 declare global {
   interface Window {
@@ -86,7 +86,9 @@ export async function signupForm(page: Page, version: string | null) {
   assert.deepEqual(await response.json(), { termsVersion: version });
   const agreement = form.getByRole('checkbox');
   if (version === null) {
+    await expect(field(page, 'Email address')).toBeVisible();
     await expect(agreement).toHaveCount(0);
+    await expect(form.getByRole('button', { name: /Terms of Service|Privacy Policy/ })).toHaveCount(0);
   } else {
     await expect(form.getByRole('button', { name: 'Terms of Service' })).toBeVisible();
     await expect(form.getByRole('button', { name: 'Privacy Policy' })).toBeVisible();
@@ -104,13 +106,13 @@ export async function checkNextVersion(page: Page) {
 }
 
 export async function checkMissingConsent(page: Page, account: Account) {
-  const result = await page.evaluate(async ({ email, username, password }) => {
+  const result = await page.evaluate(async ({ email, username, password, code }) => {
     let attempt = await window.Clerk.client.signUp.create({ emailAddress: email });
     attempt = await attempt.prepareEmailAddressVerification({ strategy: 'email_code' });
-    attempt = await attempt.attemptEmailAddressVerification({ code: '424242' });
+    attempt = await attempt.attemptEmailAddressVerification({ code });
     attempt = await attempt.update({ username, password });
     return { status: attempt.status, missing: attempt.missingFields, created: Boolean(attempt.createdUserId) };
-  }, account);
+  }, { ...account, code: verificationCode });
   assert.deepEqual(result, { status: 'missing_requirements', missing: ['legal_accepted'], created: false });
   await page.context().close();
 }
@@ -140,7 +142,7 @@ export async function recover(open: ReturnType<typeof browsers>['open'], account
   await button(reset, 'Forgot password?').click();
   await field(reset, 'Email address').fill(account.email);
   await button(reset, 'Send reset code').click();
-  await field(reset, 'Verification code').fill('424242');
+  await field(reset, 'Verification code').fill(verificationCode);
   await button(reset, 'Verify code').click();
   await field(reset, 'New password').fill(password());
   await button(reset, 'Reset password and sign in').click();

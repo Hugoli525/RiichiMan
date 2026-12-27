@@ -70,7 +70,7 @@ it('rereads the original settings and attempts every cleanup after a failed sign
     'read', 'Cleanup failed to verify Development settings.',
     'remove', 'Cleanup failed to remove disposable users.', 'stop',
   ]);
-})
+});
 
 it('restores the original URLs and consent after an interrupted settings update', async () => {
   const original = { enabled: false, terms: 'https://example.org/terms', privacy: null };
@@ -98,4 +98,25 @@ it('restores the original URLs and consent after an interrupted settings update'
   expect(result).toBe(false);
   expect(current).toEqual(original);
   expect(events).toEqual(['read', 'start', 'restore', 'read', 'remove', 'stop']);
+});
+
+it('verifies the settings again when loopback startup fails before the first change', async () => {
+  const events: string[] = [];
+  const result = await runRehearsal(keys, {
+    async instance() {
+      return { environmentType: 'development', frontend: 'https://example.clerk.accounts.dev' };
+    },
+    async readSettings() {
+      events.push('read');
+      return { enabled: false, terms: null, privacy: null };
+    },
+    async start() { throw new Error('Port unavailable'); },
+    async changeSettings() { events.push('change'); },
+    async exercise() { events.push('exercise'); },
+    async removeUsers() { events.push('remove'); },
+    async stop() { events.push('stop'); },
+    report() {},
+  });
+  expect(result).toBe(false);
+  expect(events).toEqual(['read', 'read', 'remove', 'stop']);
 });

@@ -32,6 +32,10 @@ async function main() {
       console.log('Check the Frontend API hostname under Domains before changing anything.');
       const answer = await terminal.question('Enter the Development hostname to confirm the target. ', options);
       assert.equal(answer.trim(), host);
+      const recorded = await terminal.question(
+        'Type yes if you recorded all three settings and can restore them in this Development instance. ', options,
+      );
+      assert.equal(recorded.trim(), 'yes');
       confirmed = true;
     }
     console.log('Clerk Development Legal settings for', host);
@@ -67,8 +71,11 @@ async function main() {
         interrupt.signal.throwIfAborted();
       },
       async stop() {
-        const results = await Promise.allSettled([pages.stop(), local.stop()]);
-        assert.ok(results.every(result => result.status === 'fulfilled'));
+        const [browser, worker] = await Promise.allSettled([pages.stop(), local.stop()]);
+        if (browser.status === 'rejected') console.error('Cleanup failed to close Chromium.');
+        if (worker.status === 'rejected') console.error('Cleanup failed to stop the local Worker or remove its state.');
+        assert.equal(browser.status, 'fulfilled');
+        assert.equal(worker.status, 'fulfilled');
       },
     });
     if (success && !interrupt.signal.aborted) console.log('Sign-up rehearsal passed and cleanup verified.');

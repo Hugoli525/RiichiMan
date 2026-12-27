@@ -71,9 +71,9 @@ export async function runRehearsal(keys: Keys, run: Rehearsal) {
   } catch {
     run.report('Failed to ' + stage + '.');
   } finally {
-    if (changed && original) {
+    if (original) {
       const settings = original;
-      await cleanup('restore Development settings', () => run.changeSettings(settings, settings, true));
+      if (changed) await cleanup('restore Development settings', () => run.changeSettings(settings, settings, true));
       await cleanup('verify Development settings', async () => {
         assert.deepEqual(await run.readSettings(), settings);
         run.report('Verified the original Development settings.');

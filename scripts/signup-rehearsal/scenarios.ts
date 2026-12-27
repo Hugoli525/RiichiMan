@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { expect, type Page } from '@playwright/test';
 import { accountMenu, button, checkMissingConsent, checkNextVersion, dialog, field, recover, signOut, signupForm,
   type browsers } from './browser.ts';
-import type { Account, Development } from './development.ts';
+import { verificationCode, type Account, type Development } from './development.ts';
 import { catalog, readiness, versionB, type localApp } from './local.ts';
 import { origin } from './run.ts';
 
@@ -40,14 +40,15 @@ export function scenarios(dev: Development, local: ReturnType<typeof localApp>, 
       assert.equal(requests, 0);
       await form.getByRole('checkbox').check();
     }
-    const receipt = version === null ? null : page.waitForResponse(response =>
-      response.url() === readiness && response.request().method() === 'POST');
-    await button(page, 'Send code').click();
+    const [response] = await Promise.all([
+      version === null ? null : page.waitForResponse(response =>
+        response.url() === readiness && response.request().method() === 'POST'),
+      button(page, 'Send code').click(),
+    ]);
     await expect(dialog(page, 'Check your email')).toBeVisible();
     assert.ok(requests > 0);
-    if (!receipt) return { page, version, acceptedAt: null, signupId: null };
+    if (!response) return { page, version, acceptedAt: null, signupId: null };
 
-    const response = await receipt;
     assert.equal(response.status(), 204);
     const { signupId, termsVersion } = response.request().postDataJSON();
     assert.equal(termsVersion, version);
@@ -74,7 +75,7 @@ export function scenarios(dev: Development, local: ReturnType<typeof localApp>, 
 
   async function finish(account: Account, signup: Awaited<ReturnType<typeof begin>>, failOnce = false) {
     const { page, version, acceptedAt, signupId } = signup;
-    await field(page, 'Verification code').fill('424242');
+    await field(page, 'Verification code').fill(verificationCode);
     await button(page, 'Verify code').click();
     await expect(dialog(page, 'Set up your account')).toBeVisible();
     await field(page, 'Username').fill(account.username);
@@ -88,21 +89,18 @@ export function scenarios(dev: Development, local: ReturnType<typeof localApp>, 
         ? route.fulfill({ status: 503, json: { error: 'accountUnavailable' } })
         : route.continue(), { times: 1 });
     }
-    const first = saved();
-    await button(page, 'Create account').click();
-    const response = await first;
+    const [response] = await Promise.all([saved(), button(page, 'Create account').click()]);
     const userId = await page.evaluate(() => window.Clerk.user?.id);
     assert.ok(userId);
     const db = await local.database();
-    const profiles = () => db.prepare('SELECT terms_version, terms_accepted_at, nickname FROM account_profiles ' +
+    const profiles = () => db.prepare('SELECT account_id, terms_version, terms_accepted_at, nickname FROM account_profiles ' +
       'WHERE clerk_user_id = ?').bind(userId).all();
     if (failOnce) {
       assert.equal(response.status(), 503);
       await expect(page.getByRole('alert')).toContainText('couldn’t save your account details');
       assert.equal((await profiles()).results.length, 0);
-      const retried = saved();
-      await retry(page, userId);
-      assert.equal((await retried).status(), 201);
+      const [retried] = await Promise.all([saved(), retry(page, userId)]);
+      assert.equal(retried.status(), 201);
     } else {
       assert.equal(response.status(), 201);
     }
@@ -118,28 +116,34 @@ export function scenarios(dev: Development, local: ReturnType<typeof localApp>, 
       assert.equal(await db.prepare('SELECT 1 FROM pending_signup_terms WHERE clerk_signup_id = ?')
         .bind(signupId).first(), null);
     }
-    assert.deepEqual((await profiles()).results, [{ terms_version: version, terms_accepted_at: acceptedAt, nickname }]);
+    const rows = (await profiles()).results;
+    assert.equal(rows.length, 1);
+    const { account_id: accountId, ...details } = rows[0];
+    assert.ok(accountId);
+    assert.deepEqual(details, { terms_version: version, terms_accepted_at: acceptedAt, nickname });
     await signOut(page);
-    return userId;
+    return { userId, accountId };
   }
 
   return async (enableConsent: () => Promise<void>) => {
     console.log('Checking the email-only flow with the gate off.');
     const existing = await dev.newAccount();
-    const existingId = await finish(existing, await begin(existing, null));
+    const { userId, accountId } = await finish(existing, await begin(existing, null));
 
-    console.log('Checking cutovers, disabled consent and each missing policy.');
+    console.log('Checking cutovers with consent disabled.');
     await local.publish(catalog, 'future');
     await checkEmailOnly();
+    await local.publish(catalog, 'ready');
+    await checkEmailOnly();
+
+    await enableConsent();
+    console.log('Checking each missing policy with consent enabled.');
     await local.publish({ terms: catalog.terms }, 'ready');
     await checkEmailOnly('privacy');
     await local.publish({ privacy: catalog.privacy }, 'ready');
     await checkEmailOnly('terms');
     await local.publish(catalog, 'ready');
-    await checkEmailOnly();
-
     console.log('Checking Clerk enforcement of missing consent.');
-    await enableConsent();
     await checkMissingConsent(await open(), await dev.newAccount());
 
     console.log('Checking the original receipt across a policy change and a failed profile save.');
@@ -154,6 +158,9 @@ export function scenarios(dev: Development, local: ReturnType<typeof localApp>, 
     await finish(fresh, await begin(fresh, versionB));
 
     console.log('Checking sign-in and email-code password recovery for the existing Account.');
-    await recover(open, existing, existingId);
+    await recover(open, existing, userId);
+    const db = await local.database();
+    assert.equal(await db.prepare('SELECT account_id FROM account_profiles WHERE clerk_user_id = ?')
+      .bind(userId).first('account_id'), accountId);
   };
 }

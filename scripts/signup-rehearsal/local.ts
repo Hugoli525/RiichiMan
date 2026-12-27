@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import { build as bundle } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { build } from 'vite';
+import { unstable_readConfig } from 'wrangler';
 import type { PublishedPolicies } from '../../src/features/policies/policy-publication.ts';
 import { privacyPolicy } from '../../src/features/policies/privacy-policy.ts';
 import { termsOfService } from '../../src/features/policies/terms-of-service.ts';
@@ -15,6 +16,9 @@ export const versionB = 'rehearsal-next';
 export const readiness = origin + '/api/account/signup-terms';
 
 export function localApp(keys: Keys) {
+  const config = unstable_readConfig({ config: 'wrangler.accounts-dev.jsonc' });
+  const address = new URL(origin);
+  assert.equal(config.vars.ACCOUNT_AUTHORIZED_ORIGINS, origin);
   let directory: string | undefined;
   let worker: Miniflare | undefined;
 
@@ -61,12 +65,13 @@ export function localApp(keys: Keys) {
       write: false,
     });
     const options = convertV4MiniflareOptions({
-      host: '127.0.0.1',
-      port: 8794,
+      host: address.hostname,
+      port: Number(address.port),
       logRequests: false,
       modules: true,
       script: result.outputFiles[0].text,
-      compatibilityDate: '2026-12-12',
+      compatibilityDate: config.compatibility_date,
+      compatibilityFlags: config.compatibility_flags,
       cf: false,
       resourcePersistencePath: join(directory, 'state'),
       d1Databases: { ACCOUNTS: 'signup-rehearsal' },
