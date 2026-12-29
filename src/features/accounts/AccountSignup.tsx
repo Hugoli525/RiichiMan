@@ -12,10 +12,12 @@ import {
   usernameFormatError, usernameHint, usernameLengthError, usernameTakenError, verificationError,
 } from './account-policy';
 import type { AccountAuth } from './account-client';
+import type { RunAccountAction } from './AccountControls';
 import type { PendingAccountProfile } from './account-profile-draft';
 
 interface SignupProps {
   auth: AccountAuth;
+  runAction: RunAccountAction;
   pendingProfile: PendingAccountProfile | null;
   setupSubject?: string;
   returnLabel: string;
@@ -54,11 +56,11 @@ export function signupError(cause: unknown, fallback = signupFailure) {
 }
 
 export default function AccountSignup({
-  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onSubmitProfile, onDismiss,
+  auth, runAction, pendingProfile, setupSubject, returnLabel, onSignIn, onSubmitProfile, onDismiss,
 }: SignupProps) {
   const { t } = useLanguage();
   const policies = usePublishedPolicies();
-  const { getSignupTerms } = auth;
+  const { getSignupTerms, abandonSignup } = auth;
   const [termsVersion, setTermsVersion] = useState<string | null | undefined>(getSignupTerms ? undefined : null);
   const publishedTerms = signupTerms(policies);
   const terms = publishedTerms?.version === termsVersion ? publishedTerms : undefined;
@@ -96,15 +98,19 @@ export default function AccountSignup({
   const incompatibleTerms = termsVersion != null && !terms;
   const blocked = step === 'email' && (termsVersion === undefined || incompatibleTerms);
 
+  useLayoutEffect(() => {
+    if (!setupSubject) return abandonSignup;
+  }, [abandonSignup, setupSubject]);
+
   useEffect(() => {
-    if (!getSignupTerms || setupSubject) return;
+    if (!getSignupTerms || step !== 'email') return;
     let active = true;
     getSignupTerms().then(
       (version) => { if (active) setTermsVersion(version); },
       () => { if (active) setError(termsChanged); },
     );
     return () => { active = false; };
-  }, [getSignupTerms, setupSubject]);
+  }, [getSignupTerms, step]);
 
   useLayoutEffect(() => {
     if (readingPolicy) return;
@@ -166,6 +172,10 @@ export default function AccountSignup({
     }
   }
 
+  function runVerification(progress: string, request: () => Promise<void>, onComplete: () => void, fallback: string) {
+    void run(() => runAction({ progress, request, onComplete, failure: () => '' }), fallback);
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordRevealed(false);
@@ -176,19 +186,17 @@ export default function AccountSignup({
       if (terms && acceptedTermsVersion !== terms.version) {
         return showFieldError('agreement', 'Agree to the Terms of Service to continue.');
       }
-      void run(async () => {
-        if (terms) await auth.beginSignup(submittedEmail, terms.version);
-        else await auth.beginSignup(submittedEmail);
-        setEmail(submittedEmail);
-        setCode('');
-        setStep('code');
-      }, 'We couldn’t send a verification code. Please try again.');
+      runVerification('Sending verification code…',
+        () => terms ? auth.beginSignup(submittedEmail, terms.version) : auth.beginSignup(submittedEmail),
+        () => {
+          setEmail(submittedEmail);
+          setCode('');
+          setStep('code');
+        }, 'We couldn’t send a verification code. Please try again.');
     } else if (step === 'code') {
       if (!/^[0-9]{6}$/.test(code.trim())) return showFieldError('code', verificationError);
-      void run(async () => {
-        await auth.verifyEmailCode(code.trim());
-        setStep('details');
-      }, 'We couldn’t verify this code. Please try again.');
+      runVerification('Verifying code…', () => auth.verifyEmailCode(code.trim()),
+        () => setStep('details'), 'We couldn’t verify this code. Please try again.');
     } else if (step === 'details') {
       const password = String(new FormData(event.currentTarget).get('password') ?? '');
       const submittedPasswordCount = countPasswordCharacters(password);
@@ -379,15 +387,17 @@ export default function AccountSignup({
         <>
           <div className="account-links">
             <button type="button" className="account-text-button" disabled={busy} onClick={() => {
-              void run(async () => {
-                await auth.resendEmailCode();
+              runVerification('Resending verification code…', () => auth.resendEmailCode(), () => {
                 setCode('');
                 setNotice('Verification code resent.');
                 codeInput.current?.focus();
               }, 'We couldn’t resend the verification code. Please try again.');
             }}>{t('Resend code')}</button>
             <button type="button" className="account-text-button" disabled={busy} onClick={() => {
+              abandonSignup?.();
               clearFeedback();
+              setAcceptedTermsVersion(undefined);
+              if (getSignupTerms) setTermsVersion(undefined);
               setCode('');
               setNotice('');
               setStep('email');
