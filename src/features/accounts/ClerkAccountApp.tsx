@@ -75,8 +75,9 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
   }
 
   const updatePassword = useReverification(async (reverification, attempt: PasswordUpdateAttempt) => {
+    // Clerk has already saved the password. Navigation can abort the form before this callback runs.
+    if (reverification?.passwordReset) return { id: userId };
     const user = activePasswordChangeUser(attempt);
-    if (reverification?.passwordReset) return user;
     return user.updatePassword({
       currentPassword: attempt.currentPassword, newPassword: attempt.newPassword, signOutOfOtherSessions: true,
     });
@@ -166,7 +167,7 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
         if (result?.id !== userId) throw new Error('Password change is incomplete.');
         return 'changed';
       } catch (error) {
-        if (options.signal.aborted || isReverificationCancelledError(error)) return 'cancelled';
+        if (error === options.signal.reason || isReverificationCancelledError(error)) return 'cancelled';
         checkClerkError({ error }, 'changePassword');
         throw error;
       } finally {

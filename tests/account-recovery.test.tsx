@@ -11,6 +11,8 @@ Object.assign(HTMLDialogElement.prototype, {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  window.localStorage?.removeItem('riichiman.language');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -161,6 +163,62 @@ it.each(['signOut', 'guest'] as const)('retries sign-out and completes recovery 
   expect(screen.getByText('Password updated. You’re signed in.')).toBeVisible();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByRole('button', { name: 'Remove 1 Man from concealed hand' })).toBeVisible();
+});
+
+it.each(['signOut', 'guest'] as const)('reports sign-out without opening recovery after departure when %s arrives first', async (readyFirst) => {
+  let becomeGuest!: () => void;
+  let finishSignOut!: () => void;
+  const signOut = vi.fn(async (updateSession: () => void) => {
+    becomeGuest = updateSession;
+    await new Promise<void>((resolve) => { finishSignOut = resolve; });
+  });
+  const user = renderTool(true, signOut);
+  const change = await openChangePassword(user);
+  await user.click(change.getByRole('button', { name: 'Forgot password?' }));
+  const submit = screen.getByRole('button', { name: 'Sign out and continue' });
+  await user.click(submit);
+  await user.click(submit);
+  expect(signOut).toHaveBeenCalledOnce();
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  const main = screen.getByRole('main');
+  expect(main).toHaveFocus();
+  await act(async () => { (readyFirst === 'signOut' ? finishSignOut : becomeGuest)(); });
+  expect(within(main).getByRole('status')).toBeEmptyDOMElement();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: 'Account' }));
+  expect(panel.getByRole('status')).toHaveTextContent('Signing out…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await act(async () => { (readyFirst === 'signOut' ? becomeGuest : finishSignOut)(); });
+  expect(within(main).getByRole('status')).toHaveTextContent('You’re signed out.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(account).toHaveFocus();
+  expect(panel.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+});
+
+it('reports a failed recovery sign-out in Traditional Chinese and restores the settings action', async () => {
+  let failSignOut!: () => void;
+  const user = renderTool(true, async () => new Promise<void>((_, reject) => {
+    failSignOut = () => reject(new Error('Sign-out failed'));
+  }));
+  const change = await openChangePassword(user);
+  await user.click(change.getByRole('button', { name: 'Forgot password?' }));
+  await user.click(screen.getByRole('button', { name: 'Sign out and continue' }));
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  const account = screen.getByRole('button', { name: '帳號' });
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: '帳號' }));
+  expect(panel.getByRole('status')).toHaveTextContent('正在登出…');
+  await act(async () => failSignOut());
+  expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent('暫時無法登出，請再試一次。');
+  expect(account).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(panel.getByRole('button', { name: '帳號設定' })).toBeEnabled();
 });
 
 async function openRecovery(user: ReturnType<typeof userEvent.setup>) {

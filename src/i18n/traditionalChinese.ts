@@ -95,6 +95,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Save changes': '儲存變更',
   'Saving changes…': '正在儲存變更…',
   'Change password': '更改密碼',
+  'Changing password…': '正在更改密碼…',
   'Current password': '目前的密碼',
   'Update password': '更新密碼',
   'Password changed.': '密碼已更改。',

@@ -41,7 +41,10 @@ vi.mock('@clerk/react', async (importOriginal) => {
         </ClerkInstanceContext.Provider>
       );
     },
-    useAuth: () => ({ isLoaded: true, isSignedIn: clerk.signedIn, userId: clerk.signedIn ? clerk.user.id : null }),
+    useAuth: () => ({
+      isLoaded: true, isSignedIn: clerk.signedIn, userId: clerk.signedIn ? clerk.user.id : null,
+      sessionId: clerk.signedIn ? clerk.session.id : null,
+    }),
     useSignIn: () => ({}),
     useSignUp: () => ({ signUp: clerk.signUp }),
   };
@@ -55,7 +58,11 @@ Object.assign(HTMLDialogElement.prototype, {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
   clerk.signedIn = true;
+  clerk.session.id = 'session_one';
+  clerk.user.id = 'user_player';
+  clerk.session.user.id = clerk.user.id;
   clerk.signUp.requiredFields = ['email_address', 'username', 'password'];
   clerk.signUp.legalAcceptedAt = null;
   vi.unstubAllEnvs();
@@ -141,6 +148,108 @@ function needsReverification() {
     status: 403, data: [{ code: 'session_reverification_required', message: 'Reverification required' }],
   });
 }
+
+function visit(pathname: string) {
+  window.history.pushState(null, '', pathname);
+  fireEvent.popState(window);
+}
+
+it('reports a confirmed password change after departure and keeps the destination focused', async () => {
+  let confirm!: () => void;
+  clerk.user.updatePassword.mockReturnValueOnce(new Promise((resolve) => { confirm = () => resolve(clerk.user); }));
+  const { user, update } = await startChange();
+  await user.click(update);
+  visit('/yaku');
+  const main = screen.getByRole('main');
+  expect(main).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => confirm());
+  expect(within(main).getByRole('status')).toHaveTextContent('Password changed.');
+  expect(main).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('reports a rejected update on the calculator and allows a retry after departure', async () => {
+  let reject!: (reason: Error) => void;
+  clerk.user.updatePassword.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  const { user, update } = await startChange();
+  await user.click(update);
+  visit('/yaku');
+  visit('/');
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  const account = screen.getByRole('button', { name: '帳號' });
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: '帳號' }));
+  expect(panel.getByRole('status')).toHaveTextContent('正在更改密碼…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await act(async () => reject(new ClerkAPIResponseError('Password validation failed', {
+    status: 422, data: [{ code: 'form_password_validation_failed', message: 'Password validation failed' }],
+  })));
+  expect(screen.getByText('目前的密碼不正確，請再試一次。')).toHaveAttribute('role', 'status');
+  expect(screen.getByRole('button', { name: '從暗手移除一萬' })).toBeVisible();
+  expect(account).toHaveFocus();
+  expect(panel.getByRole('button', { name: '帳號設定' })).toBeEnabled();
+});
+
+it('keeps a late reverification request silent after leaving Change password', async () => {
+  let requestVerification!: () => void;
+  clerk.user.updatePassword.mockReturnValueOnce(new Promise((_, reject) => {
+    requestVerification = () => reject(needsReverification());
+  }));
+  const { user, update } = await startChange();
+  await user.click(update);
+  visit('/yaku');
+  await act(async () => requestVerification());
+  expect(clerk.__internal_openReverification).not.toHaveBeenCalled();
+  expect(within(screen.getByRole('main')).getByRole('status')).toBeEmptyDOMElement();
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  expect(screen.getByRole('button', { name: 'Account settings' })).toBeEnabled();
+});
+
+it('closes a visible Clerk prompt on departure and blocks its late continuation', async () => {
+  clerk.user.updatePassword.mockRejectedValueOnce(needsReverification());
+  const { user, update } = await startChange();
+  await user.click(update);
+  const prompt = clerk.__internal_openReverification.mock.lastCall![0];
+  visit('/yaku');
+  expect(clerk.__internal_closeReverification).toHaveBeenCalledOnce();
+  await act(async () => prompt.afterVerification({}));
+  expect(clerk.user.updatePassword).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const main = screen.getByRole('main');
+  expect(within(main).getByRole('status')).toBeEmptyDOMElement();
+  expect(main).toHaveFocus();
+});
+
+it('reports a change already saved by Clerk when the player leaves during confirmation', async () => {
+  clerk.user.updatePassword.mockRejectedValueOnce(needsReverification());
+  const { user, update } = await startChange();
+  await user.click(update);
+  const prompt = clerk.__internal_openReverification.mock.lastCall![0];
+  prompt.afterVerification({ passwordReset: { newPassword: 'example password', signOutOfOtherSessions: true } });
+  visit('/yaku');
+  await act(async () => {});
+  expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent('Password changed.');
+  expect(clerk.user.updatePassword).toHaveBeenCalledOnce();
+});
+
+it('discards a late password change after another Account takes over the session', async () => {
+  let confirm!: () => void;
+  const originalUser = { ...clerk.user };
+  clerk.user.updatePassword.mockReturnValueOnce(new Promise((resolve) => { confirm = () => resolve(originalUser); }));
+  const { user, update, rerender } = await startChange();
+  await user.click(update);
+  visit('/yaku');
+  clerk.user.id = 'user_other';
+  clerk.session.user.id = clerk.user.id;
+  clerk.session.id = 'session_two';
+  rerender(<ClerkAccountApp publishableKey="test-placeholder" />);
+  await act(async () => confirm());
+  expect(within(screen.getByRole('main')).getByRole('status')).toBeEmptyDOMElement();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
 
 it('switches Clerk reverification and RiichiMan together while keeping the hand and account draft', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);

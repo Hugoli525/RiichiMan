@@ -169,7 +169,7 @@ export default function AccountSettings({ profile, getToken, runAction, changePa
         <AccountSignOutForm busy={recoverySignOut.busy} failed={recoverySignOut.failed} submit="Sign out and continue" stretchSubmit
           onSubmit={recoverySignOut.confirm} onCancel={() => setStep('passwordFromRecovery')} />
       ) : editingPassword && changePassword ? (
-        <AccountPasswordChange changePassword={changePassword} busy={passwordChange !== 'idle'}
+        <AccountPasswordChange changePassword={changePassword} runAction={runAction} busy={passwordChange !== 'idle'}
           focusForgotPassword={step === 'passwordFromRecovery'} onForgotPassword={onRecoverySignOut && (() => {
             recoverySignOut.reset();
             setStep('confirmRecovery');
