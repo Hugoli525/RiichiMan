@@ -15,7 +15,9 @@ const guestAuth: AccountAuth = {
   status: 'guest',
   getSignupTerms: async () => fixtureParams.get('signup-terms') === 'ready' && publication === 'both'
     ? signupTerms(publishedPolicies)?.version ?? null : null,
-  signInWithPassword: unexpectedAuthRequest,
+  signInWithPassword: fixtureParams.has('pending-sign-in')
+    ? () => new Promise<void>(() => {})
+    : unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},
   async verifyEmailCode() {},
