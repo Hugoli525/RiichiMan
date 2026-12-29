@@ -4,14 +4,25 @@ import AccountDialog from './AccountDialog';
 import AccountSettings from './AccountSettings';
 import AccountSignIn, { signInError } from './AccountSignIn';
 import AccountSignOut, { signOutError } from './AccountSignOut';
-import AccountSignup, { retryFailure, setupFailure, signupError, type SignupCredentials } from './AccountSignup';
+import AccountSignup, { profileErrors, signupError, type SignupCredentials } from './AccountSignup';
 import { nicknameInitial } from './account-policy';
 import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAccountProfile } from './account-profile-draft';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
 
-const setupProgress = 'Saving your account details…';
-const checkingSignup = 'Checking sign-up…';
+const actionProgress = {
+  setup: 'Saving your account details…',
+  resumeSignup: 'Checking sign-up…',
+  signIn: 'Signing in…',
+  signOut: 'Signing out…',
+  changePassword: 'Changing password…',
+  resetPassword: 'Resetting password…',
+  saveSettings: 'Saving changes…',
+  sendCode: 'Sending verification code…',
+  resendCode: 'Resending verification code…',
+  verifyCode: 'Verifying code…',
+};
+type ActionKind = keyof typeof actionProgress;
 
 type SettingsDialog = {
   settingsSubject: string;
@@ -27,9 +38,9 @@ interface PendingAction {
 }
 
 export type RunAccountAction = (options: {
-  progress: string;
+  kind: ActionKind;
   request(expectSession: (id: string | null) => void, isCurrent: () => boolean): Promise<string | void>;
-  failure(cause: unknown): string;
+  failure?(cause: unknown): string;
   onComplete?(): void;
   onDeparted?(): string | void;
 }) => Promise<void>;
@@ -51,7 +62,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const resumeAfterSignIn = useRef(false);
   const previousSession = useRef<string | null | undefined>(undefined);
   const activeAction = useRef<PendingAction | null>(null);
-  const [progress, setProgress] = useState('');
+  const [pendingKind, setPendingKind] = useState<ActionKind>();
   const [previousPath, setPreviousPath] = useState(pathname);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -64,7 +75,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
   const signup = dialog && typeof dialog === 'object' && 'signupId' in dialog ? dialog : null;
-  const inSignupOrSetup = dialog === 'signUp' || signup?.action === 'resume' || dialog === 'setup' || progress === setupProgress;
+  const inSignupOrSetup = dialog === 'signUp' || signup?.action === 'resume' || dialog === 'setup' || pendingKind === 'setup';
   const settings = dialog && typeof dialog === 'object' && 'settingsSubject' in dialog ? dialog : null;
   const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
@@ -77,8 +88,8 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const setupNeeded = canRetrySetup || Boolean(verifiedSignupId);
 
   useLayoutEffect(() => {
-    if (!open && progress === checkingSignup && activeAction.current) activeAction.current.departed = true;
-  }, [open, progress]);
+    if (!open && pendingKind === 'resumeSignup' && activeAction.current) activeAction.current.departed = true;
+  }, [open, pendingKind]);
 
   useLayoutEffect(() => {
     if (signup?.action === 'leave' && signup.signupId !== verifiedSignupId) setDialog(null);
@@ -118,7 +129,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     const signedOut = session === null && expected;
     if (!expected && !(previous === null && resumeAfterSignIn.current)) {
       activeAction.current = null;
-      setProgress('');
+      setPendingKind(undefined);
       if (session !== null) {
         setSavedProfile(null);
         setProfileLookup(null);
@@ -207,11 +218,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     dismissDialog();
   }
 
-  const runAction: RunAccountAction = async ({ request, progress, failure, onComplete, onDeparted }) => {
+  const runAction: RunAccountAction = async ({ request, kind, failure, onComplete, onDeparted }) => {
     if (activeAction.current) return;
     const action: PendingAction = { departed: false };
     activeAction.current = action;
-    setProgress(progress);
+    setPendingKind(kind);
     const isCurrent = () => activeAction.current === action;
     let message: string | void;
     try {
@@ -222,9 +233,10 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     } catch (cause) {
       if (!isCurrent()) return;
       activeAction.current = null;
-      setProgress('');
+      setPendingKind(undefined);
       if (!action.departed) throw cause;
-      const error = failure(cause);
+      // Verification and resume checks settle silently after departure.
+      const error = failure?.(cause);
       if (error) onNotice(error);
       return;
     }
@@ -235,7 +247,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     }
     if (!isCurrent()) return;
     activeAction.current = null;
-    setProgress('');
+    setPendingKind(undefined);
     if (action.departed && onDeparted) message = onDeparted();
     if (message) onNotice(message);
     if (!action.departed) onComplete?.();
@@ -246,17 +258,16 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     if (!id) return;
     let resumable = false;
     void runAction({
-      progress: checkingSignup,
+      kind: 'resumeSignup',
       request: async () => { resumable = await auth.recheckSignup?.(id) ?? true; },
-      failure: () => '',
       onComplete: () => { if (resumable) showDialog({ signupId: id, action: 'resume' }); },
     });
   }
 
   function saveSetup(nickname: string, credentials?: SignupCredentials) {
-    let profileError = credentials ? setupFailure : retryFailure;
+    let profileError: keyof typeof profileErrors | undefined = credentials ? 'setupFailed' : 'retryFailed';
     return runAction({
-      progress: setupProgress,
+      kind: 'setup',
       request: async (expectSession, isCurrent) => {
         const session = credentials
           ? await auth.finishSignup(credentials.username, credentials.password, expectSession, credentials.signupId)
@@ -276,13 +287,13 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           setSavedProfile({ profile: nextProfile, subject: accountSubject });
           setPendingProfile(null);
           clearProfileDraft(accountSubject);
-          profileError = '';
+          profileError = undefined;
         } catch {
           // Wait for the expected session even when profile saving fails.
         }
       },
       failure: signupError,
-      onDeparted: () => profileError || 'Your account is ready.',
+      onDeparted: () => profileError ? profileErrors[profileError] : 'Your account is ready.',
       onComplete: () => {
         if (profileError) throw new Error(profileError);
         onNotice('Your account is ready.');
@@ -302,7 +313,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     if (settings && recoveryProfile) setDialog({ ...settings, recoverySignOut: recoveryProfile });
     try {
       await runAction({
-        progress: 'Signing out…',
+        kind: 'signOut',
         request: async (expectSession) => {
           expectSession(null);
           await auth.signOut();
@@ -363,11 +374,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       </button>
       {setupNeeded && <span hidden id={setupDescriptionId}>{t('Account setup is incomplete.')}</span>}
       <section id={panelId} className="account-panel" aria-label={t('Account')} tabIndex={-1} hidden={!open}>
-        {progress && <div className="account-panel-content account-guest">
+        {pendingKind && <div className="account-panel-content account-guest">
           <h2>{t('Account')}</h2>
-          <p role="status">{t(progress)}</p>
+          <p role="status">{t(actionProgress[pendingKind])}</p>
         </div>}
-        {!progress && verifiedSignupId && (
+        {!pendingKind && verifiedSignupId && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             <p>{t('Your email is verified. Finish setting up your account, or continue using the tools as a Guest.')}</p>
@@ -380,7 +391,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             <button className="account-secondary" type="button" onClick={() => showDialog('signIn')}>{t('Sign in')}</button>
           </div>
         )}
-        {!progress && status === 'guest' && !verifiedSignupId && (
+        {!pendingKind && status === 'guest' && !verifiedSignupId && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             {expired ? <p className="account-notice">{t('Your session ended. Sign in again when you’re ready.')}</p>
@@ -391,11 +402,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             </button>
           </div>
         )}
-        {!progress && status === 'loading' && <div className="account-panel-content account-guest">
+        {!pendingKind && status === 'loading' && <div className="account-panel-content account-guest">
           <h2>{t('Account')}</h2>
           <p role="status">{t('Loading Account…')}</p>
         </div>}
-        {!progress && status === 'signedIn' && (
+        {!pendingKind && status === 'signedIn' && (
           <>
             {profile ? (
               <div className="account-panel-content">
@@ -462,7 +473,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             await auth.signInWithPassword(identifier, password, expectSession);
             return 'You’re signed in.';
           },
-          progress: 'Signing in…',
+          kind: 'signIn',
           failure: signInError,
           onComplete: finishSignIn,
         })}

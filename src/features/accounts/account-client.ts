@@ -24,10 +24,10 @@ export interface AccountAuth {
   recheckSignup?(id: string): Promise<boolean>;
   leaveSignup?(id: string): void;
   beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
-  verifyEmailCode(code: string): Promise<string | void>;
+  verifyEmailCode(code: string): Promise<string>;
   resendEmailCode(): Promise<void>;
   finishSignup(username: string, password: string, expectSession: (sessionId: string) => void,
-    signupId?: string): Promise<{ subject: string; token: string | null }>;
+    signupId: string): Promise<{ subject: string; token: string | null }>;
   getToken(): Promise<string | null>;
 }
 

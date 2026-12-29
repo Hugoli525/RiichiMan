@@ -68,10 +68,6 @@ export default function AccountRecovery({ createRecovery, initialEmail, onBack, 
     }
   }
 
-  function runVerification(progress: string, request: () => Promise<void>, onComplete: () => void, fallback: string) {
-    void run(() => runAction({ progress, request, onComplete, failure: () => '' }), fallback);
-  }
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPasswordRevealed(false);
@@ -80,15 +76,22 @@ export default function AccountRecovery({ createRecovery, initialEmail, onBack, 
     if (step === 'email') {
       const address = email.trim();
       if (!address || !input.validity.valid) return showFieldError('Enter a valid email address.');
-      runVerification('Sending verification code…', () => recovery.requestCode(address), () => {
-        setEmail(address);
-        setStep('code');
-      }, 'We couldn’t request a recovery code. Please try again.');
+      void run(() => runAction({
+        kind: 'sendCode',
+        request: () => recovery.requestCode(address),
+        onComplete: () => {
+          setEmail(address);
+          setStep('code');
+        },
+      }), 'We couldn’t request a recovery code. Please try again.');
     } else if (step === 'code') {
       const code = input.value.trim();
       if (!/^[0-9]{6}$/.test(code)) return showFieldError(verificationError);
-      runVerification('Verifying code…', () => recovery.verifyCode(code),
-        () => setStep('password'), 'We couldn’t verify this code. Please try again.');
+      void run(() => runAction({
+        kind: 'verifyCode',
+        request: () => recovery.verifyCode(code),
+        onComplete: () => setStep('password'),
+      }), 'We couldn’t verify this code. Please try again.');
     } else {
       const password = input.value;
       const submittedPasswordCount = countPasswordCharacters(password);
@@ -96,7 +99,7 @@ export default function AccountRecovery({ createRecovery, initialEmail, onBack, 
       if (submittedPasswordCount < passwordMinimum) return showFieldError(passwordMinimumMessage);
       const fallback = 'We couldn’t finish resetting your password. Please try again.';
       void run(() => runAction({
-        progress: 'Resetting password…',
+        kind: 'resetPassword',
         request: async (expectSession) => {
           await recovery.finish(password, expectSession);
           return 'Password updated. You’re signed in.';
@@ -108,13 +111,17 @@ export default function AccountRecovery({ createRecovery, initialEmail, onBack, 
   }
 
   function resend() {
-    runVerification('Resending verification code…', () => recovery.resendCode(), () => {
-      setNotice('If the address belongs to an account, we’ll send another code.');
-      if (field.current) {
-        field.current.value = '';
-        field.current.focus();
-      }
-    }, 'We couldn’t request a recovery code. Please try again.');
+    void run(() => runAction({
+      kind: 'resendCode',
+      request: () => recovery.resendCode(),
+      onComplete: () => {
+        setNotice('If the address belongs to an account, we’ll send another code.');
+        if (field.current) {
+          field.current.value = '';
+          field.current.focus();
+        }
+      },
+    }), 'We couldn’t request a recovery code. Please try again.');
   }
 
   const description = step === 'email' ? t('Enter the verified email address for your account.')

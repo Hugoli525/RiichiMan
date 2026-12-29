@@ -4,6 +4,7 @@ import { ClerkAPIResponseError } from '@clerk/react/errors';
 import { afterEach, expect, it, vi } from 'vitest';
 import ClerkAccountApp from '../src/features/accounts/ClerkAccountApp';
 import { policyFixtures } from './site-policy-fixtures';
+import { visit } from './account-helpers';
 
 type Reset = { newPassword: string; signOutOfOtherSessions: boolean };
 type ClerkLocalization = React.ComponentProps<typeof import('@clerk/react').ClerkProvider>['localization'];
@@ -96,10 +97,11 @@ afterEach(() => {
   clerk.signUp.requiredFields = ['email_address', 'username', 'password'];
   clerk.signUp.legalAcceptedAt = null;
   vi.unstubAllEnvs();
-  window.localStorage?.removeItem('riichiman.language');
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.localStorage?.removeItem('riichiman.language');
+  window.localStorage?.removeItem('riichiman:signup');
 });
 
 async function startSignup(ready: boolean) {
@@ -130,8 +132,13 @@ function browserStorage() {
   });
 }
 
-async function verifySignup(terms = false) {
+async function verifySignup(terms = false, readOnlyStorage = false) {
   browserStorage();
+  if (readOnlyStorage) {
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+  }
   const { user, page, signup, send } = await startSignup(terms);
   if (terms) await user.click(await signup.findByRole('checkbox'));
   clerk.signUp.verifications.verifyEmailCode.mockImplementationOnce(async () => {
@@ -144,6 +151,23 @@ async function verifySignup(terms = false) {
   await screen.findByRole('dialog', { name: 'Set up your account' });
   return { user, page };
 }
+
+it('resumes verified setup on the current page when browser storage is full and honors leaving', async () => {
+  const { user, page } = await verifySignup(false, true);
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Finish account setup' }));
+  expect(await screen.findByRole('dialog', { name: 'Set up your account' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Continue as Guest' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Continue as Guest' }));
+  expect(account).toHaveAttribute('data-setup-needed', 'false');
+  page.unmount();
+  render(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('data-setup-needed', 'false');
+});
 
 it('offers verified setup with empty fields after reloading the same browser', async () => {
   const { user, page } = await verifySignup();
@@ -260,8 +284,7 @@ it('offers a late verification after leaving without reopening the dialog', asyn
   await user.click(send);
   await user.type(await signup.findByLabelText('Verification code'), '123456');
   await user.click(signup.getByRole('button', { name: 'Verify code' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   await act(async () => {
     clerk.signUp.verifications.emailAddress.status = 'verified';
     verify({ error: null });
@@ -688,11 +711,6 @@ function needsReverification() {
   return new ClerkAPIResponseError('Reverification required', {
     status: 403, data: [{ code: 'session_reverification_required', message: 'Reverification required' }],
   });
-}
-
-function visit(pathname: string) {
-  window.history.pushState(null, '', pathname);
-  fireEvent.popState(window);
 }
 
 it('reports a confirmed password change after departure and keeps the destination focused', async () => {

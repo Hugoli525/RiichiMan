@@ -77,7 +77,7 @@ export default function AccountPasswordChange({ changePassword, runAction, busy,
     try {
       let changed = false;
       await runAction({
-        progress: 'Changing password…',
+        kind: 'changePassword',
         request: async () => {
           const result = await changePassword(currentPassword, newPassword, {
             signal: attempt.signal,

@@ -132,7 +132,7 @@ export default function AccountSettings({ profile, getToken, runAction, changePa
       : 'We couldn’t save your Nickname right now. Please try again later.';
     let result: SaveResult;
     await runAction({
-      progress: 'Saving changes…',
+      kind: 'saveSettings',
       failure: () => failure,
       request: async (_, isCurrent) => {
         const token = await getToken();
