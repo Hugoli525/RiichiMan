@@ -57,6 +57,7 @@ function createPasswordRecovery(clerk: ReturnType<typeof useClerk>,
   // Clerk's legacy resource can change in place. Keep the ID from this dialog's code request.
   let attempt: typeof recovery.signIn | null = null;
   let attemptId: string | undefined;
+  let sessionId: string | null = null;
   function matches(current: typeof attempt) {
     return current && attemptId && current.id === attemptId && clerk.client?.signIn.id === attemptId;
   }
@@ -64,6 +65,7 @@ function createPasswordRecovery(clerk: ReturnType<typeof useClerk>,
   return {
     async requestCode(email) {
       attempt = null;
+      sessionId = null;
       const previousId = clerk.client?.signIn.id;
       try {
         const created = await recovery.signIn.create({ identifier: email, strategy: recoveryStrategy });
@@ -98,19 +100,26 @@ function createPasswordRecovery(clerk: ReturnType<typeof useClerk>,
       }
     },
     async finish(password, expectSession) {
-      if (!attempt || !matches(attempt)) throw new Error('Recovery unavailable.');
-      try {
-        if (attempt.status === 'needs_new_password') attempt = await attempt.resetPassword({ password });
-      } catch (error) {
-        checkClerkError({ error }, 'recoveryPassword');
-      }
-      if (attempt.status !== 'complete' || !attempt.createdSessionId || !matches(attempt)) {
-        throw new Error('Password reset is incomplete.');
-      }
-      expectSession(attempt.createdSessionId);
-      try {
-        await recovery.setActive({ session: attempt.createdSessionId });
+      if (!sessionId) {
+        if (!attempt || !matches(attempt) || attempt.status !== 'needs_new_password') {
+          throw new Error('Recovery unavailable.');
+        }
+        try {
+          attempt = await attempt.resetPassword({ password });
+        } catch (error) {
+          checkClerkError({ error }, 'recoveryPassword');
+        }
+        // Clerk clears the client's sign-in on completion. Keep the returned session for activation retries.
+        if (attempt.id !== attemptId || attempt.status !== 'complete' || !attempt.createdSessionId) {
+          throw new Error('Password reset is incomplete.');
+        }
+        sessionId = attempt.createdSessionId;
         attempt = null;
+      }
+      expectSession(sessionId);
+      try {
+        await recovery.setActive({ session: sessionId });
+        sessionId = null;
       } catch {
         throw new Error('activationFailed');
       }

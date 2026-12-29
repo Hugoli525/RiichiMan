@@ -346,10 +346,13 @@ it('keeps a late verification from replacing a new recovery attempt for the same
   expect(screen.getByLabelText('New password')).toHaveFocus();
 });
 
-it('retries only session activation after Clerk saves the password', async () => {
+it('retries only session activation after Clerk saves the password and clears the sign-in', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ nickname: 'East Wind', username: 'east_wind' }));
   const id = 'sia_reset';
-  const resetPassword = vi.fn().mockResolvedValue({ id, status: 'complete', createdSessionId: 'session_one' });
+  const resetPassword = vi.fn(async () => {
+    clerk.recovery.signIn.id = '';
+    return { id, status: 'complete', createdSessionId: 'session_one' };
+  });
   const attemptFirstFactor = vi.fn().mockResolvedValue({ id, status: 'needs_new_password', resetPassword });
   clerk.recovery.signIn.create.mockImplementation(async () => {
     clerk.recovery.signIn.id = id;
@@ -369,6 +372,8 @@ it('retries only session activation after Clerk saves the password', async () =>
   await user.click(submit);
   expect(resetPassword).toHaveBeenCalledOnce();
   expect(clerk.recovery.setActive).toHaveBeenCalledTimes(2);
+  expect(clerk.recovery.setActive).toHaveBeenNthCalledWith(1, { session: 'session_one' });
+  expect(clerk.recovery.setActive).toHaveBeenNthCalledWith(2, { session: 'session_one' });
   expect(submit).toBeDisabled();
   clerk.signedIn = true;
   app.rerender(<ClerkAccountApp publishableKey="test-placeholder" />);
