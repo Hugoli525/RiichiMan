@@ -17,9 +17,15 @@ const clerk = vi.hoisted(() => ({
   signedIn: true,
   signUp: {
     id: 'sua_test', requiredFields: ['email_address', 'username', 'password'],
+    status: 'missing_requirements',
+    missingFields: ['username', 'password'],
     legalAcceptedAt: null as number | null,
     reset: vi.fn().mockResolvedValue({ error: null }), create: vi.fn().mockResolvedValue({ error: null }),
-    verifications: { sendEmailCode: vi.fn().mockResolvedValue({ error: null }) },
+    verifications: {
+      emailAddress: { status: 'unverified' },
+      sendEmailCode: vi.fn().mockResolvedValue({ error: null }),
+      verifyEmailCode: vi.fn(),
+    },
   },
   session: { id: 'session_one', user: { id: 'user_player' }, getToken: vi.fn().mockResolvedValue('account-session') },
   user: { id: 'user_player', updatePassword: vi.fn() },
@@ -47,6 +53,7 @@ vi.mock('@clerk/react', async (importOriginal) => {
     }),
     useSignIn: () => ({}),
     useSignUp: () => ({ signUp: clerk.signUp }),
+    useClerk: () => ({ ...clerk, client: { signUp: clerk.signUp } }),
   };
 });
 
@@ -63,6 +70,9 @@ afterEach(() => {
   clerk.session.id = 'session_one';
   clerk.user.id = 'user_player';
   clerk.session.user.id = clerk.user.id;
+  clerk.signUp.verifications.emailAddress.status = 'unverified';
+  clerk.signUp.verifications.sendEmailCode.mockReset().mockResolvedValue({ error: null });
+  clerk.signUp.verifications.verifyEmailCode.mockReset();
   clerk.signUp.requiredFields = ['email_address', 'username', 'password'];
   clerk.signUp.legalAcceptedAt = null;
   vi.unstubAllEnvs();
@@ -76,6 +86,12 @@ async function startSignup(ready: boolean) {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   vi.stubEnv('VITE_SIGNUP_TERMS_READY', String(ready));
   clerk.signedIn = false;
+  clerk.signUp.id = '';
+  let count = 0;
+  clerk.signUp.create.mockImplementation(async () => {
+    clerk.signUp.id = ++count === 1 ? 'sua_test' : 'sua_test_' + count;
+    return { error: null };
+  });
   const user = userEvent.setup();
   render(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
   await user.click(screen.getByRole('button', { name: 'Account' }));
@@ -84,6 +100,45 @@ async function startSignup(ready: boolean) {
   await user.type(signup.getByRole('textbox', { name: 'Email address' }), 'guest@example.com');
   return { user, signup, send: signup.getByRole('button', { name: 'Send code' }) };
 }
+
+it('requires a new agreement and receipt when changing back to the same email', async () => {
+  const receipts: string[] = [];
+  vi.stubGlobal('fetch', async (_input: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return Response.json({ termsVersion: 'terms-fixture-2' });
+    receipts.push(JSON.parse(String(init.body)).signupId);
+    return new Response(null, { status: 204 });
+  });
+  clerk.signUp.requiredFields.push('legal_accepted');
+  clerk.signUp.legalAcceptedAt = Date.now();
+  const { user, signup, send } = await startSignup(true);
+  await user.click(await signup.findByRole('checkbox'));
+  await user.click(send);
+  await user.click(await signup.findByRole('button', { name: 'Change email' }));
+  const agreement = await signup.findByRole('checkbox');
+  expect(agreement).not.toBeChecked();
+  await user.click(agreement);
+  await user.click(signup.getByRole('button', { name: 'Send code' }));
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+  expect(receipts).toEqual(['sua_test', 'sua_test_2']);
+});
+
+it('retries a lost Terms receipt on the same attempt while the sign-up stays open', async () => {
+  const receipts: string[] = [];
+  vi.stubGlobal('fetch', async (_input: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return Response.json({ termsVersion: 'terms-fixture-2' });
+    receipts.push(JSON.parse(String(init.body)).signupId);
+    return new Response(null, { status: receipts.length === 1 ? 503 : 204 });
+  });
+  clerk.signUp.requiredFields.push('legal_accepted');
+  clerk.signUp.legalAcceptedAt = Date.now();
+  const { user, signup, send } = await startSignup(true);
+  await user.click(await signup.findByRole('checkbox'));
+  await user.click(send);
+  expect(await signup.findByRole('alert')).toBeVisible();
+  await user.click(send);
+  expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
+  expect(receipts).toEqual(['sua_test', 'sua_test']);
+});
 
 it('stops an open legacy form before sending the email when native consent turns on', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ termsVersion: null }))
@@ -105,6 +160,74 @@ it('uses the legacy Clerk flow without a readiness request when the build is off
   expect(clerk.signUp.create).toHaveBeenCalledWith({ emailAddress: 'guest@example.com' });
 });
 
+it('requests a fresh code on restarting the same email after dismissal', async () => {
+  const { user, signup, send } = await startSignup(false);
+  const codes = new Map<string, string>();
+  clerk.signUp.verifications.sendEmailCode.mockImplementation(async () => {
+    codes.set(clerk.signUp.id, codes.size === 0 ? '123456' : '789012');
+    return { error: null };
+  });
+  clerk.signUp.verifications.verifyEmailCode.mockImplementation(async ({ code }) => {
+    if (code !== codes.get(clerk.signUp.id)) {
+      return { error: new ClerkAPIResponseError('Incorrect code', {
+        status: 400, data: [{ code: 'form_code_incorrect', message: 'Incorrect code' }],
+      }) };
+    }
+    clerk.signUp.verifications.emailAddress.status = 'verified';
+    return { error: null };
+  });
+  await user.click(send);
+  await user.click(await signup.findByRole('button', { name: 'Close' }));
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const email = screen.getByLabelText('Email address');
+  expect(email).toHaveValue('');
+  await user.type(email, 'guest@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  const input = await screen.findByLabelText('Verification code');
+  await user.type(input, '123456');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  await user.clear(input);
+  await user.type(input, '789012');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  expect(await screen.findByRole('dialog', { name: 'Set up your account' })).toBeVisible();
+});
+
+it('stops a fresh sign-up if Clerk returns the previous attempt again', async () => {
+  const { user, signup, send } = await startSignup(false);
+  await user.click(send);
+  await user.click(await signup.findByRole('button', { name: 'Change email' }));
+  clerk.signUp.create.mockResolvedValueOnce({ error: null });
+  await user.click(signup.getByRole('button', { name: 'Send code' }));
+  expect(await signup.findByRole('alert')).toBeVisible();
+  expect(clerk.signUp.verifications.sendEmailCode).toHaveBeenCalledOnce();
+});
+
+it('keeps a replaced sign-up out of account setup even if Clerk reports a verified email', async () => {
+  const { user, signup, send } = await startSignup(false);
+  await user.click(send);
+  await user.type(await signup.findByLabelText('Verification code'), '123456');
+  clerk.signUp.verifications.verifyEmailCode.mockImplementationOnce(async () => {
+    clerk.signUp.id = 'sua_replacement';
+    clerk.signUp.verifications.emailAddress.status = 'verified';
+    return { error: null };
+  });
+  await user.click(signup.getByRole('button', { name: 'Verify code' }));
+  expect(await signup.findByRole('alert')).toBeVisible();
+  expect(signup.queryByLabelText('Username')).toBeNull();
+});
+
+it('does not submit the original code against a different sign-up', async () => {
+  const { user, signup, send } = await startSignup(false);
+  await user.click(send);
+  await user.type(await signup.findByLabelText('Verification code'), '123456');
+  clerk.signUp.id = 'sua_replacement';
+  await user.click(signup.getByRole('button', { name: 'Verify code' }));
+  expect(await signup.findByRole('alert')).toBeVisible();
+  expect(clerk.signUp.verifications.verifyEmailCode).not.toHaveBeenCalled();
+});
+
 it('requires native Clerk agreement and saves the matching version before sending a code', async () => {
   const fetch = vi.fn(async (_input: string, init?: RequestInit) => init?.method === 'POST'
     ? new Response(null, { status: 204 }) : Response.json({ termsVersion: 'terms-fixture-2' }));
@@ -124,7 +247,7 @@ it('requires native Clerk agreement and saves the matching version before sendin
   expect(await screen.findByRole('dialog', { name: 'Check your email' })).toBeVisible();
   expect(clerk.signUp.create).toHaveBeenLastCalledWith({ emailAddress: 'guest@example.com', legalAccepted: true });
   expect(fetch).toHaveBeenCalledWith('/api/account/signup-terms', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ signupId: 'sua_test', termsVersion: 'terms-fixture-2' }),
+    method: 'POST', body: JSON.stringify({ signupId: 'sua_test_2', termsVersion: 'terms-fixture-2' }),
   }));
 });
 

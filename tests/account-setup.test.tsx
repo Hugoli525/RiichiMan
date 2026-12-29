@@ -32,6 +32,99 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+it('blocks a replacement sign-up after leaving a pending code request and settles silently', async () => {
+  const sending = deferred<void>();
+  const auth: AccountAuth = {
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(),
+    beginSignup: () => sending.promise, verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    finishSignup: vi.fn(), getToken: vi.fn(),
+  };
+  const user = userEvent.setup();
+  render(<App accountAuth={auth} />);
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  await user.type(screen.getByLabelText('Email address'), 'east@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: 'Account' }));
+  expect(panel.getByRole('status')).toHaveTextContent('Sending verification code…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await user.click(account);
+  await act(async () => sending.resolve());
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('We couldn’t send a verification code. Please try again.')).toBeNull();
+  await user.click(account);
+  await user.click(panel.getByRole('button', { name: 'Create an account' }));
+  expect(screen.getByLabelText('Email address')).toHaveValue('');
+});
+
+it('keeps a late verification failure silent and shows localized progress while it settles', async () => {
+  const checking = deferred<void>();
+  const auth: AccountAuth = {
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
+    async verifyEmailCode() {
+      await checking.promise;
+      throw new Error('verificationInvalid');
+    },
+    resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
+  };
+  const user = userEvent.setup();
+  render(<App accountAuth={auth} />);
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  await user.type(screen.getByLabelText('Email address'), 'east@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  await user.type(screen.getByLabelText('Verification code'), '123456');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  await user.click(screen.getByRole('button', { name: '帳號' }));
+  const panel = within(screen.getByRole('region', { name: '帳號' }));
+  expect(panel.getByRole('status')).toHaveTextContent('正在驗證代碼…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await act(async () => checking.resolve());
+  expect(panel.getByRole('button', { name: '建立帳號' })).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('keeps the open verification form across an inbox visit and leaves a pending resend silently', async () => {
+  const resending = deferred<void>();
+  const auth: AccountAuth = {
+    status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
+    verifyEmailCode: vi.fn(), resendEmailCode: () => resending.promise, finishSignup: vi.fn(), getToken: vi.fn(),
+  };
+  const user = userEvent.setup();
+  render(<App accountAuth={auth} />);
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  await user.type(screen.getByLabelText('Email address'), 'east@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  await user.type(screen.getByLabelText('Verification code'), '123456');
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  expect(screen.getByLabelText('Verification code')).toHaveValue('123456');
+  await user.click(screen.getByRole('button', { name: 'Resend code' }));
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: 'Account' }));
+  expect(panel.getByRole('status')).toHaveTextContent('Resending verification code…');
+  await user.click(account);
+  await act(async () => resending.resolve());
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('Verification code resent.')).toBeNull();
+});
+
 async function submitSignup(initialView: ReturnType<typeof render>) {
   const user = userEvent.setup();
   fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
