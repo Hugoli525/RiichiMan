@@ -49,7 +49,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const previousSession = useRef<string | null | undefined>(undefined);
   const activeAction = useRef<PendingAction | null>(null);
   const [progress, setProgress] = useState('');
-  const previousPath = useRef(pathname);
+  const [previousPath, setPreviousPath] = useState(pathname);
   const intentionalSignOut = useRef(false);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -71,16 +71,19 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const canRetrySetup = status === 'signedIn' && !profile &&
     (profileStatus === 'missing' || (profileStatus === 'unavailable' && Boolean(draft)));
 
+  // Unmount the modal in the navigation commit so it cannot block focus on the new tool.
+  if (previousPath !== pathname) {
+    setPreviousPath(pathname);
+    setOpen(false);
+    setDialog(null);
+  }
+
   useLayoutEffect(() => {
-    if (previousPath.current === pathname) return;
-    previousPath.current = pathname;
     // A later return to this route cannot restore the original dialog.
     if (activeAction.current) activeAction.current.departed = true;
     resumeAfterSignIn.current = false;
     returnFocus.current = false;
     returnToSignOut.current = false;
-    setOpen(false);
-    setDialog(null);
   }, [pathname]);
 
   useEffect(() => {

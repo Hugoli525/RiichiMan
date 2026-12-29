@@ -21,6 +21,35 @@ test('keeps the Account and Language panels open when clicking inside them', asy
   await expect(language).toBeFocused();
 });
 
+test('focuses each destination when navigating history during sign-in', async ({ page }) => {
+  await page.goto('/tests/browser/accounts.html?pending-sign-in');
+  await page.getByRole('link', { name: 'Scoring Tables', exact: true }).first().click();
+  const main = page.getByRole('main');
+  await expect(main).toBeFocused();
+
+  const account = page.getByRole('button', { name: 'Account', exact: true });
+  await account.click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sign in' });
+  await dialog.getByLabel('Username or email').fill('fixture_player');
+  await dialog.getByLabel('Password', { exact: true }).fill('demo-password');
+  const submit = dialog.getByRole('button', { name: 'Sign in', exact: true });
+  await submit.click();
+  await expect(submit).toBeDisabled();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(dialog).toBeHidden();
+  await expect(main).toBeFocused();
+
+  await account.click();
+  await expect(page.getByRole('region', { name: 'Account' }).getByRole('status')).toHaveText('Signing in…');
+  await page.goForward();
+  await expect(page).toHaveURL(/scoring-tables$/);
+  await expect(account).toHaveAttribute('aria-expanded', 'false');
+  await expect(main).toBeFocused();
+});
+
 test('returns to Change password and stays signed in when cancelling password reset', async ({ page }) => {
   const username = 'fixture_player';
   await page.goto('/tests/browser/accounts.html?account=signed-in');
