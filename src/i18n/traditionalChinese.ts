@@ -93,6 +93,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Use 4–32 English letters, digits, hyphens, or underscores for your Username.': '使用者名稱請使用 4 至 32 個英文字母、數字、連字號或底線。',
   'Account settings': '帳號設定',
   'Save changes': '儲存變更',
+  'Saving changes…': '正在儲存變更…',
   'Change password': '更改密碼',
   'Current password': '目前的密碼',
   'Update password': '更新密碼',

@@ -382,7 +382,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         )}
       </section>
       {settingsProfile && settings && (
-        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken}
+        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken} runAction={runAction}
           changePassword={auth.changePassword} onDismiss={dismissDialog}
           onRecoverySignOut={canRecoverPassword ? () => signOutForRecovery(settings, settingsProfile) : undefined}
           onProfileSaved={(nextProfile) => {
