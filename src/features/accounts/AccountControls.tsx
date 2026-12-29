@@ -13,7 +13,7 @@ const setupProgress = 'Saving your account details…';
 
 type SettingsDialog = {
   settingsSubject: string;
-  recoverySignOut?: { profile: AccountProfile; status: 'pending' | 'complete' };
+  recoverySignOut?: AccountProfile;
 };
 type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog;
 
@@ -50,7 +50,6 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const activeAction = useRef<PendingAction | null>(null);
   const [progress, setProgress] = useState('');
   const [previousPath, setPreviousPath] = useState(pathname);
-  const intentionalSignOut = useRef(false);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const setupDescriptionId = useId();
@@ -65,7 +64,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const settings = dialog && typeof dialog === 'object' ? dialog : null;
   const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
-  const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut?.profile;
+  const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut;
   const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
   const canRetrySetup = status === 'signedIn' && !profile &&
@@ -102,16 +101,15 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     if (previous === undefined) return;
     const action = activeAction.current;
     const expected = action?.expectedSession === session;
-    const signedOut = session === null && (expected || intentionalSignOut.current);
+    const signedOut = session === null && expected;
     const recovering = previous === null && (resumeAfterSignIn.current || dialog === 'passwordReset');
-    if (!expected && !signedOut && !recovering) {
+    if (!expected && !recovering) {
       activeAction.current = null;
       setProgress('');
       if (session !== null) {
         setSavedProfile(null);
         setProfileLookup(null);
       }
-      intentionalSignOut.current = false;
       resumeAfterSignIn.current = false;
       returnToSignOut.current = false;
       if (open) trigger.current?.focus({ preventScroll: true });
@@ -126,7 +124,6 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         setExpired(true);
         onNotice(onCalculator ? 'Your session ended. You can keep using the calculator.' : 'Your session ended. You can keep using this tool.');
       }
-      intentionalSignOut.current = false;
     } else setExpired(false);
     action?.sessionChanged?.();
   }, [session, subject, savedProfile, dialog, open, onCalculator, onNotice]);
@@ -135,16 +132,13 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     setDialog((current) => {
       if (status !== 'signedIn' && current === 'setup') return null;
       if (current && typeof current === 'object') {
-        if (current.recoverySignOut && status !== 'signedIn') {
-          // Clerk can report Guest before or after signOut resolves. Keep the confirmation mounted until both happen.
-          if (status === 'guest' && current.recoverySignOut.status === 'complete' && canRecoverPassword) return 'passwordReset';
-          return current;
-        }
+        // Keep the confirmation mounted if Clerk reports Guest before sign-out finishes.
+        if (current.recoverySignOut && status !== 'signedIn') return current;
         if (status !== 'signedIn' || current.settingsSubject !== subject) return null;
       }
       return current;
     });
-  }, [status, subject, recoverySignOut, canRecoverPassword]);
+  }, [status, subject, recoverySignOut]);
 
   useEffect(() => {
     if (status !== 'signedIn' || !subject || profile || inSignupOrSetup) return;
@@ -274,24 +268,30 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     setOpen(true);
   }
 
-  async function signOut() {
-    intentionalSignOut.current = true;
+  async function signOut(recoveryProfile?: AccountProfile) {
+    if (settings && recoveryProfile) setDialog({ ...settings, recoverySignOut: recoveryProfile });
     try {
-      await auth.signOut();
+      await runAction({
+        progress: 'Signing out…',
+        request: async (expectSession) => {
+          expectSession(null);
+          await auth.signOut();
+        },
+        failure: () => signOutError,
+        onDeparted: () => 'You’re signed out.',
+        onComplete: () => {
+          setExpired(false);
+          if (recoveryProfile) {
+            showDialog('passwordReset');
+          } else {
+            onNotice('You’re signed out.');
+            dismissDialog();
+            setOpen(true);
+          }
+        },
+      });
     } catch (error) {
-      intentionalSignOut.current = false;
-      throw error;
-    }
-  }
-
-  async function signOutForRecovery(settings: SettingsDialog, profile: AccountProfile) {
-    const pending: SettingsDialog = { ...settings, recoverySignOut: { profile, status: 'pending' } };
-    setDialog(pending);
-    try {
-      await signOut();
-      setDialog((current) => current === pending ? { ...settings, recoverySignOut: { profile, status: 'complete' } } : current);
-    } catch (error) {
-      setDialog((current) => current === pending ? settings : current);
+      if (recoveryProfile) setDialog(settings);
       throw error;
     }
   }
@@ -387,27 +387,14 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       {settingsProfile && settings && (
         <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken} runAction={runAction}
           changePassword={auth.changePassword} onDismiss={dismissDialog}
-          onRecoverySignOut={canRecoverPassword ? () => signOutForRecovery(settings, settingsProfile) : undefined}
+          onRecoverySignOut={canRecoverPassword ? () => signOut(settingsProfile) : undefined}
           onProfileSaved={(nextProfile) => {
             const subject = settings.settingsSubject;
             setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
           }} />
       )}
       {dialog === 'signOut' && (
-        <AccountSignOut signOut={() => runAction({
-          request: async (expectSession) => {
-            expectSession(null);
-            await auth.signOut();
-            return 'You’re signed out.';
-          },
-          progress: 'Signing out…',
-          failure: () => signOutError,
-          onComplete: () => {
-            setExpired(false);
-            dismissDialog();
-            setOpen(true);
-          },
-        })} onDismiss={() => {
+        <AccountSignOut signOut={() => signOut()} onDismiss={() => {
           returnToSignOut.current = true;
           setOpen(true);
           dismissDialog();
