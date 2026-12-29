@@ -102,8 +102,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     const action = activeAction.current;
     const expected = action?.expectedSession === session;
     const signedOut = session === null && expected;
-    const recovering = previous === null && (resumeAfterSignIn.current || dialog === 'passwordReset');
-    if (!expected && !recovering) {
+    if (!expected && !(previous === null && resumeAfterSignIn.current)) {
       activeAction.current = null;
       setProgress('');
       if (session !== null) {
@@ -126,7 +125,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       }
     } else setExpired(false);
     action?.sessionChanged?.();
-  }, [session, subject, savedProfile, dialog, open, onCalculator, onNotice]);
+  }, [session, subject, savedProfile, open, onCalculator, onNotice]);
 
   useEffect(() => {
     setDialog((current) => {
@@ -413,10 +412,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           recovery={passwordRecovery} expired={expired}
           startInRecovery={dialog === 'passwordReset'}
           onCreateAccount={() => showDialog('signUp')}
-          onDismiss={dismissDialog} onComplete={(message) => {
-            onNotice(message);
-            finishSignIn();
-          }} />
+          onDismiss={dismissDialog} runAction={runAction} onComplete={finishSignIn} />
       )}
       {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
         <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft} runAction={runAction}

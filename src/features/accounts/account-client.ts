@@ -2,7 +2,7 @@ export interface PasswordRecovery {
   requestCode(email: string): Promise<void>;
   resendCode(): Promise<void>;
   verifyCode(code: string): Promise<void>;
-  finish(password: string): Promise<void>;
+  finish(password: string, expectSession: (sessionId: string) => void): Promise<void>;
 }
 
 export type ChangePassword = (currentPassword: string, newPassword: string, options: {
@@ -15,7 +15,7 @@ export interface AccountAuth {
   subject?: string;
   sessionId?: string;
   signInWithPassword(identifier: string, password: string, expectSession: (sessionId: string) => void): Promise<void>;
-  passwordRecovery?: PasswordRecovery;
+  passwordRecovery?(): PasswordRecovery;
   changePassword?: ChangePassword;
   signOut(): Promise<void>;
   getSignupTerms?(): Promise<string | null>;

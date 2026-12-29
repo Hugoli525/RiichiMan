@@ -4,6 +4,7 @@ import AccountDialog, { AccountFormActions } from './AccountDialog';
 import AccountPasswordInput from './AccountPasswordInput';
 import AccountRecovery from './AccountRecovery';
 import type { PasswordRecovery } from './account-client';
+import type { RunAccountAction } from './AccountControls';
 
 const messages: Record<string, string> = {
   invalidCredentials: 'Check your Username or email and password, then try again.',
@@ -15,13 +16,14 @@ export function signInError(cause: unknown) {
   return messages[key] ?? 'We couldn’t sign you in. Please try again.';
 }
 
-export default function AccountSignIn({ signIn, recovery, expired, startInRecovery, onCreateAccount, onComplete, onDismiss }: {
+export default function AccountSignIn({ signIn, recovery, expired, startInRecovery, onCreateAccount, runAction, onComplete, onDismiss }: {
   signIn(identifier: string, password: string): Promise<void>;
-  recovery?: PasswordRecovery;
+  recovery?(): PasswordRecovery;
   expired: boolean;
   startInRecovery?: boolean;
   onCreateAccount(): void;
-  onComplete(message: string): void;
+  runAction: RunAccountAction;
+  onComplete(): void;
   onDismiss(): void;
 }) {
   const { t } = useLanguage();
@@ -66,7 +68,7 @@ export default function AccountSignIn({ signIn, recovery, expired, startInRecove
   }
 
   if (recoveryEmail !== null && recovery) {
-    return <AccountRecovery recovery={recovery} initialEmail={recoveryEmail} onComplete={onComplete}
+    return <AccountRecovery createRecovery={recovery} initialEmail={recoveryEmail} runAction={runAction} onComplete={onComplete}
       onBack={() => setRecoveryEmail(null)} onDismiss={onDismiss} />;
   }
 

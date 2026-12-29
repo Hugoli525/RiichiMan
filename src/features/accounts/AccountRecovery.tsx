@@ -4,6 +4,7 @@ import AccountDialog, { AccountEmailCopy, AccountFormActions } from './AccountDi
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordInput from './AccountPasswordInput';
 import type { PasswordRecovery } from './account-client';
+import type { RunAccountAction } from './AccountControls';
 import { countPasswordCharacters, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage, verificationError } from './account-policy';
 
 const screens = {
@@ -13,20 +14,28 @@ const screens = {
 } as const;
 
 const messages: Record<string, string> = {
+  activationFailed: 'Your password was updated. Please sign in with your new password.',
   verificationInvalid: verificationError,
   rateLimited: 'Too many attempts. Wait a moment and try again.',
   passwordInvalid: 'Choose a stronger password and try again.',
   passwordCompromised: passwordCompromisedMessage,
 };
 
-export default function AccountRecovery({ recovery, initialEmail, onBack, onComplete, onDismiss }: {
-  recovery: PasswordRecovery;
+function recoveryError(cause: unknown, fallback: string) {
+  const key = cause instanceof Error ? cause.message : '';
+  return messages[key] ?? fallback;
+}
+
+export default function AccountRecovery({ createRecovery, initialEmail, onBack, runAction, onComplete, onDismiss }: {
+  createRecovery(): PasswordRecovery;
   initialEmail: string;
   onBack(): void;
-  onComplete(message: string): void;
+  runAction: RunAccountAction;
+  onComplete(): void;
   onDismiss(): void;
 }) {
   const { t } = useLanguage();
+  const [recovery, setRecovery] = useState(createRecovery);
   const [step, setStep] = useState<keyof typeof screens>('email');
   const [email, setEmail] = useState(initialEmail);
   const [passwordCount, setPasswordCount] = useState<number>();
@@ -53,10 +62,14 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
     } catch (cause) {
       const key = cause instanceof Error ? cause.message : '';
       if (key === 'verificationInvalid' || key === 'passwordInvalid' || key === 'passwordCompromised') showFieldError(messages[key]);
-      else setError({ message: messages[key] ?? fallback });
+      else setError({ message: recoveryError(cause, fallback) });
     } finally {
       setBusy(false);
     }
+  }
+
+  function runVerification(progress: string, request: () => Promise<void>, onComplete: () => void, fallback: string) {
+    void run(() => runAction({ progress, request, onComplete, failure: () => '' }), fallback);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -67,33 +80,35 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
     if (step === 'email') {
       const address = email.trim();
       if (!address || !input.validity.valid) return showFieldError('Enter a valid email address.');
-      void run(async () => {
-        await recovery.requestCode(address);
+      runVerification('Sending verification code…', () => recovery.requestCode(address), () => {
         setEmail(address);
         setStep('code');
       }, 'We couldn’t request a recovery code. Please try again.');
     } else if (step === 'code') {
       const code = input.value.trim();
       if (!/^[0-9]{6}$/.test(code)) return showFieldError(verificationError);
-      void run(async () => {
-        await recovery.verifyCode(code);
-        setStep('password');
-      }, 'We couldn’t verify this code. Please try again.');
+      runVerification('Verifying code…', () => recovery.verifyCode(code),
+        () => setStep('password'), 'We couldn’t verify this code. Please try again.');
     } else {
       const password = input.value;
       const submittedPasswordCount = countPasswordCharacters(password);
       setPasswordCount(submittedPasswordCount);
       if (submittedPasswordCount < passwordMinimum) return showFieldError(passwordMinimumMessage);
-      void run(async () => {
-        await recovery.finish(password);
-        onComplete('Password updated. You’re signed in.');
-      }, 'We couldn’t finish resetting your password. Please try again.');
+      const fallback = 'We couldn’t finish resetting your password. Please try again.';
+      void run(() => runAction({
+        progress: 'Resetting password…',
+        request: async (expectSession) => {
+          await recovery.finish(password, expectSession);
+          return 'Password updated. You’re signed in.';
+        },
+        failure: (cause) => recoveryError(cause, fallback),
+        onComplete,
+      }), fallback);
     }
   }
 
   function resend() {
-    void run(async () => {
-      await recovery.resendCode();
+    runVerification('Resending verification code…', () => recovery.resendCode(), () => {
       setNotice('If the address belongs to an account, we’ll send another code.');
       if (field.current) {
         field.current.value = '';
@@ -166,6 +181,7 @@ export default function AccountRecovery({ recovery, initialEmail, onBack, onComp
             <button className="account-text-button" type="button" disabled={busy} onClick={() => {
               setError(undefined);
               setNotice('');
+              setRecovery(createRecovery);
               setStep('email');
             }}>{t('Change email')}</button>
           </div>
