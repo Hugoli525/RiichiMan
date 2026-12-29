@@ -23,9 +23,10 @@ interface PendingAction {
 
 export type RunAccountAction = (options: {
   progress: string;
-  request(expectSession: (id: string | null) => void): Promise<string | void>;
+  request(expectSession: (id: string | null) => void, isCurrent: () => boolean): Promise<string | void>;
   failure(cause: unknown): string;
   onComplete?(): void;
+  onDeparted?(): string | void;
 }) => Promise<void>;
 
 export default function AccountControls({ auth, pathname, onNotice }: {
@@ -187,16 +188,20 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     setDialog(null);
   }
 
-  const runAction: RunAccountAction = async ({ request, progress, failure, onComplete }) => {
+  const runAction: RunAccountAction = async ({ request, progress, failure, onComplete, onDeparted }) => {
     if (activeAction.current) return;
     const action: PendingAction = { departed: false };
     activeAction.current = action;
     setProgress(progress);
+    const isCurrent = () => activeAction.current === action;
     let message: string | void;
     try {
-      message = await request((id) => { action.expectedSession = id; });
+      message = await request((id) => {
+        if (!isCurrent()) throw new Error('Account action superseded.');
+        action.expectedSession = id;
+      }, isCurrent);
     } catch (cause) {
-      if (activeAction.current !== action) return;
+      if (!isCurrent()) return;
       activeAction.current = null;
       setProgress('');
       if (!action.departed) throw cause;
@@ -205,13 +210,14 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       return;
     }
     // Clerk can publish the session before or after the request resolves.
-    if (activeAction.current !== action) return;
+    if (!isCurrent()) return;
     if (action.expectedSession !== undefined && previousSession.current !== action.expectedSession) {
       await new Promise<void>((resolve) => { action.sessionChanged = resolve; });
     }
-    if (activeAction.current !== action) return;
+    if (!isCurrent()) return;
     activeAction.current = null;
     setProgress('');
+    if (action.departed && onDeparted) message = onDeparted();
     if (message) onNotice(message);
     if (!action.departed) onComplete?.();
   };
@@ -331,7 +337,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         )}
       </section>
       {settingsProfile && settings && (
-        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken}
+        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken} runAction={runAction}
           changePassword={auth.changePassword} onDismiss={dismissDialog}
           onRecoverySignOut={canRecoverPassword ? () => signOutForRecovery(settings, settingsProfile) : undefined}
           onProfileSaved={(nextProfile) => {
