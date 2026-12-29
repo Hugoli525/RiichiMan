@@ -324,7 +324,8 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
         throw new Error('Sign-up unavailable.');
       }
       checkClerkError(await signUp.update({ username, password }), 'signupDetails');
-      if (signUp.id !== signupId || clerk.client?.signUp.id !== signupId) throw new Error('Sign-up unavailable.');
+      // Clerk clears client.signUp on completion. The submitted resource retains the attempt and session.
+      if (signUp.id !== signupId) throw new Error('Sign-up unavailable.');
       const subject = signUp.createdUserId;
       const sessionId = signUp.createdSessionId;
       if (signUp.status !== 'complete' || !subject || !sessionId) throw new Error('Signup is incomplete.');

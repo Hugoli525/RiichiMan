@@ -15,6 +15,7 @@ type VerificationPrompt = {
 
 const clerk = vi.hoisted(() => ({
   signedIn: true,
+  clientSignup: undefined as { id?: string; status: string | null } | undefined,
   signIn: {
     password: vi.fn(), finalize: vi.fn(), status: 'complete', createdSessionId: 'session_one',
   },
@@ -63,7 +64,10 @@ vi.mock('@clerk/react', async (importOriginal) => {
     }),
     useSignIn: () => ({ signIn: clerk.signIn }),
     useSignUp: () => ({ signUp: clerk.signUp }),
-    useClerk: () => ({ ...clerk, client: { signUp: clerk.signUp, signIn: clerk.recovery.signIn, reload: clerk.reload } }),
+    useClerk: () => ({ ...clerk, client: {
+      get signUp() { return clerk.clientSignup ?? clerk.signUp; },
+      signIn: clerk.recovery.signIn, reload: clerk.reload,
+    } }),
   };
 });
 
@@ -77,6 +81,7 @@ Object.assign(HTMLDialogElement.prototype, {
 afterEach(() => {
   window.history.replaceState(null, '', '/');
   clerk.signedIn = true;
+  clerk.clientSignup = undefined;
   clerk.recovery.isLoaded = false;
   clerk.recovery.signIn.id = '';
   clerk.recovery.signIn.create.mockReset();
@@ -339,6 +344,8 @@ it.each([true, false])('finishes a resumed sign-up with the original acceptance 
   await user.type(await screen.findByLabelText('Username'), 'EastWind');
   await user.type(screen.getByLabelText('Password'), 'example-password-1');
   clerk.signUp.update.mockImplementationOnce(async () => {
+    // Clerk clears the client slot on creation while the submitted resource still has the completed attempt.
+    clerk.clientSignup = { status: null };
     Object.assign(clerk.signUp, {
       status: 'complete', missingFields: [], createdUserId: clerk.user.id, createdSessionId: clerk.session.id,
     });
