@@ -19,10 +19,13 @@ export interface AccountAuth {
   changePassword?: ChangePassword;
   signOut(): Promise<void>;
   getSignupTerms?(): Promise<string | null>;
+  abandonSignup?(): void;
+  verifiedSignupId?: string;
   beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;
   resendEmailCode(): Promise<void>;
-  finishSignup(username: string, password: string, expectSession: (sessionId: string) => void): Promise<{ subject: string; token: string | null }>;
+  finishSignup(username: string, password: string, expectSession: (sessionId: string) => void,
+    signupId?: string): Promise<{ subject: string; token: string | null }>;
   getToken(): Promise<string | null>;
 }
 

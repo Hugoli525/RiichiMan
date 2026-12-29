@@ -415,7 +415,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           onDismiss={dismissDialog} runAction={runAction} onComplete={finishSignIn} />
       )}
       {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
-        <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft}
+        <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft} runAction={runAction}
           returnLabel={onCalculator ? 'Back to calculator' : 'Return to the tool'}
           onSignIn={() => showDialog('signIn')}
           setupSubject={dialog === 'setup' ? subject : undefined} onSubmitProfile={saveSetup}

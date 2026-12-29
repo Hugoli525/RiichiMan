@@ -1,7 +1,7 @@
 import { ClerkProvider, useAuth, useClerk, useReverification, useSignIn, useSignUp } from '@clerk/react';
 import { isClerkAPIResponseError, isReverificationCancelledError } from '@clerk/react/errors';
 import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { LocalizedApp } from '../../App';
 import { LanguageProvider, useLanguage } from '../../i18n/language';
 import type { PublishedPolicies } from '../policies/policy-publication';
@@ -129,7 +129,17 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
   const recovery = useRecoverySignIn();
-  const termsAttempt = useRef<{ id: string; email: string; version: string } | null>(null);
+  const signupAttempt = useRef<{ id?: string; email: string; version?: string } | null>(null);
+  const [verifiedSignupId, setVerifiedSignupId] = useState<string>();
+  const abandonSignup = useCallback(() => { signupAttempt.current = null; }, []);
+
+  function matchesSignup(id?: string) {
+    return Boolean(id && id === signUp.id && id === clerk.client?.signUp.id && signUp.status === 'missing_requirements');
+  }
+
+  function verifiedSignup(id?: string) {
+    return matchesSignup(id) && signUp.verifications.emailAddress.status === 'verified';
+  }
 
   function activePasswordChangeUser({ signal, sessionId }: PasswordUpdateAttempt) {
     signal.throwIfAborted();
@@ -163,6 +173,8 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     subject: userId ?? undefined,
     sessionId: sessionId ?? undefined,
     getSignupTerms: signupTermsEnabled ? getSignupTerms : undefined,
+    abandonSignup,
+    verifiedSignupId: verifiedSignup(verifiedSignupId) ? verifiedSignupId : undefined,
     getToken,
     async signInWithPassword(identifier, password, expectSession) {
       checkClerkError(await signIn.password({ identifier, password }), 'signIn');
@@ -191,43 +203,55 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
       }
     },
     async beginSignup(email, acceptedTermsVersion) {
-      const previous = termsAttempt.current;
-      if (!previous || previous.id !== signUp.id || previous.email !== email || previous.version !== acceptedTermsVersion) {
+      let attempt = signupAttempt.current;
+      if (!attempt?.version || !matchesSignup(attempt.id) || attempt.email !== email || attempt.version !== acceptedTermsVersion) {
+        attempt = { email, version: acceptedTermsVersion };
+        signupAttempt.current = attempt;
+        setVerifiedSignupId(undefined);
         if (signupTermsEnabled && await getSignupTerms() !== (acceptedTermsVersion ?? null)) {
           throw new Error('termsChanged');
         }
-        termsAttempt.current = null;
+        if (signupAttempt.current !== attempt) return;
+        const previousId = clerk.client?.signUp.id;
         checkClerkError(await signUp.reset(), 'signupEmail');
+        if (signupAttempt.current !== attempt) return;
         checkClerkError(await signUp.create({
           emailAddress: email,
           ...(acceptedTermsVersion ? { legalAccepted: true } : {}),
         }), 'signupEmail');
+        if (signupAttempt.current !== attempt) return;
         if (signUp.requiredFields.includes('legal_accepted') !== Boolean(acceptedTermsVersion)) {
           throw new Error('termsChanged');
         }
-        if (acceptedTermsVersion) {
-          if (!signUp.id || signUp.legalAcceptedAt == null) throw new Error('Clerk did not record Terms agreement.');
-          termsAttempt.current = { id: signUp.id, email, version: acceptedTermsVersion };
-        }
+        if (!signUp.id || signUp.id === previousId || !matchesSignup(signUp.id)) throw new Error('Sign-up unavailable.');
+        if (acceptedTermsVersion && signUp.legalAcceptedAt == null) throw new Error('Clerk did not record Terms agreement.');
+        attempt.id = signUp.id;
       }
-      if (termsAttempt.current) {
-        const { id, version } = termsAttempt.current;
-        const receipt = await recordSignupTerms(id, version);
+      if (attempt.id && attempt.version) {
+        const receipt = await recordSignupTerms(attempt.id, attempt.version);
+        if (signupAttempt.current !== attempt) return;
         if (receipt.status === 409) throw new Error('termsChanged');
-        if (receipt.status === 422) termsAttempt.current = null;
+        if (receipt.status === 422) signupAttempt.current = null;
         if (!receipt.ok) throw new Error('Could not save the Terms agreement.');
       }
+      if (!matchesSignup(attempt.id)) throw new Error('Sign-up unavailable.');
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupEmail');
     },
     async verifyEmailCode(code) {
+      const id = signupAttempt.current?.id;
+      if (!matchesSignup(id)) throw new Error('verificationInvalid');
       checkClerkError(await signUp.verifications.verifyEmailCode({ code }), 'signupVerification');
-      if (signUp.verifications.emailAddress.status !== 'verified') throw new Error('verificationInvalid');
+      if (!verifiedSignup(id)) throw new Error('verificationInvalid');
+      setVerifiedSignupId(id);
     },
     async resendEmailCode() {
+      if (!matchesSignup(signupAttempt.current?.id)) throw new Error('verificationInvalid');
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupVerification');
     },
-    async finishSignup(username, password, expectSession) {
+    async finishSignup(username, password, expectSession, signupId = verifiedSignupId) {
+      if (signupId !== verifiedSignupId || !verifiedSignup(signupId)) throw new Error('Sign-up unavailable.');
       checkClerkError(await signUp.update({ username, password }), 'signupDetails');
+      if (signUp.id !== signupId || clerk.client?.signUp.id !== signupId) throw new Error('Sign-up unavailable.');
       const subject = signUp.createdUserId;
       const sessionId = signUp.createdSessionId;
       if (signUp.status !== 'complete' || !subject || !sessionId) throw new Error('Signup is incomplete.');
