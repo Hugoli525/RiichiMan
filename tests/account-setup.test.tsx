@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
@@ -21,12 +21,127 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed' | 'unavailable') {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function submitSignup(initialView: ReturnType<typeof render>) {
   const user = userEvent.setup();
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Create an account' }));
+  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
+  await user.type(signup.getByLabelText('Email address'), 'east@example.com');
+  await user.click(signup.getByRole('button', { name: 'Send code' }));
+  await user.type(signup.getByLabelText('Verification code'), '424242');
+  await user.click(signup.getByRole('button', { name: 'Verify code' }));
+  await user.type(signup.getByLabelText('Username'), 'East-WIND');
+  await user.type(signup.getByLabelText('Password'), 'example-password-1');
+  await user.click(signup.getByRole('button', { name: 'Create account' }));
+  return { user, initialView, signup };
+}
+
+async function startBackgroundSignup() {
+  const signup = deferred<Error | undefined>();
+  const profile = deferred<Response>();
+  const auth: AccountAuth = {
+    status: 'guest',
+    signInWithPassword: vi.fn(), signOut: vi.fn(),
+    beginSignup: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    async finishSignup(_username, _password, expectSession) {
+      const error = await signup.promise;
+      if (error) throw error;
+      expectSession('session_east');
+      return { subject: 'user_east', token: 'east-token' };
+    },
+    getToken: async () => 'east-token',
+  };
+  vi.stubGlobal('fetch', () => profile.promise);
+  const { user, initialView } = await submitSignup(render(<App accountAuth={auth} />));
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  expect(screen.getByRole('main')).toHaveFocus();
+  return { user, initialView, profile, auth, signup };
+}
+
+it('reports a rejected Username after leaving the signup dialog', async () => {
+  const { signup } = await startBackgroundSignup();
+  await act(async () => signup.resolve(new Error('usernameTaken')));
+  expect(screen.getByText('That Username is taken. Choose another.')).toBeVisible();
+  expect(screen.getByRole('main')).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+async function startBackgroundProfileSave() {
+  const { user, initialView, profile, auth, signup } = await startBackgroundSignup();
+  await act(async () => signup.resolve(undefined));
+  initialView.rerender(<App accountAuth={{ ...auth, status: 'signedIn', subject: 'user_east', sessionId: 'session_east' }} />);
+  expect(screen.queryByText('Your account is ready.')).toBeNull();
+  return { user, initialView, profile, auth };
+}
+
+it('finishes signup on the destination only after the profile is confirmed', async () => {
+  const { profile } = await startBackgroundProfileSave();
+  await act(async () => profile.resolve(Response.json({ username: 'east-wind', nickname: 'East-WIND' })));
+  expect(screen.getByText('Your account is ready.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('main')).toHaveFocus();
+});
+
+it('ignores a previous player’s profile response after a different Account becomes active', async () => {
+  const { user, initialView, profile, auth } = await startBackgroundProfileSave();
+  vi.stubGlobal('fetch', async () => Response.json({ username: 'south-wind', nickname: 'South' }));
+  initialView.rerender(<App accountAuth={{ ...auth, status: 'signedIn', subject: 'user_south',
+    sessionId: 'session_south', getToken: async () => 'south-token' }} />);
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  expect(await screen.findByText('South')).toBeVisible();
+  await act(async () => profile.resolve(Response.json({ username: 'east-wind', nickname: 'East-WIND' })));
+  expect(screen.queryByText('Your account is ready.')).toBeNull();
+  expect(screen.queryByText('East-WIND')).toBeNull();
+  expect(screen.getByText('South')).toBeVisible();
+});
+
+it('reports a failed save in Traditional Chinese and keeps the draft through sign-out', async () => {
+  const { user, initialView, profile, auth } = await startBackgroundProfileSave();
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  const account = screen.getByRole('button', { name: '帳號' });
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: '帳號' }));
+  expect(panel.getByRole('status')).toHaveTextContent('正在儲存帳號資料…');
+  expect(panel.queryByRole('button')).toBeNull();
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'accountUnavailable' }, { status: 503 }));
+  await act(async () => profile.resolve(Response.json({ error: 'accountUnavailable' }, { status: 503 })));
+  expect(screen.getByText('你的電子郵件已驗證，但暫時無法儲存帳號資料。')).toBeVisible();
+  expect(account).toHaveFocus();
+  expect(await panel.findByRole('button', { name: '重試設定' })).toBeVisible();
+  expect(account).toHaveAccessibleDescription('尚未完成帳號設定。');
+  await user.click(panel.getByRole('button', { name: '登出' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '登出' }));
+  initialView.rerender(<App accountAuth={auth} />);
+  expect(await panel.findByRole('button', { name: '登入' })).toBeVisible();
+  expect(account).not.toHaveAccessibleDescription();
+
+  initialView.rerender(<App accountAuth={{ ...auth, status: 'signedIn', subject: 'user_south' }} />);
+  await user.click(account);
+  expect(await panel.findByText('暫時無法載入你的帳號資料。')).toBeVisible();
+  expect(panel.queryByRole('button', { name: '重試設定' })).toBeNull();
+  expect(account).not.toHaveAccessibleDescription();
+
+  initialView.rerender(<App accountAuth={{ ...auth, status: 'signedIn', subject: 'user_east' }} />);
+  await user.click(account);
+  expect(await panel.findByRole('button', { name: '重試設定' })).toBeVisible();
+});
+
+async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed' | 'unavailable') {
   const verifyEmailCode = vi.fn().mockResolvedValue(undefined);
   const finishSignup = vi.fn().mockResolvedValue({ subject: 'user_east', token: 'east-token' });
   let interrupt = true;
@@ -65,8 +180,9 @@ async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed'
       beginSignup: vi.fn().mockResolvedValue(undefined),
       verifyEmailCode,
       resendEmailCode: vi.fn(),
-      async finishSignup(username, password) {
+      async finishSignup(username, password, expectSession) {
         const session = await finishSignup(username, password);
+        expectSession(session.subject);
         setSubject(session.subject);
         return session;
       },
@@ -74,18 +190,7 @@ async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed'
     };
     return <App accountAuth={auth} />;
   }
-  const initialView = render(<TestApp />);
-  fireEvent.click(screen.getByRole('button', { name: 'Add 1 Man to the hand area. Drag to place.' }));
-  await user.click(screen.getByRole('button', { name: 'Account' }));
-  await user.click(screen.getByRole('button', { name: 'Create an account' }));
-  const signup = within(screen.getByRole('dialog', { name: 'Create an account' }));
-  await user.type(signup.getByLabelText('Email address'), 'east@example.com');
-  await user.click(signup.getByRole('button', { name: 'Send code' }));
-  await user.type(signup.getByLabelText('Verification code'), '424242');
-  await user.click(signup.getByRole('button', { name: 'Verify code' }));
-  await user.type(signup.getByLabelText('Username'), 'East-WIND');
-  await user.type(signup.getByLabelText('Password'), 'example-password-1');
-  await user.click(signup.getByRole('button', { name: 'Create account' }));
+  const { user, initialView, signup } = await submitSignup(render(<TestApp />));
 
   expect(await signup.findByRole('alert')).toHaveTextContent('Your email is verified. We couldn’t save your account details.');
   expect(signup.getByRole('button', { name: 'Retry setup' })).toBeEnabled();
@@ -100,12 +205,15 @@ async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed'
 
 it('keeps the hand after a failed write and retries the original default Nickname from Account after reload', async () => {
   const { user, panel, finishSignup, verifyEmailCode } = await signUpWithInterruptedProfileResponse('failed');
+  const account = screen.getByRole('button', { name: 'Account' });
   await user.click(await panel.findByRole('button', { name: 'Retry setup' }));
+  expect(account).toHaveAccessibleDescription('Account setup is incomplete.');
   const resume = within(screen.getByRole('dialog', { name: 'Finish setting up your account' }));
   await user.click(resume.getByRole('button', { name: 'Retry setup' }));
 
   expect(await panel.findByText('East-WIND')).toBeVisible();
   expect(panel.getByText('east-wind')).toBeVisible();
+  expect(account).not.toHaveAccessibleDescription();
   expect(finishSignup).toHaveBeenCalledExactlyOnceWith('east-wind', 'example-password-1');
   expect(verifyEmailCode).toHaveBeenCalledOnce();
 });
@@ -124,11 +232,20 @@ it('offers the saved setup draft when the profile lookup is unavailable', async 
   const { user, panel } = await signUpWithInterruptedProfileResponse('unavailable');
 
   expect(await panel.findByText('Your Account profile is unavailable.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAccessibleDescription('Account setup is incomplete.');
   await user.click(panel.getByRole('button', { name: 'Retry setup' }));
   const resume = within(screen.getByRole('dialog', { name: 'Finish setting up your account' }));
+  const response = deferred<Response>();
+  vi.stubGlobal('fetch', () => response.promise);
   await user.click(resume.getByRole('button', { name: 'Retry setup' }));
-
-  expect(await panel.findByText('East-WIND')).toBeVisible();
+  window.history.pushState(null, '', '/yaku');
+  fireEvent.popState(window);
+  expect(screen.getByRole('main')).toHaveFocus();
+  await act(async () => response.resolve(Response.json({ username: 'east-wind', nickname: 'East-WIND' })));
+  expect(screen.getByText('Your account is ready.')).toBeVisible();
+  expect(screen.getByRole('main')).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it('asks for a Nickname after sign-in if the profile and draft are missing', async () => {

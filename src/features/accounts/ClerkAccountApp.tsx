@@ -209,13 +209,15 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     async resendEmailCode() {
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupVerification');
     },
-    async finishSignup(username, password) {
+    async finishSignup(username, password, expectSession) {
       checkClerkError(await signUp.update({ username, password }), 'signupDetails');
       const subject = signUp.createdUserId;
-      if (signUp.status !== 'complete' || !subject) throw new Error('Signup is incomplete.');
+      const sessionId = signUp.createdSessionId;
+      if (signUp.status !== 'complete' || !subject || !sessionId) throw new Error('Signup is incomplete.');
+      expectSession(sessionId);
       checkClerkError(await signUp.finalize(), 'signupDetails');
       const session = clerk.session;
-      const token = session?.user.id === subject ? await session.getToken().catch(() => null) : null;
+      const token = session?.id === sessionId && session.user.id === subject ? await session.getToken().catch(() => null) : null;
       return { subject, token };
     },
   }} />;

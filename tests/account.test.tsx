@@ -335,8 +335,9 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
       beginSignup,
       verifyEmailCode,
       resendEmailCode,
-      async finishSignup(username, password) {
+      async finishSignup(username, password, expectSession) {
         const result = await finishSignup(username, password);
+        expectSession(result.subject);
         setSubject(result.subject);
         return result;
       },

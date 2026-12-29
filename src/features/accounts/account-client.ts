@@ -22,7 +22,7 @@ export interface AccountAuth {
   beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
   verifyEmailCode(code: string): Promise<void>;
   resendEmailCode(): Promise<void>;
-  finishSignup(username: string, password: string): Promise<{ subject: string; token: string | null }>;
+  finishSignup(username: string, password: string, expectSession: (sessionId: string) => void): Promise<{ subject: string; token: string | null }>;
   getToken(): Promise<string | null>;
 }
 
