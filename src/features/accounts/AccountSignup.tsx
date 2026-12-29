@@ -11,7 +11,7 @@ import {
   nicknameLimit, nicknameStorageError, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage,
   usernameFormatError, usernameHint, usernameLengthError, usernameTakenError, verificationError,
 } from './account-policy';
-import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
+import type { AccountAuth } from './account-client';
 import type { PendingAccountProfile } from './account-profile-draft';
 
 interface SignupProps {
@@ -20,8 +20,7 @@ interface SignupProps {
   setupSubject?: string;
   returnLabel: string;
   onSignIn(): void;
-  onPendingProfile(draft: PendingAccountProfile): void;
-  onComplete(profile: AccountProfile, subject: string): void;
+  onSubmitProfile(nickname: string, credentials?: { username: string; password: string; onCreated(): void }): Promise<void>;
   onDismiss(): void;
 }
 
@@ -42,11 +41,20 @@ const screens = {
   details: { title: 'Set up your account', step: 3, submit: 'Create account' },
   profile: { title: 'Finish setting up your account', step: undefined, submit: 'Retry setup' },
 } as const;
-const setupFailure = 'Your email is verified. We couldn’t save your account details.';
+export const setupFailure = 'Your email is verified. We couldn’t save your account details.';
+export const retryFailure = 'We couldn’t finish setting up your Account. Please try again.';
+export const signupFailure = 'We couldn’t create your account. Please try again.';
 const termsChanged = 'Reload this page to review the current Terms of Service and try again.';
 
+export function signupError(cause: unknown, fallback = signupFailure) {
+  const key = cause instanceof Error ? cause.message : '';
+  if (key === 'termsChanged') return termsChanged;
+  if (key === 'rateLimited') return 'Too many attempts. Wait a moment and try again.';
+  return fieldMessages[key]?.text ?? fallback;
+}
+
 export default function AccountSignup({
-  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss,
+  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onSubmitProfile, onDismiss,
 }: SignupProps) {
   const { t } = useLanguage();
   const policies = usePublishedPolicies();
@@ -148,17 +156,14 @@ export default function AccountSignup({
         setAcceptedTermsVersion(undefined);
         if (terms) showFieldError('agreement', termsChanged);
         else setError(termsChanged);
+      } else if (key === setupFailure) {
+        setError(setupFailure);
       } else if (fieldMessage) {
         showFieldError(fieldMessage.field, fieldMessage.text);
-      } else setError(key === 'rateLimited' ? 'Too many attempts. Wait a moment and try again.' : fallback);
+      } else setError(signupError(cause, fallback));
     } finally {
       setBusy(false);
     }
-  }
-
-  async function saveProfile(draft: PendingAccountProfile, token: string) {
-    const profile = await readAccountProfile(await requestAccountProfile(token, draft.nickname));
-    onComplete(profile, draft.subject);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -200,18 +205,11 @@ export default function AccountSignup({
         focusField(errors.username ? 'username' : errors.nickname ? 'nickname' : 'password');
         return;
       }
-      void run(async () => {
-        const session = await auth.finishSignup(username.toLowerCase(), password);
-        const draft = { subject: session.subject, nickname: nicknameState.nickname || username };
-        onPendingProfile(draft);
-        setStep('profile');
-        try {
-          if (!session.token) throw new Error('Session unavailable.');
-          await saveProfile(draft, session.token);
-        } catch {
-          setError(setupFailure);
-        }
-      }, 'We couldn’t create your account. Please try again.');
+      void run(() => onSubmitProfile(nicknameState.nickname || username, {
+        username: username.toLowerCase(),
+        password,
+        onCreated: () => setStep('profile'),
+      }), signupFailure);
     } else {
       let draft = pendingProfile;
       if (confirmNickname && setupSubject) {
@@ -224,13 +222,7 @@ export default function AccountSignup({
         draft = { subject: setupSubject, nickname: nicknameState.nickname };
       }
       if (!draft) return;
-      const profileDraft = draft;
-      void run(async () => {
-        onPendingProfile(profileDraft);
-        const token = await auth.getToken();
-        if (!token || auth.subject !== profileDraft.subject) throw new Error('Session unavailable.');
-        await saveProfile(profileDraft, token);
-      }, 'We couldn’t finish setting up your Account. Please try again.');
+      void run(() => onSubmitProfile(draft.nickname), retryFailure);
     }
   }
 

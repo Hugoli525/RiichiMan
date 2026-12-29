@@ -129,6 +129,7 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Save your Nickname to finish your RiichiMan profile.': '儲存暱稱以完成 RiichiMan 個人資料。',
   'Finish setup': '完成設定',
   'Retry setup': '重試設定',
+  'Account setup is incomplete.': '尚未完成帳號設定。',
   'Return to the tool': '返回工具',
   'Back to calculator': '返回計算器',
   'Your email is verified. Finish setting up your account.': '你的電子郵件已驗證。請完成帳號設定。',

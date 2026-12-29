@@ -149,6 +149,14 @@
   background: var(--green);
 }
 
+.account-trigger[data-setup-needed='true']::after {
+  content: '!';
+  position: absolute;
+  inset: 3px 5px auto auto;
+  color: #a35d00;
+  font: 800 15px/1 'DM Sans', system-ui, sans-serif;
+}
+
 .account-dialog {
   inset: 0;
   width: min(456px, calc(100% - 34px));

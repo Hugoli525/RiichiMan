@@ -3,11 +3,13 @@ import { useLanguage } from '../../i18n/language';
 import AccountSettings from './AccountSettings';
 import AccountSignIn, { signInError } from './AccountSignIn';
 import AccountSignOut, { signOutError } from './AccountSignOut';
-import AccountSignup from './AccountSignup';
+import AccountSignup, { retryFailure, setupFailure, signupError } from './AccountSignup';
 import { nicknameInitial } from './account-policy';
 import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAccountProfile } from './account-profile-draft';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
+
+const setupProgress = 'Saving your account details…';
 
 type SettingsDialog = {
   settingsSubject: string;
@@ -51,6 +53,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const intentionalSignOut = useRef(false);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const setupDescriptionId = useId();
   const [pendingProfile, setPendingProfile] = useState<PendingAccountProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<{ subject: string; profile: AccountProfile } | null>(null);
   const [profileLookup, setProfileLookup] = useState<{ subject: string; status: 'missing' | 'unavailable' } | null>(null);
@@ -58,13 +61,15 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const session = status === 'guest' ? null : status === 'signedIn' ? auth.sessionId ?? subject : undefined;
   const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
-  const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup';
+  const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup' || progress === setupProgress;
   const settings = dialog && typeof dialog === 'object' ? dialog : null;
   const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
   const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut?.profile;
   const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
+  const canRetrySetup = status === 'signedIn' && !profile &&
+    (profileStatus === 'missing' || (profileStatus === 'unavailable' && Boolean(draft)));
 
   useLayoutEffect(() => {
     if (previousPath.current === pathname) return;
@@ -95,9 +100,8 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     const action = activeAction.current;
     const expected = action?.expectedSession === session;
     const signedOut = session === null && (expected || intentionalSignOut.current);
-    const signingUp = previous === null && (dialog === 'signUp' || savedProfile?.subject === subject);
     const recovering = previous === null && (resumeAfterSignIn.current || dialog === 'passwordReset');
-    if (!expected && !signedOut && !signingUp && !recovering) {
+    if (!expected && !signedOut && !recovering) {
       activeAction.current = null;
       setProgress('');
       if (session !== null) {
@@ -222,6 +226,45 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     if (!action.departed) onComplete?.();
   };
 
+  function saveSetup(nickname: string, credentials?: { username: string; password: string; onCreated(): void }) {
+    let profileError = credentials ? setupFailure : retryFailure;
+    return runAction({
+      progress: setupProgress,
+      request: async (expectSession, isCurrent) => {
+        const session = credentials
+          ? await auth.finishSignup(credentials.username, credentials.password, expectSession)
+          : undefined;
+        const accountSubject = session?.subject ?? subject;
+        if (!isCurrent() || !accountSubject) return;
+        const nextDraft = { subject: accountSubject, nickname };
+        setPendingProfile(nextDraft);
+        storeProfileDraft(nextDraft);
+        credentials?.onCreated();
+        try {
+          const token = session ? session.token : await getToken();
+          if (!isCurrent()) return;
+          if (!token) throw new Error('Session unavailable.');
+          const nextProfile = await readAccountProfile(await requestAccountProfile(token, nickname));
+          if (!isCurrent()) return;
+          setSavedProfile({ profile: nextProfile, subject: accountSubject });
+          setPendingProfile(null);
+          clearProfileDraft(accountSubject);
+          profileError = '';
+        } catch {
+          // Wait for the expected session even when profile saving fails.
+        }
+      },
+      failure: signupError,
+      onDeparted: () => profileError || 'Your account is ready.',
+      onComplete: () => {
+        if (profileError) throw new Error(profileError);
+        onNotice('Your account is ready.');
+        dismissDialog();
+        setOpen(true);
+      },
+    });
+  }
+
   function finishSignIn() {
     resumeAfterSignIn.current = true;
     dismissDialog();
@@ -273,7 +316,8 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       }}>
       <button ref={trigger} className="account-trigger" type="button"
         aria-label={t('Account')} aria-expanded={open} aria-controls={panelId}
-        data-signed-in={Boolean(profile)}
+        data-signed-in={Boolean(profile)} data-setup-needed={canRetrySetup}
+        aria-describedby={canRetrySetup ? setupDescriptionId : undefined}
         onClick={() => {
           if (!open && profileStatus) setProfileAttempt((attempt) => attempt + 1);
           setOpen(!open);
@@ -284,6 +328,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           <path d="M5.5 19v-1a4.8 4.8 0 0 1 4.8-4.8h3.4a4.8 4.8 0 0 1 4.8 4.8v1" />
         </svg>
       </button>
+      {canRetrySetup && <span hidden id={setupDescriptionId}>{t('Account setup is incomplete.')}</span>}
       <section id={panelId} className="account-panel" aria-label={t('Account')} tabIndex={-1} hidden={!open}>
         {progress && <div className="account-panel-content account-guest">
           <h2>{t('Account')}</h2>
@@ -322,7 +367,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
                 <h2>{t('Account')}</h2>
                 <p role="status">{t(profileStatus === 'missing' ? 'Your email is verified. Finish setting up your account.'
                   : profileStatus === 'unavailable' ? 'Your Account profile is unavailable.' : 'Loading Account…')}</p>
-                {(profileStatus === 'missing' || (profileStatus === 'unavailable' && draft)) && (
+                {canRetrySetup && (
                   <button className="account-primary" type="button" onClick={() => showDialog('setup')}>{t('Retry setup')}</button>
                 )}
               </div>
@@ -387,18 +432,8 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft}
           returnLabel={onCalculator ? 'Back to calculator' : 'Return to the tool'}
           onSignIn={() => showDialog('signIn')}
-          setupSubject={dialog === 'setup' ? subject : undefined} onPendingProfile={(nextDraft) => {
-            setPendingProfile(nextDraft);
-            storeProfileDraft(nextDraft);
-          }}
-          onDismiss={dismissDialog} onComplete={(nextProfile, accountSubject) => {
-            setSavedProfile({ profile: nextProfile, subject: accountSubject });
-            setPendingProfile(null);
-            clearProfileDraft(accountSubject);
-            onNotice('Your account is ready.');
-            dismissDialog();
-            setOpen(true);
-          }} />
+          setupSubject={dialog === 'setup' ? subject : undefined} onSubmitProfile={saveSetup}
+          onDismiss={dismissDialog} />
       )}
     </div>
   );
