@@ -148,7 +148,10 @@ it('asks for a Nickname after sign-in if the profile and draft are missing', asy
     return <App accountAuth={{
       status: subject ? 'signedIn' : 'guest',
       subject,
-      async signInWithPassword() { setSubject('user_south'); },
+      async signInWithPassword(_identifier, _password, expectSession) {
+        expectSession('user_south');
+        setSubject('user_south');
+      },
       signOut: vi.fn(),
       beginSignup: vi.fn(),
       verifyEmailCode,

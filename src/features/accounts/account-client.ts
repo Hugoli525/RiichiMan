@@ -13,7 +13,8 @@ export type ChangePassword = (currentPassword: string, newPassword: string, opti
 export interface AccountAuth {
   status: 'loading' | 'guest' | 'signedIn';
   subject?: string;
-  signInWithPassword(identifier: string, password: string): Promise<void>;
+  sessionId?: string;
+  signInWithPassword(identifier: string, password: string, expectSession: (sessionId: string) => void): Promise<void>;
   passwordRecovery?: PasswordRecovery;
   changePassword?: ChangePassword;
   signOut(): Promise<void>;
