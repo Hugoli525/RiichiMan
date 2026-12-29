@@ -21,8 +21,10 @@ export interface AccountAuth {
   getSignupTerms?(): Promise<string | null>;
   abandonSignup?(): void;
   verifiedSignupId?: string;
+  recheckSignup?(id: string): Promise<boolean>;
+  leaveSignup?(id: string): void;
   beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
-  verifyEmailCode(code: string): Promise<void>;
+  verifyEmailCode(code: string): Promise<string | void>;
   resendEmailCode(): Promise<void>;
   finishSignup(username: string, password: string, expectSession: (sessionId: string) => void,
     signupId?: string): Promise<{ subject: string; token: string | null }>;
