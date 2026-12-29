@@ -55,12 +55,12 @@ function AccountFixture() {
       setSignedIn(false);
     },
     changePassword: unexpectedAuthRequest,
-    passwordRecovery: {
+    passwordRecovery: () => ({
       requestCode: unexpectedAuthRequest,
       resendCode: unexpectedAuthRequest,
       verifyCode: unexpectedAuthRequest,
       finish: unexpectedAuthRequest,
-    },
+    }),
   } : guestAuth;
 
   return <App accountAuth={accountAuth} policies={policies} />;
