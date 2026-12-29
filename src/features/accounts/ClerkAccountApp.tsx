@@ -13,11 +13,14 @@ import { clerkEnglish, clerkTraditionalChinese } from './clerk-localization';
 const recoveryStrategy = 'reset_password_email_code';
 const signupKey = 'riichiman:signup';
 
-function readSignupId(fallback?: string) {
+type SubmittedSignup = { id: string; unsaved?: boolean };
+
+function readSignupId(submitted?: SubmittedSignup) {
+  if (submitted?.unsaved) return submitted.id;
   try {
     return window.localStorage.getItem(signupKey)?.replace(/^checking:/, '') ?? undefined;
   } catch {
-    return fallback;
+    return submitted?.id;
   }
 }
 
@@ -149,13 +152,14 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
   const recovery = useRecoverySignIn();
   const signupAttempt = useRef<{ id?: string; email: string; version?: string } | null>(null);
   const [verifiedSignupId, setVerifiedSignupId] = useState(readSignupId);
-  const submittedSignupId = useRef(verifiedSignupId);
+  const submittedSignup = useRef<SubmittedSignup | undefined>(verifiedSignupId ? { id: verifiedSignupId } : undefined);
   const abandonSignup = useCallback(() => { signupAttempt.current = null; }, []);
 
   useEffect(() => {
     function onStorage(event: StorageEvent) {
       if (event.key !== signupKey && event.key !== null) return;
       const id = readSignupId();
+      submittedSignup.current = id ? { id } : undefined;
       setVerifiedSignupId(undefined);
       if (!id || event.newValue?.startsWith('checking:')) return;
       void clerk.client?.reload().then(() => {
@@ -172,13 +176,13 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     } catch {
       // Keep the current page usable when storage is unavailable.
     }
-    if (submittedSignupId.current === id) submittedSignupId.current = undefined;
+    if (submittedSignup.current?.id === id) submittedSignup.current = undefined;
     setVerifiedSignupId((current) => current === id ? undefined : current);
   }, []);
 
   useEffect(() => {
     if (!isSignedIn) return;
-    const id = readSignupId(submittedSignupId.current);
+    const id = readSignupId(submittedSignup.current);
     if (id) leaveSignup(id);
     setVerifiedSignupId(undefined);
   }, [isSignedIn, leaveSignup]);
@@ -195,7 +199,7 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
 
   async function recheckSignup(id: string) {
     const client = await clerk.client?.reload().catch(() => null);
-    if (client && verifiedSignup(id) && readSignupId(submittedSignupId.current) === id) return true;
+    if (client && verifiedSignup(id) && readSignupId(submittedSignup.current) === id) return true;
     leaveSignup(id);
     return false;
   }
@@ -272,7 +276,7 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
           throw new Error('termsChanged');
         }
         if (signupAttempt.current !== attempt) return;
-        const submitted = readSignupId(submittedSignupId.current);
+        const submitted = readSignupId(submittedSignup.current);
         if (submitted) leaveSignup(submitted);
         const previousId = clerk.client?.signUp.id;
         checkClerkError(await signUp.reset(), 'signupEmail');
@@ -303,21 +307,23 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
       const id = signupAttempt.current?.id;
       if (!id || !matchesSignup(id)) throw new Error('verificationInvalid');
       // Record only the submitted attempt ID. Clerk must still confirm verification after a reload.
-      submittedSignupId.current = id;
+      submittedSignup.current = { id };
       try {
         window.localStorage.setItem(signupKey, 'checking:' + id);
       } catch {
-        // The current page can still resume setup while storage is unavailable.
+        // A full browser store can still return an older ID or no ID at all.
+        submittedSignup.current = { id, unsaved: true };
       }
       try {
         checkClerkError(await signUp.verifications.verifyEmailCode({ code }), 'signupVerification');
-        if (!verifiedSignup(id) || readSignupId(submittedSignupId.current) !== id) throw new Error('verificationInvalid');
+        if (!verifiedSignup(id) || readSignupId(submittedSignup.current) !== id) throw new Error('verificationInvalid');
       } catch (cause) {
         leaveSignup(id);
         throw cause;
       }
       try {
         window.localStorage.setItem(signupKey, id);
+        submittedSignup.current = { id };
       } catch {
         // The current page still has the verified attempt in memory.
       }

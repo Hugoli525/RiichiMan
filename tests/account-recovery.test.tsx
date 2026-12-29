@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import App from '../src/App';
 import type { AccountAuth } from '../src/features/accounts/account-client';
+import { visit } from './account-helpers';
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -187,8 +188,7 @@ it.each(['signOut', 'guest'] as const)('reports sign-out without opening recover
   await user.click(submit);
   await user.click(submit);
   expect(signOut).toHaveBeenCalledOnce();
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   const main = screen.getByRole('main');
   expect(main).toHaveFocus();
   await act(async () => { (readyFirst === 'signOut' ? finishSignOut : becomeGuest)(); });
@@ -214,8 +214,7 @@ it('reports a failed recovery sign-out in Traditional Chinese and restores the s
   const change = await openChangePassword(user);
   await user.click(change.getByRole('button', { name: 'Forgot password?' }));
   await user.click(screen.getByRole('button', { name: 'Sign out and continue' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   await user.click(screen.getByRole('button', { name: 'Language' }));
   await user.click(screen.getByRole('button', { name: '繁體中文' }));
   const account = screen.getByRole('button', { name: '帳號' });
@@ -254,11 +253,9 @@ async function submitReset(user: ReturnType<typeof userEvent.setup>) {
 it('reports the reset on the destination without reopening Account or shifting focus', async () => {
   let activate!: () => void;
   const user = renderTool(false, undefined, { activation: new Promise<void>((resolve) => { activate = resolve; }) });
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   await submitReset(user);
-  window.history.pushState(null, '', '/');
-  fireEvent.popState(window);
+  visit('/');
   const main = screen.getByRole('main');
   expect(main).toHaveFocus();
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -278,8 +275,7 @@ it('reports a saved password when activation fails and restores Guest actions in
     fail = () => reject(new Error('activationFailed'));
   }) });
   await submitReset(user);
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   await user.click(screen.getByRole('button', { name: 'Language' }));
   await user.click(screen.getByRole('button', { name: '繁體中文' }));
   const account = screen.getByRole('button', { name: '帳號' });
@@ -307,8 +303,7 @@ it.each([
   await user.type(recovery.getByLabelText('Email address'), verifiedEmail);
   await user.click(recovery.getByRole('button', { name: 'Send reset code' }));
   if (action === 'resend') await user.click(recovery.getByRole('button', { name: 'Resend code' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   const account = screen.getByRole('button', { name: 'Account' });
   await user.click(account);
   const panel = within(screen.getByRole('region', { name: 'Account' }));
@@ -327,10 +322,8 @@ it('restores Guest actions and reports a rejected password after returning to th
     rejectPassword = () => reject(new Error('passwordInvalid'));
   }) });
   await submitReset(user);
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
-  window.history.pushState(null, '', '/');
-  fireEvent.popState(window);
+  visit('/yaku');
+  visit('/');
   const account = screen.getByRole('button', { name: 'Account' });
   await user.click(account);
   const panel = within(screen.getByRole('region', { name: 'Account' }));
@@ -350,8 +343,7 @@ it.each(['Close', 'Escape', 'navigation'])('requires new verification after %s o
   if (leave === 'Close') await user.click(recovery.getByRole('button', { name: 'Close' }));
   if (leave === 'Escape') fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
   if (leave === 'navigation') {
-    window.history.pushState(null, '', '/yaku');
-    fireEvent.popState(window);
+    visit('/yaku');
   }
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Dismiss account status' })).toBeNull();

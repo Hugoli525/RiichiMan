@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { visit } from './account-helpers';
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -12,6 +13,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.localStorage?.removeItem('riichiman.language');
 });
 
 async function openSettings(changePassword = vi.fn()) {
@@ -34,11 +36,6 @@ async function openSettings(changePassword = vi.fn()) {
   await user.click(await screen.findByRole('button', { name: 'Account settings' }));
   const dialog = screen.getByRole('dialog', { name: 'Account settings' });
   return { user, account, dialog, settings: within(dialog), app, auth };
-}
-
-function visit(pathname: string) {
-  window.history.pushState(null, '', pathname);
-  fireEvent.popState(window);
 }
 
 const original = { nickname: '東風', username: 'eastwind' };

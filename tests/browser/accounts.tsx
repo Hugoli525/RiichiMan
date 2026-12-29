@@ -20,7 +20,7 @@ const guestAuth: AccountAuth = {
     : unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},
-  async verifyEmailCode() {},
+  verifyEmailCode: unexpectedAuthRequest,
   resendEmailCode: unexpectedAuthRequest,
   finishSignup: unexpectedAuthRequest,
   getToken: async () => null,
@@ -46,6 +46,7 @@ if (initiallySignedIn) {
 
 function AccountFixture() {
   const [signedIn, setSignedIn] = useState(initiallySignedIn);
+  const [verifiedSignupId, setVerifiedSignupId] = useState<string>();
   const accountAuth: AccountAuth = signedIn ? {
     ...guestAuth,
     status: 'signedIn',
@@ -61,7 +62,14 @@ function AccountFixture() {
       verifyCode: unexpectedAuthRequest,
       finish: unexpectedAuthRequest,
     }),
-  } : guestAuth;
+  } : {
+    ...guestAuth,
+    verifiedSignupId,
+    async verifyEmailCode() {
+      setVerifiedSignupId('sua_fixture');
+      return 'sua_fixture';
+    },
+  };
 
   return <App accountAuth={accountAuth} policies={policies} />;
 }

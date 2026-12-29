@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import App from '../src/App';
 import type { AccountAuth } from '../src/features/accounts/account-client';
+import { visit } from './account-helpers';
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -72,11 +73,6 @@ async function startSignIn(user: ReturnType<typeof userEvent.setup>) {
   fireEvent.change(dialog.getByLabelText('Username or email'), { target: { value: returningPlayer.username } });
   fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'returning-player-password' } });
   await user.click(dialog.getByRole('button', { name: 'Sign in' }));
-}
-
-function visit(pathname: string) {
-  window.history.pushState(null, '', pathname);
-  fireEvent.popState(window);
 }
 
 function deferredRequest() {

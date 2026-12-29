@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import App from '../src/App';
 import type { AccountAuth } from '../src/features/accounts/account-client';
+import { visit } from './account-helpers';
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -46,8 +47,7 @@ it('blocks a replacement sign-up after leaving a pending code request and settle
   await user.click(screen.getByRole('button', { name: 'Create an account' }));
   await user.type(screen.getByLabelText('Email address'), 'east@example.com');
   await user.click(screen.getByRole('button', { name: 'Send code' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   expect(screen.queryByRole('dialog')).toBeNull();
   await user.click(account);
   const panel = within(screen.getByRole('region', { name: 'Account' }));
@@ -81,8 +81,7 @@ it('keeps a late verification failure silent and shows localized progress while 
   await user.click(screen.getByRole('button', { name: 'Send code' }));
   await user.type(screen.getByLabelText('Verification code'), '123456');
   await user.click(screen.getByRole('button', { name: 'Verify code' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   await user.click(screen.getByRole('button', { name: 'Language' }));
   await user.click(screen.getByRole('button', { name: '繁體中文' }));
   await user.click(screen.getByRole('button', { name: '帳號' }));
@@ -113,8 +112,7 @@ it('keeps the open verification form across an inbox visit and leaves a pending 
   fireEvent.focus(window);
   expect(screen.getByLabelText('Verification code')).toHaveValue('123456');
   await user.click(screen.getByRole('button', { name: 'Resend code' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   await user.click(account);
   const panel = within(screen.getByRole('region', { name: 'Account' }));
   expect(panel.getByRole('status')).toHaveTextContent('Resending verification code…');
@@ -147,10 +145,15 @@ async function startBackgroundSignup() {
   const auth: AccountAuth = {
     status: 'guest',
     signInWithPassword: vi.fn(), signOut: vi.fn(),
-    beginSignup: vi.fn(), verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(),
+    beginSignup: vi.fn(), resendEmailCode: vi.fn(),
+    async verifyEmailCode() {
+      auth.verifiedSignupId = 'sua_test';
+      return auth.verifiedSignupId;
+    },
     async finishSignup(_username, _password, expectSession) {
       const error = await signup.promise;
       if (error) throw error;
+      auth.verifiedSignupId = undefined;
       expectSession('session_east');
       return { subject: 'user_east', token: 'east-token' };
     },
@@ -158,8 +161,7 @@ async function startBackgroundSignup() {
   };
   vi.stubGlobal('fetch', () => profile.promise);
   const { user, initialView } = await submitSignup(render(<App accountAuth={auth} />));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   expect(screen.getByRole('main')).toHaveFocus();
   return { user, initialView, profile, auth, signup };
 }
@@ -235,7 +237,7 @@ it('reports a failed save in Traditional Chinese and keeps the draft through sig
 });
 
 async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed' | 'unavailable') {
-  const verifyEmailCode = vi.fn().mockResolvedValue(undefined);
+  const verifyEmailCode = vi.fn().mockResolvedValue('sua_test');
   const finishSignup = vi.fn().mockResolvedValue({ subject: 'user_east', token: 'east-token' });
   let interrupt = true;
   let savedProfile: { nickname: string; username: string } | undefined;
@@ -265,16 +267,22 @@ async function signUpWithInterruptedProfileResponse(mode: 'failed' | 'committed'
   const getToken = async () => 'east-token';
   function TestApp({ alreadySignedIn = false }: { alreadySignedIn?: boolean }) {
     const [subject, setSubject] = useState(alreadySignedIn ? 'user_east' : undefined);
+    const [verifiedSignupId, setVerifiedSignupId] = useState<string>();
     const auth: AccountAuth = {
       status: subject ? 'signedIn' : 'guest',
       subject,
       signInWithPassword: vi.fn(),
       signOut: vi.fn(),
       beginSignup: vi.fn().mockResolvedValue(undefined),
-      verifyEmailCode,
+      verifiedSignupId,
+      async verifyEmailCode(code) {
+        const id = await verifyEmailCode(code);
+        setVerifiedSignupId(id);
+        return id;
+      },
       resendEmailCode: vi.fn(),
-      async finishSignup(username, password, expectSession) {
-        const session = await finishSignup(username, password);
+      async finishSignup(username, password, expectSession, signupId) {
+        const session = await finishSignup(username, password, signupId);
         expectSession(session.subject);
         setSubject(session.subject);
         return session;
@@ -307,7 +315,7 @@ it('keeps the hand after a failed write and retries the original default Nicknam
   expect(await panel.findByText('East-WIND')).toBeVisible();
   expect(panel.getByText('east-wind')).toBeVisible();
   expect(account).not.toHaveAccessibleDescription();
-  expect(finishSignup).toHaveBeenCalledExactlyOnceWith('east-wind', 'example-password-1');
+  expect(finishSignup).toHaveBeenCalledExactlyOnceWith('east-wind', 'example-password-1', 'sua_test');
   expect(verifyEmailCode).toHaveBeenCalledOnce();
 });
 
@@ -331,8 +339,7 @@ it('offers the saved setup draft when the profile lookup is unavailable', async 
   const response = deferred<Response>();
   vi.stubGlobal('fetch', () => response.promise);
   await user.click(resume.getByRole('button', { name: 'Retry setup' }));
-  window.history.pushState(null, '', '/yaku');
-  fireEvent.popState(window);
+  visit('/yaku');
   expect(screen.getByRole('main')).toHaveFocus();
   await act(async () => response.resolve(Response.json({ username: 'east-wind', nickname: 'East-WIND' })));
   expect(screen.getByText('Your account is ready.')).toBeVisible();
