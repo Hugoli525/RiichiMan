@@ -15,14 +15,22 @@ import type { AccountAuth } from './account-client';
 import type { RunAccountAction } from './AccountControls';
 import type { PendingAccountProfile } from './account-profile-draft';
 
+export interface SignupCredentials {
+  username: string;
+  password: string;
+  signupId?: string;
+  onCreated(): void;
+}
+
 interface SignupProps {
   auth: AccountAuth;
   runAction: RunAccountAction;
   pendingProfile: PendingAccountProfile | null;
   setupSubject?: string;
+  resumeSignupId?: string;
   returnLabel: string;
   onSignIn(): void;
-  onSubmitProfile(nickname: string, credentials?: { username: string; password: string; onCreated(): void }): Promise<void>;
+  onSubmitProfile(nickname: string, credentials?: SignupCredentials): Promise<void>;
   onDismiss(): void;
 }
 
@@ -56,7 +64,7 @@ export function signupError(cause: unknown, fallback = signupFailure) {
 }
 
 export default function AccountSignup({
-  auth, runAction, pendingProfile, setupSubject, returnLabel, onSignIn, onSubmitProfile, onDismiss,
+  auth, runAction, pendingProfile, setupSubject, resumeSignupId, returnLabel, onSignIn, onSubmitProfile, onDismiss,
 }: SignupProps) {
   const { t } = useLanguage();
   const policies = usePublishedPolicies();
@@ -68,7 +76,8 @@ export default function AccountSignup({
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const policyOpener = useRef<HTMLButtonElement>(null);
-  const [step, setStep] = useState<Step>(setupSubject ? 'profile' : 'email');
+  const [step, setStep] = useState<Step>(setupSubject ? 'profile' : resumeSignupId ? 'details' : 'email');
+  const [signupId, setSignupId] = useState(resumeSignupId);
   const [confirmNickname] = useState(Boolean(setupSubject && !pendingProfile));
   const [email, setEmail] = useState('');
   const [acceptedTermsVersion, setAcceptedTermsVersion] = useState<string>();
@@ -101,6 +110,10 @@ export default function AccountSignup({
   useLayoutEffect(() => {
     if (!setupSubject) return abandonSignup;
   }, [abandonSignup, setupSubject]);
+
+  useLayoutEffect(() => {
+    if (step === 'details' && !busy && signupId && signupId !== auth.verifiedSignupId) onDismiss();
+  }, [step, busy, signupId, auth.verifiedSignupId, onDismiss]);
 
   useEffect(() => {
     if (!getSignupTerms || step !== 'email') return;
@@ -195,7 +208,10 @@ export default function AccountSignup({
         }, 'We couldn’t send a verification code. Please try again.');
     } else if (step === 'code') {
       if (!/^[0-9]{6}$/.test(code.trim())) return showFieldError('code', verificationError);
-      runVerification('Verifying code…', () => auth.verifyEmailCode(code.trim()),
+      runVerification('Verifying code…', async () => {
+        const id = await auth.verifyEmailCode(code.trim());
+        if (id) setSignupId(id);
+      },
         () => setStep('details'), 'We couldn’t verify this code. Please try again.');
     } else if (step === 'details') {
       const password = String(new FormData(event.currentTarget).get('password') ?? '');
@@ -214,6 +230,7 @@ export default function AccountSignup({
         return;
       }
       void run(() => onSubmitProfile(nicknameState.nickname || username, {
+        signupId,
         username: username.toLowerCase(),
         password,
         onCreated: () => setStep('profile'),

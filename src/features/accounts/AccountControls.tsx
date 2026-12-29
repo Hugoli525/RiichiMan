@@ -1,21 +1,24 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLanguage } from '../../i18n/language';
+import AccountDialog from './AccountDialog';
 import AccountSettings from './AccountSettings';
 import AccountSignIn, { signInError } from './AccountSignIn';
 import AccountSignOut, { signOutError } from './AccountSignOut';
-import AccountSignup, { retryFailure, setupFailure, signupError } from './AccountSignup';
+import AccountSignup, { retryFailure, setupFailure, signupError, type SignupCredentials } from './AccountSignup';
 import { nicknameInitial } from './account-policy';
 import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAccountProfile } from './account-profile-draft';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
 
 const setupProgress = 'Saving your account details…';
+const checkingSignup = 'Checking sign-up…';
 
 type SettingsDialog = {
   settingsSubject: string;
   recoverySignOut?: AccountProfile;
 };
-type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog;
+type SignupDialog = { signupId: string; action: 'resume' | 'leave' };
+type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog | SignupDialog;
 
 interface PendingAction {
   departed: boolean;
@@ -60,8 +63,9 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const session = status === 'guest' ? null : status === 'signedIn' ? auth.sessionId ?? subject : undefined;
   const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
-  const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup' || progress === setupProgress;
-  const settings = dialog && typeof dialog === 'object' ? dialog : null;
+  const signup = dialog && typeof dialog === 'object' && 'signupId' in dialog ? dialog : null;
+  const inSignupOrSetup = dialog === 'signUp' || signup?.action === 'resume' || dialog === 'setup' || progress === setupProgress;
+  const settings = dialog && typeof dialog === 'object' && 'settingsSubject' in dialog ? dialog : null;
   const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
   const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut;
@@ -69,6 +73,16 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
   const canRetrySetup = status === 'signedIn' && !profile &&
     (profileStatus === 'missing' || (profileStatus === 'unavailable' && Boolean(draft)));
+  const verifiedSignupId = status === 'guest' ? auth.verifiedSignupId : undefined;
+  const setupNeeded = canRetrySetup || Boolean(verifiedSignupId);
+
+  useLayoutEffect(() => {
+    if (!open && progress === checkingSignup && activeAction.current) activeAction.current.departed = true;
+  }, [open, progress]);
+
+  useLayoutEffect(() => {
+    if (signup?.action === 'leave' && signup.signupId !== verifiedSignupId) setDialog(null);
+  }, [signup, verifiedSignupId]);
 
   // Unmount the modal in the navigation commit so it cannot block focus on the new tool.
   if (previousPath !== pathname) {
@@ -130,7 +144,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   useEffect(() => {
     setDialog((current) => {
       if (status !== 'signedIn' && current === 'setup') return null;
-      if (current && typeof current === 'object') {
+      if (current && typeof current === 'object' && 'settingsSubject' in current) {
         // Keep the confirmation mounted if Clerk reports Guest before sign-out finishes.
         if (current.recoverySignOut && status !== 'signedIn') return current;
         if (status !== 'signedIn' || current.settingsSubject !== subject) return null;
@@ -188,6 +202,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     setDialog(null);
   }
 
+  function returnToPanel() {
+    setOpen(true);
+    dismissDialog();
+  }
+
   const runAction: RunAccountAction = async ({ request, progress, failure, onComplete, onDeparted }) => {
     if (activeAction.current) return;
     const action: PendingAction = { departed: false };
@@ -222,13 +241,25 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     if (!action.departed) onComplete?.();
   };
 
-  function saveSetup(nickname: string, credentials?: { username: string; password: string; onCreated(): void }) {
+  function resumeSignup() {
+    const id = verifiedSignupId;
+    if (!id) return;
+    let resumable = false;
+    void runAction({
+      progress: checkingSignup,
+      request: async () => { resumable = await auth.recheckSignup?.(id) ?? true; },
+      failure: () => '',
+      onComplete: () => { if (resumable) showDialog({ signupId: id, action: 'resume' }); },
+    });
+  }
+
+  function saveSetup(nickname: string, credentials?: SignupCredentials) {
     let profileError = credentials ? setupFailure : retryFailure;
     return runAction({
       progress: setupProgress,
       request: async (expectSession, isCurrent) => {
         const session = credentials
-          ? await auth.finishSignup(credentials.username, credentials.password, expectSession)
+          ? await auth.finishSignup(credentials.username, credentials.password, expectSession, credentials.signupId)
           : undefined;
         const accountSubject = session?.subject ?? subject;
         if (!isCurrent() || !accountSubject) return;
@@ -318,8 +349,8 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       }}>
       <button ref={trigger} className="account-trigger" type="button"
         aria-label={t('Account')} aria-expanded={open} aria-controls={panelId}
-        data-signed-in={Boolean(profile)} data-setup-needed={canRetrySetup}
-        aria-describedby={canRetrySetup ? setupDescriptionId : undefined}
+        data-signed-in={Boolean(profile)} data-setup-needed={setupNeeded}
+        aria-describedby={setupNeeded ? setupDescriptionId : undefined}
         onClick={() => {
           if (!open && profileStatus) setProfileAttempt((attempt) => attempt + 1);
           setOpen(!open);
@@ -330,13 +361,26 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           <path d="M5.5 19v-1a4.8 4.8 0 0 1 4.8-4.8h3.4a4.8 4.8 0 0 1 4.8 4.8v1" />
         </svg>
       </button>
-      {canRetrySetup && <span hidden id={setupDescriptionId}>{t('Account setup is incomplete.')}</span>}
+      {setupNeeded && <span hidden id={setupDescriptionId}>{t('Account setup is incomplete.')}</span>}
       <section id={panelId} className="account-panel" aria-label={t('Account')} tabIndex={-1} hidden={!open}>
         {progress && <div className="account-panel-content account-guest">
           <h2>{t('Account')}</h2>
           <p role="status">{t(progress)}</p>
         </div>}
-        {!progress && status === 'guest' && (
+        {!progress && verifiedSignupId && (
+          <div className="account-panel-content account-guest">
+            <h2>{t('Account')}</h2>
+            <p>{t('Your email is verified. Finish setting up your account, or continue using the tools as a Guest.')}</p>
+            <button className="account-primary" type="button" onClick={resumeSignup}>
+              {t('Finish account setup')}
+            </button>
+            <button className="account-secondary" type="button" onClick={() => showDialog({ signupId: verifiedSignupId, action: 'leave' })}>
+              {t('Continue as Guest')}
+            </button>
+            <button className="account-secondary" type="button" onClick={() => showDialog('signIn')}>{t('Sign in')}</button>
+          </div>
+        )}
+        {!progress && status === 'guest' && !verifiedSignupId && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             {expired ? <p className="account-notice">{t('Your session ended. Sign in again when you’re ready.')}</p>
@@ -392,11 +436,24 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
           }} />
       )}
+      {signup?.action === 'leave' && (
+        <AccountDialog title="Leave sign-up?" busy={false} onDismiss={returnToPanel}
+          description={t('You can keep using RiichiMan as a Guest. If you sign up later, you’ll need to verify your email again with a new code.')}>
+          <div className="account-confirm-actions">
+            <button type="button" className="account-secondary" data-account-initial onClick={returnToPanel}>
+              {t('Cancel')}
+            </button>
+            <button type="button" className="account-primary" onClick={() => {
+              auth.leaveSignup?.(signup.signupId);
+              dismissDialog();
+            }}>{t('Continue as Guest')}</button>
+          </div>
+        </AccountDialog>
+      )}
       {dialog === 'signOut' && (
         <AccountSignOut signOut={() => signOut()} onDismiss={() => {
           returnToSignOut.current = true;
-          setOpen(true);
-          dismissDialog();
+          returnToPanel();
         }} />
       )}
       {(dialog === 'signIn' || dialog === 'passwordReset') && (
@@ -414,8 +471,9 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           onCreateAccount={() => showDialog('signUp')}
           onDismiss={dismissDialog} runAction={runAction} onComplete={finishSignIn} />
       )}
-      {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
+      {(dialog === 'signUp' || signup?.action === 'resume' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
         <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft} runAction={runAction}
+          resumeSignupId={signup?.signupId}
           returnLabel={onCalculator ? 'Back to calculator' : 'Return to the tool'}
           onSignIn={() => showDialog('signIn')}
           setupSubject={dialog === 'setup' ? subject : undefined} onSubmitProfile={saveSetup}
