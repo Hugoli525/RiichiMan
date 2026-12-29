@@ -17,7 +17,8 @@ type SettingsDialog = {
   settingsSubject: string;
   recoverySignOut?: AccountProfile;
 };
-type Dialog = 'signIn' | 'signUp' | 'resumeSignup' | 'leaveSignup' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog;
+type SignupDialog = { signupId: string; action: 'resume' | 'leave' };
+type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog | SignupDialog;
 
 interface PendingAction {
   departed: boolean;
@@ -62,8 +63,9 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const session = status === 'guest' ? null : status === 'signedIn' ? auth.sessionId ?? subject : undefined;
   const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
-  const inSignupOrSetup = dialog === 'signUp' || dialog === 'resumeSignup' || dialog === 'setup' || progress === setupProgress;
-  const settings = dialog && typeof dialog === 'object' ? dialog : null;
+  const signup = dialog && typeof dialog === 'object' && 'signupId' in dialog ? dialog : null;
+  const inSignupOrSetup = dialog === 'signUp' || signup?.action === 'resume' || dialog === 'setup' || progress === setupProgress;
+  const settings = dialog && typeof dialog === 'object' && 'settingsSubject' in dialog ? dialog : null;
   const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
   const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut;
@@ -71,18 +73,16 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
   const canRetrySetup = status === 'signedIn' && !profile &&
     (profileStatus === 'missing' || (profileStatus === 'unavailable' && Boolean(draft)));
-  const canResumeSignup = status === 'guest' && Boolean(auth.verifiedSignupId);
-  const setupNeeded = canRetrySetup || canResumeSignup;
+  const verifiedSignupId = status === 'guest' ? auth.verifiedSignupId : undefined;
+  const setupNeeded = canRetrySetup || Boolean(verifiedSignupId);
 
   useLayoutEffect(() => {
     if (!open && progress === checkingSignup && activeAction.current) activeAction.current.departed = true;
   }, [open, progress]);
 
   useLayoutEffect(() => {
-    if (!canResumeSignup && !progress && (dialog === 'resumeSignup' || dialog === 'leaveSignup')) {
-      setDialog(null);
-    }
-  }, [canResumeSignup, dialog, progress]);
+    if (signup?.action === 'leave' && signup.signupId !== verifiedSignupId) setDialog(null);
+  }, [signup, verifiedSignupId]);
 
   // Unmount the modal in the navigation commit so it cannot block focus on the new tool.
   if (previousPath !== pathname) {
@@ -144,7 +144,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   useEffect(() => {
     setDialog((current) => {
       if (status !== 'signedIn' && current === 'setup') return null;
-      if (current && typeof current === 'object') {
+      if (current && typeof current === 'object' && 'settingsSubject' in current) {
         // Keep the confirmation mounted if Clerk reports Guest before sign-out finishes.
         if (current.recoverySignOut && status !== 'signedIn') return current;
         if (status !== 'signedIn' || current.settingsSubject !== subject) return null;
@@ -202,6 +202,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     setDialog(null);
   }
 
+  function returnToPanel() {
+    setOpen(true);
+    dismissDialog();
+  }
+
   const runAction: RunAccountAction = async ({ request, progress, failure, onComplete, onDeparted }) => {
     if (activeAction.current) return;
     const action: PendingAction = { departed: false };
@@ -237,14 +242,14 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   };
 
   function resumeSignup() {
-    const id = auth.verifiedSignupId;
+    const id = verifiedSignupId;
     if (!id) return;
     let resumable = false;
     void runAction({
       progress: checkingSignup,
       request: async () => { resumable = await auth.recheckSignup?.(id) ?? true; },
       failure: () => '',
-      onComplete: () => { if (resumable) showDialog('resumeSignup'); },
+      onComplete: () => { if (resumable) showDialog({ signupId: id, action: 'resume' }); },
     });
   }
 
@@ -362,20 +367,20 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           <h2>{t('Account')}</h2>
           <p role="status">{t(progress)}</p>
         </div>}
-        {!progress && canResumeSignup && (
+        {!progress && verifiedSignupId && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             <p>{t('Your email is verified. Finish setting up your account, or continue using the tools as a Guest.')}</p>
             <button className="account-primary" type="button" onClick={resumeSignup}>
               {t('Finish account setup')}
             </button>
-            <button className="account-secondary" type="button" onClick={() => showDialog('leaveSignup')}>
+            <button className="account-secondary" type="button" onClick={() => showDialog({ signupId: verifiedSignupId, action: 'leave' })}>
               {t('Continue as Guest')}
             </button>
             <button className="account-secondary" type="button" onClick={() => showDialog('signIn')}>{t('Sign in')}</button>
           </div>
         )}
-        {!progress && status === 'guest' && !canResumeSignup && (
+        {!progress && status === 'guest' && !verifiedSignupId && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             {expired ? <p className="account-notice">{t('Your session ended. Sign in again when you’re ready.')}</p>
@@ -431,18 +436,15 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
           }} />
       )}
-      {dialog === 'leaveSignup' && auth.verifiedSignupId && (
-        <AccountDialog title="Leave sign-up?" busy={false} onDismiss={() => {
-          setOpen(true);
-          dismissDialog();
-        }} description={t('You can keep using RiichiMan as a Guest. If you sign up later, you’ll need to verify your email again with a new code.')}>
+      {signup?.action === 'leave' && (
+        <AccountDialog title="Leave sign-up?" busy={false} onDismiss={returnToPanel}
+          description={t('You can keep using RiichiMan as a Guest. If you sign up later, you’ll need to verify your email again with a new code.')}>
           <div className="account-confirm-actions">
-            <button type="button" className="account-secondary" data-account-initial onClick={() => {
-              setOpen(true);
-              dismissDialog();
-            }}>{t('Cancel')}</button>
+            <button type="button" className="account-secondary" data-account-initial onClick={returnToPanel}>
+              {t('Cancel')}
+            </button>
             <button type="button" className="account-primary" onClick={() => {
-              auth.leaveSignup?.(auth.verifiedSignupId!);
+              auth.leaveSignup?.(signup.signupId);
               dismissDialog();
             }}>{t('Continue as Guest')}</button>
           </div>
@@ -451,8 +453,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       {dialog === 'signOut' && (
         <AccountSignOut signOut={() => signOut()} onDismiss={() => {
           returnToSignOut.current = true;
-          setOpen(true);
-          dismissDialog();
+          returnToPanel();
         }} />
       )}
       {(dialog === 'signIn' || dialog === 'passwordReset') && (
@@ -470,9 +471,9 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           onCreateAccount={() => showDialog('signUp')}
           onDismiss={dismissDialog} runAction={runAction} onComplete={finishSignIn} />
       )}
-      {(dialog === 'signUp' || dialog === 'resumeSignup' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
+      {(dialog === 'signUp' || signup?.action === 'resume' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
         <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft} runAction={runAction}
-          resumeSignupId={dialog === 'resumeSignup' ? auth.verifiedSignupId : undefined}
+          resumeSignupId={signup?.signupId}
           returnLabel={onCalculator ? 'Back to calculator' : 'Return to the tool'}
           onSignIn={() => showDialog('signIn')}
           setupSubject={dialog === 'setup' ? subject : undefined} onSubmitProfile={saveSetup}

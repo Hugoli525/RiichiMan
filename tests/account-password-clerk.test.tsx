@@ -15,6 +15,9 @@ type VerificationPrompt = {
 
 const clerk = vi.hoisted(() => ({
   signedIn: true,
+  signIn: {
+    password: vi.fn(), finalize: vi.fn(), status: 'complete', createdSessionId: 'session_one',
+  },
   reload: vi.fn().mockResolvedValue({}),
   recovery: {
     isLoaded: false,
@@ -58,7 +61,7 @@ vi.mock('@clerk/react', async (importOriginal) => {
       isLoaded: true, isSignedIn: clerk.signedIn, userId: clerk.signedIn ? clerk.user.id : null,
       sessionId: clerk.signedIn ? clerk.session.id : null,
     }),
-    useSignIn: () => ({}),
+    useSignIn: () => ({ signIn: clerk.signIn }),
     useSignUp: () => ({ signUp: clerk.signUp }),
     useClerk: () => ({ ...clerk, client: { signUp: clerk.signUp, signIn: clerk.recovery.signIn, reload: clerk.reload } }),
   };
@@ -122,9 +125,10 @@ function browserStorage() {
   });
 }
 
-async function verifySignup() {
+async function verifySignup(terms = false) {
   browserStorage();
-  const { user, page, signup, send } = await startSignup(false);
+  const { user, page, signup, send } = await startSignup(terms);
+  if (terms) await user.click(await signup.findByRole('checkbox'));
   clerk.signUp.verifications.verifyEmailCode.mockImplementationOnce(async () => {
     clerk.signUp.verifications.emailAddress.status = 'verified';
     return { error: null };
@@ -276,6 +280,115 @@ it('recognizes a submitted code Clerk verified before the old page received its 
   clerk.signUp.verifications.emailAddress.status = 'verified';
   render(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
   expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('data-setup-needed', 'true');
+});
+
+it('preserves setup through cancelled and failed sign-in but retires it once another Account signs in', async () => {
+  const { user, page } = await verifySignup();
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(account);
+  expect(screen.getByRole('button', { name: 'Finish account setup' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  await user.type(screen.getByLabelText('Username or email'), 'other_player');
+  await user.type(screen.getByLabelText('Password'), 'example-password-1');
+  clerk.signIn.password.mockResolvedValueOnce({ error: new Error('Sign-in failed') });
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(account).toHaveAttribute('data-setup-needed', 'true');
+  clerk.signIn.password.mockResolvedValueOnce({ error: null });
+  clerk.signIn.finalize.mockResolvedValueOnce({ error: null });
+  vi.stubGlobal('fetch', async () => Response.json({ username: 'other_player', nickname: 'Other player' }));
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  clerk.signedIn = true;
+  page.rerender(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  expect(await screen.findByText('Other player')).toBeVisible();
+  clerk.signedIn = false;
+  page.rerender(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  expect(account).toHaveAttribute('data-setup-needed', 'false');
+  page.unmount();
+  render(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('data-setup-needed', 'false');
+});
+
+it.each([true, false])('finishes a resumed sign-up with the original acceptance and typed Username (Terms enabled: %s)', async (terms) => {
+  const receipts: unknown[] = [];
+  let version = 'terms-fixture-2';
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/account/signup-terms') {
+      if (init?.method !== 'POST') return Response.json({ termsVersion: version });
+      receipts.push(JSON.parse(String(init.body)));
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ username: 'eastwind', nickname: JSON.parse(String(init?.body)).nickname });
+  });
+  if (terms) {
+    clerk.signUp.requiredFields.push('legal_accepted');
+    clerk.signUp.legalAcceptedAt = Date.now();
+  }
+  const { user, page } = await verifySignup(terms);
+  version = 'terms-fixture-3';
+  page.unmount();
+  const app = <ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />;
+  const resumed = render(app);
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Finish account setup' }));
+  await user.type(await screen.findByLabelText('Username'), 'EastWind');
+  await user.type(screen.getByLabelText('Password'), 'example-password-1');
+  clerk.signUp.update.mockImplementationOnce(async () => {
+    Object.assign(clerk.signUp, {
+      status: 'complete', missingFields: [], createdUserId: clerk.user.id, createdSessionId: clerk.session.id,
+    });
+    return { error: null };
+  });
+  clerk.signUp.finalize.mockResolvedValueOnce({ error: null });
+  await user.click(screen.getByRole('button', { name: 'Create account' }));
+  clerk.signedIn = true;
+  resumed.rerender(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  expect(await screen.findByText('EastWind')).toBeVisible();
+  expect(screen.getByText('eastwind')).toBeVisible();
+  expect(account).toHaveAttribute('data-signed-in', 'true');
+  expect(account).toHaveAttribute('data-setup-needed', 'false');
+  expect(clerk.signUp.update).toHaveBeenCalledExactlyOnceWith({ username: 'eastwind', password: 'example-password-1' });
+  expect(receipts).toEqual(terms ? [{ signupId: 'sua_test', termsVersion: 'terms-fixture-2' }] : []);
+});
+
+it('closes the old confirmation when a different verified sign-up arrives', async () => {
+  const { user, page } = await verifySignup();
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(screen.getByRole('button', { name: 'Account' }));
+  await user.click(screen.getByRole('button', { name: 'Continue as Guest' }));
+  const key = 'riichiman:signup';
+  clerk.signUp.id = 'sua_replacement';
+  window.localStorage.setItem(key, clerk.signUp.id);
+  await act(async () => {
+    fireEvent(window, new StorageEvent('storage', { key, newValue: clerk.signUp.id, oldValue: 'sua_test' }));
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('data-setup-needed', 'true');
+  page.unmount();
+  render(<ClerkAccountApp publishableKey="test-placeholder" policies={policyFixtures} />);
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('data-setup-needed', 'true');
+});
+
+it('announces verified setup and the Guest confirmation in Traditional Chinese', async () => {
+  const { user } = await verifySignup();
+  await user.click(screen.getByRole('button', { name: 'Close' }));
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  const account = screen.getByRole('button', { name: '帳號' });
+  expect(account).toHaveAccessibleDescription('尚未完成帳號設定。');
+  await user.click(account);
+  expect(screen.getByText('你的電子郵件已驗證。請完成帳號設定，或以訪客身分繼續使用工具。')).toBeVisible();
+  expect(screen.getByRole('button', { name: '完成帳號設定' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '以訪客身分繼續' }));
+  expect(screen.getByRole('dialog', { name: '要放棄註冊嗎？' })).toHaveAccessibleDescription(
+    '你仍可用訪客身分使用 RiichiMan。日後若要註冊，需使用新的驗證碼重新驗證電子郵件。',
+  );
+  expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
 });
 
 it('requires a new agreement and receipt when changing back to the same email', async () => {

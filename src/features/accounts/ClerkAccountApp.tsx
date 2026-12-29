@@ -157,7 +157,7 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     return () => window.removeEventListener('storage', onStorage);
   }, [clerk]);
 
-  function leaveSignup(id: string) {
+  const leaveSignup = useCallback((id: string) => {
     try {
       if (readSignupId() === id) window.localStorage.removeItem(signupKey);
     } catch {
@@ -165,7 +165,14 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     }
     if (submittedSignupId.current === id) submittedSignupId.current = undefined;
     setVerifiedSignupId((current) => current === id ? undefined : current);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const id = readSignupId(submittedSignupId.current);
+    if (id) leaveSignup(id);
+    setVerifiedSignupId(undefined);
+  }, [isSignedIn, leaveSignup]);
 
   function matchesSignup(id?: string) {
     return Boolean(id && id === signUp.id && id === clerk.client?.signUp.id && signUp.status === 'missing_requirements');
@@ -252,11 +259,12 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
       if (!attempt?.version || !matchesSignup(attempt.id) || attempt.email !== email || attempt.version !== acceptedTermsVersion) {
         attempt = { email, version: acceptedTermsVersion };
         signupAttempt.current = attempt;
-        setVerifiedSignupId(undefined);
         if (signupTermsEnabled && await getSignupTerms() !== (acceptedTermsVersion ?? null)) {
           throw new Error('termsChanged');
         }
         if (signupAttempt.current !== attempt) return;
+        const submitted = readSignupId(submittedSignupId.current);
+        if (submitted) leaveSignup(submitted);
         const previousId = clerk.client?.signUp.id;
         checkClerkError(await signUp.reset(), 'signupEmail');
         if (signupAttempt.current !== attempt) return;
