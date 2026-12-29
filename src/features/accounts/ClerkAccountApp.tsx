@@ -1,7 +1,7 @@
 import { ClerkProvider, useAuth, useClerk, useReverification, useSignIn, useSignUp } from '@clerk/react';
 import { isClerkAPIResponseError, isReverificationCancelledError } from '@clerk/react/errors';
 import { useSignIn as useRecoverySignIn } from '@clerk/react/legacy';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LocalizedApp } from '../../App';
 import { LanguageProvider, useLanguage } from '../../i18n/language';
 import type { PublishedPolicies } from '../policies/policy-publication';
@@ -11,6 +11,15 @@ import { clerkEnglish, clerkTraditionalChinese } from './clerk-localization';
 // With Clerk React 6.22.2, the Core 3 helper did not send a code after identifier-only sign-in on Development.
 // Passing the strategy at creation lets Clerk prepare the recovery email factor.
 const recoveryStrategy = 'reset_password_email_code';
+const signupKey = 'riichiman:signup';
+
+function readSignupId(fallback?: string) {
+  try {
+    return window.localStorage.getItem(signupKey)?.replace(/^checking:/, '') ?? undefined;
+  } catch {
+    return fallback;
+  }
+}
 
 type ClerkOperation = 'signIn' | 'signupEmail' | 'signupVerification' | 'signupDetails'
   | 'recoveryRequest' | 'recoveryVerification' | 'recoveryPassword' | 'changePassword';
@@ -65,15 +74,49 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
   const recovery = useRecoverySignIn();
   const recoveryAttempt = useRef<NonNullable<typeof recovery.signIn> | null>(null);
   const signupAttempt = useRef<{ id?: string; email: string; version?: string } | null>(null);
-  const [verifiedSignupId, setVerifiedSignupId] = useState<string>();
+  const [verifiedSignupId, setVerifiedSignupId] = useState(readSignupId);
+  const submittedSignupId = useRef(verifiedSignupId);
   const abandonSignup = useCallback(() => { signupAttempt.current = null; }, []);
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== signupKey && event.key !== null) return;
+      const id = readSignupId();
+      setVerifiedSignupId(undefined);
+      if (!id || event.newValue?.startsWith('checking:')) return;
+      void clerk.client?.reload().then(() => {
+        if (readSignupId() === id) setVerifiedSignupId(id);
+      }, () => {});
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [clerk]);
+
+  function leaveSignup(id: string) {
+    try {
+      if (readSignupId() === id) window.localStorage.removeItem(signupKey);
+    } catch {
+      // Keep the current page usable when storage is unavailable.
+    }
+    if (submittedSignupId.current === id) submittedSignupId.current = undefined;
+    setVerifiedSignupId((current) => current === id ? undefined : current);
+  }
 
   function matchesSignup(id?: string) {
     return Boolean(id && id === signUp.id && id === clerk.client?.signUp.id && signUp.status === 'missing_requirements');
   }
 
   function verifiedSignup(id?: string) {
-    return matchesSignup(id) && signUp.verifications.emailAddress.status === 'verified';
+    return matchesSignup(id) && signUp.verifications.emailAddress.status === 'verified' &&
+      signUp.missingFields.includes('username') && signUp.missingFields.includes('password') &&
+      (signUp.abandonAt == null || signUp.abandonAt > Date.now());
+  }
+
+  async function recheckSignup(id: string) {
+    const client = await clerk.client?.reload().catch(() => null);
+    if (client && verifiedSignup(id) && readSignupId(submittedSignupId.current) === id) return true;
+    leaveSignup(id);
+    return false;
   }
 
   function activePasswordChangeUser({ signal, sessionId }: PasswordUpdateAttempt) {
@@ -109,7 +152,9 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     sessionId: sessionId ?? undefined,
     getSignupTerms: signupTermsEnabled ? getSignupTerms : undefined,
     abandonSignup,
-    verifiedSignupId: verifiedSignup(verifiedSignupId) ? verifiedSignupId : undefined,
+    leaveSignup,
+    recheckSignup,
+    verifiedSignupId: !isSignedIn && verifiedSignup(verifiedSignupId) ? verifiedSignupId : undefined,
     getToken,
     async signInWithPassword(identifier, password, expectSession) {
       checkClerkError(await signIn.password({ identifier, password }), 'signIn');
@@ -223,17 +268,37 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
     },
     async verifyEmailCode(code) {
       const id = signupAttempt.current?.id;
-      if (!matchesSignup(id)) throw new Error('verificationInvalid');
-      checkClerkError(await signUp.verifications.verifyEmailCode({ code }), 'signupVerification');
-      if (!verifiedSignup(id)) throw new Error('verificationInvalid');
+      if (!id || !matchesSignup(id)) throw new Error('verificationInvalid');
+      // Record only the submitted attempt ID. Clerk must still confirm verification after a reload.
+      submittedSignupId.current = id;
+      try {
+        window.localStorage.setItem(signupKey, 'checking:' + id);
+      } catch {
+        // The current page can still resume setup while storage is unavailable.
+      }
+      try {
+        checkClerkError(await signUp.verifications.verifyEmailCode({ code }), 'signupVerification');
+        if (!verifiedSignup(id) || readSignupId(submittedSignupId.current) !== id) throw new Error('verificationInvalid');
+      } catch (cause) {
+        leaveSignup(id);
+        throw cause;
+      }
+      try {
+        window.localStorage.setItem(signupKey, id);
+      } catch {
+        // The current page still has the verified attempt in memory.
+      }
       setVerifiedSignupId(id);
+      return id;
     },
     async resendEmailCode() {
       if (!matchesSignup(signupAttempt.current?.id)) throw new Error('verificationInvalid');
       checkClerkError(await signUp.verifications.sendEmailCode(), 'signupVerification');
     },
-    async finishSignup(username, password, expectSession, signupId = verifiedSignupId) {
-      if (signupId !== verifiedSignupId || !verifiedSignup(signupId)) throw new Error('Sign-up unavailable.');
+    async finishSignup(username, password, expectSession, signupId) {
+      if (!signupId || signupId !== verifiedSignupId || !await recheckSignup(signupId)) {
+        throw new Error('Sign-up unavailable.');
+      }
       checkClerkError(await signUp.update({ username, password }), 'signupDetails');
       if (signUp.id !== signupId || clerk.client?.signUp.id !== signupId) throw new Error('Sign-up unavailable.');
       const subject = signUp.createdUserId;
