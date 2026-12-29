@@ -11,6 +11,8 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Language': '語言',
   'Account': '帳號',
   'Loading Account…': '正在載入帳號資訊…',
+  'Signing in…': '正在登入…',
+  'Signing out…': '正在登出…',
   'Create an account': '建立帳號',
   'New to RiichiMan?': '第一次使用 RiichiMan？',
   'Already have an account?': '已經有帳號？',

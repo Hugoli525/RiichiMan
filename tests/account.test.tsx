@@ -205,7 +205,7 @@ it('reveals the Sign in password by keyboard and masks it again on submit or exi
 
   await user.click(dialog.getByRole('button', { name: 'Sign in' }));
   expect(await dialog.findByRole('alert')).toBeVisible();
-  expect(signInWithPassword).toHaveBeenCalledWith('east_wind', 'sample-password');
+  expect(signInWithPassword).toHaveBeenCalledWith('east_wind', 'sample-password', expect.any(Function));
   expect(password).toHaveAttribute('type', 'password');
   expect(password).toHaveValue('sample-password');
 

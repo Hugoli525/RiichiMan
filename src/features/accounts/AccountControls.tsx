@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLanguage } from '../../i18n/language';
 import AccountSettings from './AccountSettings';
-import AccountSignIn from './AccountSignIn';
-import AccountSignOut from './AccountSignOut';
+import AccountSignIn, { signInError } from './AccountSignIn';
+import AccountSignOut, { signOutError } from './AccountSignOut';
 import AccountSignup from './AccountSignup';
 import { nicknameInitial } from './account-policy';
 import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAccountProfile } from './account-profile-draft';
@@ -14,6 +14,19 @@ type SettingsDialog = {
   recoverySignOut?: { profile: AccountProfile; status: 'pending' | 'complete' };
 };
 type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog;
+
+interface PendingAction {
+  departed: boolean;
+  expectedSession?: string | null;
+  sessionChanged?(): void;
+}
+
+export type RunAccountAction = (options: {
+  progress: string;
+  request(expectSession: (id: string | null) => void): Promise<string | void>;
+  failure(cause: unknown): string;
+  onComplete?(): void;
+}) => Promise<void>;
 
 export default function AccountControls({ auth, pathname, onNotice }: {
   auth: AccountAuth;
@@ -30,7 +43,9 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const returnFocus = useRef(false);
   const returnToSignOut = useRef(false);
   const resumeAfterSignIn = useRef(false);
-  const previousSession = useRef<'guest' | 'signedIn' | undefined>(undefined);
+  const previousSession = useRef<string | null | undefined>(undefined);
+  const activeAction = useRef<PendingAction | null>(null);
+  const [progress, setProgress] = useState('');
   const previousPath = useRef(pathname);
   const intentionalSignOut = useRef(false);
   const control = useRef<HTMLDivElement>(null);
@@ -39,6 +54,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const [savedProfile, setSavedProfile] = useState<{ subject: string; profile: AccountProfile } | null>(null);
   const [profileLookup, setProfileLookup] = useState<{ subject: string; status: 'missing' | 'unavailable' } | null>(null);
   const { status, subject, getToken, passwordRecovery } = auth;
+  const session = status === 'guest' ? null : status === 'signedIn' ? auth.sessionId ?? subject : undefined;
   const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
   const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup';
@@ -49,9 +65,12 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (previousPath.current === pathname) return;
     previousPath.current = pathname;
+    // A later return to this route cannot restore the original dialog.
+    if (activeAction.current) activeAction.current.departed = true;
+    resumeAfterSignIn.current = false;
     returnFocus.current = false;
     returnToSignOut.current = false;
     setOpen(false);
@@ -67,23 +86,46 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, [open]);
 
-  useEffect(() => {
-    const signedOut = intentionalSignOut.current;
-    if (status === 'guest' && previousSession.current !== 'guest') {
+  useLayoutEffect(() => {
+    if (session === undefined || session === previousSession.current) return;
+    const previous = previousSession.current;
+    previousSession.current = session;
+    if (previous === undefined) return;
+    const action = activeAction.current;
+    const expected = action?.expectedSession === session;
+    const signedOut = session === null && (expected || intentionalSignOut.current);
+    const signingUp = previous === null && (dialog === 'signUp' || savedProfile?.subject === subject);
+    const recovering = previous === null && (resumeAfterSignIn.current || dialog === 'passwordReset');
+    if (!expected && !signedOut && !signingUp && !recovering) {
+      activeAction.current = null;
+      setProgress('');
+      if (session !== null) {
+        setSavedProfile(null);
+        setProfileLookup(null);
+      }
+      intentionalSignOut.current = false;
+      resumeAfterSignIn.current = false;
+      returnToSignOut.current = false;
+      if (open) trigger.current?.focus({ preventScroll: true });
+      setOpen(false);
+      setDialog(null);
+      onNotice('');
+    }
+    if (session === null) {
       setSavedProfile(null);
       setProfileLookup(null);
-      if (previousSession.current === 'signedIn' && !signedOut) {
+      if (!signedOut) {
         setExpired(true);
-        if (open) trigger.current?.focus({ preventScroll: true });
-        setOpen(false);
         onNotice(onCalculator ? 'Your session ended. You can keep using the calculator.' : 'Your session ended. You can keep using this tool.');
       }
       intentionalSignOut.current = false;
-    }
-    if (status === 'signedIn' && previousSession.current !== 'signedIn') setExpired(false);
-    if (status !== 'loading') previousSession.current = status;
+    } else setExpired(false);
+    action?.sessionChanged?.();
+  }, [session, subject, savedProfile, dialog, open, onCalculator, onNotice]);
+
+  useEffect(() => {
     setDialog((current) => {
-      if ((status === 'guest' && current === 'signOut' && !signedOut) || (status !== 'signedIn' && current === 'setup')) return null;
+      if (status !== 'signedIn' && current === 'setup') return null;
       if (current && typeof current === 'object') {
         if (current.recoverySignOut && status !== 'signedIn') {
           // Clerk can report Guest before or after signOut resolves. Keep the confirmation mounted until both happen.
@@ -94,7 +136,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       }
       return current;
     });
-  }, [status, subject, open, onCalculator, onNotice, recoverySignOut, canRecoverPassword]);
+  }, [status, subject, recoverySignOut, canRecoverPassword]);
 
   useEffect(() => {
     if (status !== 'signedIn' || !subject || profile || inSignupOrSetup) return;
@@ -143,6 +185,41 @@ export default function AccountControls({ auth, pathname, onNotice }: {
 
   function dismissDialog() {
     setDialog(null);
+  }
+
+  const runAction: RunAccountAction = async ({ request, progress, failure, onComplete }) => {
+    if (activeAction.current) return;
+    const action: PendingAction = { departed: false };
+    activeAction.current = action;
+    setProgress(progress);
+    let message: string | void;
+    try {
+      message = await request((id) => { action.expectedSession = id; });
+    } catch (cause) {
+      if (activeAction.current !== action) return;
+      activeAction.current = null;
+      setProgress('');
+      if (!action.departed) throw cause;
+      const error = failure(cause);
+      if (error) onNotice(error);
+      return;
+    }
+    // Clerk can publish the session before or after the request resolves.
+    if (activeAction.current !== action) return;
+    if (action.expectedSession !== undefined && previousSession.current !== action.expectedSession) {
+      await new Promise<void>((resolve) => { action.sessionChanged = resolve; });
+    }
+    if (activeAction.current !== action) return;
+    activeAction.current = null;
+    setProgress('');
+    if (message) onNotice(message);
+    if (!action.departed) onComplete?.();
+  };
+
+  function finishSignIn() {
+    resumeAfterSignIn.current = true;
+    dismissDialog();
+    setOpen(true);
   }
 
   async function signOut() {
@@ -202,7 +279,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         </svg>
       </button>
       <section id={panelId} className="account-panel" aria-label={t('Account')} tabIndex={-1} hidden={!open}>
-        {status === 'guest' && (
+        {progress && <div className="account-panel-content account-guest">
+          <h2>{t('Account')}</h2>
+          <p role="status">{t(progress)}</p>
+        </div>}
+        {!progress && status === 'guest' && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             {expired ? <p className="account-notice">{t('Your session ended. Sign in again when you’re ready.')}</p>
@@ -213,11 +294,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             </button>
           </div>
         )}
-        {status === 'loading' && <div className="account-panel-content account-guest">
+        {!progress && status === 'loading' && <div className="account-panel-content account-guest">
           <h2>{t('Account')}</h2>
           <p role="status">{t('Loading Account…')}</p>
         </div>}
-        {status === 'signedIn' && (
+        {!progress && status === 'signedIn' && (
           <>
             {profile ? (
               <div className="account-panel-content">
@@ -259,26 +340,41 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           }} />
       )}
       {dialog === 'signOut' && (
-        <AccountSignOut signOut={signOut} onDismiss={() => {
+        <AccountSignOut signOut={() => runAction({
+          request: async (expectSession) => {
+            expectSession(null);
+            await auth.signOut();
+            return 'You’re signed out.';
+          },
+          progress: 'Signing out…',
+          failure: () => signOutError,
+          onComplete: () => {
+            setExpired(false);
+            dismissDialog();
+            setOpen(true);
+          },
+        })} onDismiss={() => {
           returnToSignOut.current = true;
           setOpen(true);
           dismissDialog();
-        }} onComplete={() => {
-          setExpired(false);
-          onNotice('You’re signed out.');
-          dismissDialog();
-          setOpen(true);
         }} />
       )}
       {(dialog === 'signIn' || dialog === 'passwordReset') && (
-        <AccountSignIn signIn={auth.signInWithPassword} recovery={passwordRecovery} expired={expired}
+        <AccountSignIn signIn={(identifier, password) => runAction({
+          request: async (expectSession) => {
+            await auth.signInWithPassword(identifier, password, expectSession);
+            return 'You’re signed in.';
+          },
+          progress: 'Signing in…',
+          failure: signInError,
+          onComplete: finishSignIn,
+        })}
+          recovery={passwordRecovery} expired={expired}
           startInRecovery={dialog === 'passwordReset'}
           onCreateAccount={() => showDialog('signUp')}
           onDismiss={dismissDialog} onComplete={(message) => {
             onNotice(message);
-            resumeAfterSignIn.current = true;
-            dismissDialog();
-            setOpen(true);
+            finishSignIn();
           }} />
       )}
       {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (

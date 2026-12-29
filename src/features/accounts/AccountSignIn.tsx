@@ -3,15 +3,20 @@ import { useLanguage } from '../../i18n/language';
 import AccountDialog, { AccountFormActions } from './AccountDialog';
 import AccountPasswordInput from './AccountPasswordInput';
 import AccountRecovery from './AccountRecovery';
-import type { AccountAuth, PasswordRecovery } from './account-client';
+import type { PasswordRecovery } from './account-client';
 
 const messages: Record<string, string> = {
   invalidCredentials: 'Check your Username or email and password, then try again.',
   rateLimited: 'Too many attempts. Wait a moment and try again.',
 };
 
+export function signInError(cause: unknown) {
+  const key = cause instanceof Error ? cause.message : '';
+  return messages[key] ?? 'We couldn’t sign you in. Please try again.';
+}
+
 export default function AccountSignIn({ signIn, recovery, expired, startInRecovery, onCreateAccount, onComplete, onDismiss }: {
-  signIn: AccountAuth['signInWithPassword'];
+  signIn(identifier: string, password: string): Promise<void>;
   recovery?: PasswordRecovery;
   expired: boolean;
   startInRecovery?: boolean;
@@ -50,10 +55,9 @@ export default function AccountSignIn({ signIn, recovery, expired, startInRecove
     setBusy(true);
     try {
       await signIn(identifier, password);
-      onComplete('You’re signed in.');
     } catch (cause) {
       const key = cause instanceof Error ? cause.message : '';
-      setError({ message: messages[key] ?? 'We couldn’t sign you in. Please try again.',
+      setError({ message: signInError(cause),
         field: key === 'invalidCredentials' ? 'password' : undefined });
       if (key === 'invalidCredentials') passwordInput.current?.focus();
     } finally {

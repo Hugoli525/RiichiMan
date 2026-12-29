@@ -55,7 +55,7 @@ function checkClerkError({ error }: { error: unknown }, operation: ClerkOperatio
 function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
   const signupTermsEnabled = import.meta.env.VITE_SIGNUP_TERMS_READY === 'true';
   const clerk = useClerk();
-  const { isLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded, isSignedIn, userId, sessionId } = useAuth();
   const getToken = useCallback(async () => {
     const session = clerk.session;
     return userId && session?.user.id === userId ? session.getToken() : null;
@@ -95,11 +95,13 @@ function ConnectedApp({ policies }: { policies?: PublishedPolicies }) {
   return <LocalizedApp policies={policies} accountAuth={{
     status: !isLoaded ? 'loading' : isSignedIn ? 'signedIn' : 'guest',
     subject: userId ?? undefined,
+    sessionId: sessionId ?? undefined,
     getSignupTerms: signupTermsEnabled ? getSignupTerms : undefined,
     getToken,
-    async signInWithPassword(identifier, password) {
+    async signInWithPassword(identifier, password, expectSession) {
       checkClerkError(await signIn.password({ identifier, password }), 'signIn');
-      if (signIn.status !== 'complete') throw new Error('Sign-in is incomplete.');
+      if (signIn.status !== 'complete' || !signIn.createdSessionId) throw new Error('Sign-in is incomplete.');
+      expectSession(signIn.createdSessionId);
       const result = await signIn.finalize();
       if (result.error) throw result.error;
     },
