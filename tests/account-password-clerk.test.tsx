@@ -15,6 +15,11 @@ type VerificationPrompt = {
 
 const clerk = vi.hoisted(() => ({
   signedIn: true,
+  recovery: {
+    isLoaded: false,
+    signIn: { id: '', create: vi.fn() },
+    setActive: vi.fn(),
+  },
   signUp: {
     id: 'sua_test', requiredFields: ['email_address', 'username', 'password'],
     legalAcceptedAt: null as number | null,
@@ -47,10 +52,11 @@ vi.mock('@clerk/react', async (importOriginal) => {
     }),
     useSignIn: () => ({}),
     useSignUp: () => ({ signUp: clerk.signUp }),
+    useClerk: () => ({ ...clerk, client: { signUp: clerk.signUp, signIn: clerk.recovery.signIn } }),
   };
 });
 
-vi.mock('@clerk/react/legacy', () => ({ useSignIn: () => ({ isLoaded: false }) }));
+vi.mock('@clerk/react/legacy', () => ({ useSignIn: () => clerk.recovery }));
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -60,6 +66,9 @@ Object.assign(HTMLDialogElement.prototype, {
 afterEach(() => {
   window.history.replaceState(null, '', '/');
   clerk.signedIn = true;
+  clerk.recovery.isLoaded = false;
+  clerk.recovery.signIn.id = '';
+  clerk.recovery.signIn.create.mockReset();
   clerk.session.id = 'session_one';
   clerk.user.id = 'user_player';
   clerk.session.user.id = clerk.user.id;
@@ -126,6 +135,122 @@ it('requires native Clerk agreement and saves the matching version before sendin
   expect(fetch).toHaveBeenCalledWith('/api/account/signup-terms', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ signupId: 'sua_test', termsVersion: 'terms-fixture-2' }),
   }));
+});
+
+async function openRecovery() {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  clerk.signedIn = false;
+  clerk.recovery.isLoaded = true;
+  const user = userEvent.setup();
+  const app = render(<ClerkAccountApp publishableKey="test-placeholder" />);
+  const account = screen.getByRole('button', { name: 'Account' });
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  await user.click(screen.getByRole('button', { name: 'Forgot password?' }));
+  await user.type(screen.getByLabelText('Email address'), 'player@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send reset code' }));
+  return { user, app, account };
+}
+
+it('requires fresh verification when Clerk replaces the sign-in before password submission', async () => {
+  const resetPassword = vi.fn();
+  const attempt = {
+    id: 'sia_original',
+    status: 'needs_new_password',
+    resetPassword,
+    async attemptFirstFactor() { return this; },
+  };
+  clerk.recovery.signIn.create.mockImplementation(async () => {
+    clerk.recovery.signIn.id = attempt.id;
+    return attempt;
+  });
+  const { user } = await openRecovery();
+  await user.type(screen.getByLabelText('Verification code'), '123456');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  attempt.id = 'sia_replaced';
+  clerk.recovery.signIn.id = attempt.id;
+  await user.type(screen.getByLabelText('New password'), 'replacement-password');
+  await user.click(screen.getByRole('button', { name: 'Reset password and sign in' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t finish resetting your password. Please try again.');
+  expect(resetPassword).not.toHaveBeenCalled();
+});
+
+it('keeps a late verification from replacing a new recovery attempt for the same email', async () => {
+  let verify!: () => void;
+  const oldAttempt = {
+    id: 'sia_original',
+    attemptFirstFactor: () => new Promise((resolve) => { verify = () => resolve({ id: 'sia_original', status: 'needs_new_password' }); }),
+  };
+  const newAttempt = {
+    id: 'sia_fresh',
+    async attemptFirstFactor({ code }: { code: string }) {
+      if (code !== '654321') throw new ClerkAPIResponseError('Wrong code', {
+        status: 422, data: [{ code: 'form_code_incorrect', message: 'Wrong code' }],
+      });
+      return { id: 'sia_fresh', status: 'needs_new_password' };
+    },
+  };
+  clerk.recovery.signIn.create.mockImplementationOnce(async () => {
+    clerk.recovery.signIn.id = oldAttempt.id;
+    return oldAttempt;
+  }).mockImplementationOnce(async () => {
+    clerk.recovery.signIn.id = newAttempt.id;
+    return newAttempt;
+  });
+  const { user, account } = await openRecovery();
+  await user.type(screen.getByLabelText('Verification code'), '123456');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  visit('/yaku');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: 'Account' }));
+  expect(panel.getByRole('status')).toHaveTextContent('Verifying code…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await act(() => verify());
+  expect(account).toHaveFocus();
+  expect(within(screen.getByRole('main')).getByRole('status')).toBeEmptyDOMElement();
+  await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  await user.click(screen.getByRole('button', { name: 'Forgot password?' }));
+  await user.type(screen.getByLabelText('Email address'), 'player@example.com');
+  await user.click(screen.getByRole('button', { name: 'Send reset code' }));
+  const code = screen.getByLabelText('Verification code');
+  expect(code).toHaveFocus();
+  await user.type(code, '123456');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('That code didn’t work. Try again or request a new code.');
+  await user.clear(code);
+  await user.type(code, '654321');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  expect(screen.getByLabelText('New password')).toHaveFocus();
+});
+
+it('retries only session activation after Clerk saves the password', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ nickname: 'East Wind', username: 'east_wind' }));
+  const id = 'sia_reset';
+  const resetPassword = vi.fn().mockResolvedValue({ id, status: 'complete', createdSessionId: 'session_one' });
+  const attemptFirstFactor = vi.fn().mockResolvedValue({ id, status: 'needs_new_password', resetPassword });
+  clerk.recovery.signIn.create.mockImplementation(async () => {
+    clerk.recovery.signIn.id = id;
+    return { id, attemptFirstFactor };
+  });
+  clerk.recovery.setActive.mockRejectedValueOnce(new Error('Activation failed')).mockResolvedValueOnce(undefined);
+  const { user, app } = await openRecovery();
+  expect(clerk.recovery.signIn.create).toHaveBeenCalledWith({
+    identifier: 'player@example.com', strategy: 'reset_password_email_code',
+  });
+  await user.type(screen.getByLabelText('Verification code'), '123456');
+  await user.click(screen.getByRole('button', { name: 'Verify code' }));
+  await user.type(screen.getByLabelText('New password'), 'replacement-password');
+  const submit = screen.getByRole('button', { name: 'Reset password and sign in' });
+  await user.click(submit);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your password was updated. Please sign in with your new password.');
+  await user.click(submit);
+  expect(resetPassword).toHaveBeenCalledOnce();
+  expect(clerk.recovery.setActive).toHaveBeenCalledTimes(2);
+  expect(submit).toBeDisabled();
+  clerk.signedIn = true;
+  app.rerender(<ClerkAccountApp publishableKey="test-placeholder" />);
+  expect(await screen.findByText('Password updated. You’re signed in.')).toBeVisible();
 });
 
 async function startChange() {

@@ -147,7 +147,7 @@ it('opens sign-up from the footer inside the Sign in dialog', async () => {
   render(<App accountAuth={{
     status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
     verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
-    passwordRecovery: { requestCode: vi.fn(), resendCode: vi.fn(), verifyCode: vi.fn(), finish: vi.fn() },
+    passwordRecovery: () => ({ requestCode: vi.fn(), resendCode: vi.fn(), verifyCode: vi.fn(), finish: vi.fn() }),
   }} />);
 
   const account = screen.getByRole('button', { name: 'Account' });
