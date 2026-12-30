@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useLanguage } from '../../i18n/language';
 import CrossIcon from '../../ui/CrossIcon';
 
@@ -25,39 +25,21 @@ export default function AccountDialog({ title, busy, suspended, onDismiss, onBac
   const descriptionId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressBeganOnBackdrop = useRef(false);
-  const [clerkPromptOpen, setClerkPromptOpen] = useState(false);
-  const paused = suspended || clerkPromptOpen;
-
-  useLayoutEffect(() => {
-    if (!busy || suspended) return;
-    // Clerk can open a verification prompt outside the native dialog during an auth request.
-    // The browser makes that prompt inert while showModal() owns the top layer.
-    function updatePrompt() {
-      setClerkPromptOpen(Boolean(document.querySelector('.cl-modalContent[role="dialog"]')));
-    }
-    const observer = new MutationObserver(updatePrompt);
-    observer.observe(document.body, { childList: true, subtree: true });
-    updatePrompt();
-    return () => {
-      observer.disconnect();
-      setClerkPromptOpen(false);
-    };
-  }, [busy, suspended]);
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    if (paused) return;
+    if (suspended) return;
     element?.showModal();
     return () => {
       if (element?.open) element.close();
     };
-  }, [paused]);
+  }, [suspended]);
 
   useLayoutEffect(() => {
-    if (paused || !dialog.current) return;
+    if (suspended || !dialog.current) return;
     dialog.current.scrollTop = 0;
     dialog.current.querySelector<HTMLElement>('[data-account-initial]')?.focus();
-  }, [focusKey, focusHeading, paused]);
+  }, [focusKey, focusHeading, suspended]);
 
   function dismiss() {
     if (busy) return;

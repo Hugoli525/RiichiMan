@@ -21,18 +21,6 @@ test('keeps the Account and Language panels open when clicking inside them', asy
   await expect(language).toBeFocused();
 });
 
-test('lets a player complete Clerk’s challenge before entering the email code', async ({ page }) => {
-  await page.goto('/tests/browser/accounts.html?signup-challenge');
-  await page.getByRole('button', { name: 'Account', exact: true }).click();
-  await page.getByRole('button', { name: 'Create an account' }).click();
-  const signup = page.getByRole('dialog', { name: 'Create an account' });
-  await signup.getByLabel('Email address').fill('draft@example.com');
-  await signup.getByRole('button', { name: 'Send code' }).click();
-  await page.getByRole('button', { name: 'Confirm verification' }).click({ timeout: 3000 });
-  await expect(page.getByLabel('Verification code')).toBeFocused();
-  await expect(page.getByRole('dialog', { name: 'Check your email' })).toContainText('draft@example.com');
-});
-
 test('focuses each destination when navigating history during sign-in', async ({ page }) => {
   await page.goto('/tests/browser/accounts.html?pending-sign-in');
   await page.getByRole('link', { name: 'Scoring Tables', exact: true }).first().click();
