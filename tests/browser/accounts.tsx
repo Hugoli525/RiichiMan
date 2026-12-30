@@ -19,7 +19,20 @@ const guestAuth: AccountAuth = {
     ? () => new Promise<void>(() => {})
     : unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
-  async beginSignup() {},
+  async beginSignup() {
+    if (!fixtureParams.has('signup-challenge')) return;
+    // Clerk renders its verification dialog outside the app's native dialog.
+    const challenge = document.createElement('div');
+    challenge.className = 'cl-modalContent';
+    challenge.setAttribute('role', 'dialog');
+    challenge.style.cssText = 'position: fixed; inset: 0; display: grid; place-items: center';
+    const confirm = document.createElement('button');
+    confirm.textContent = 'Confirm verification';
+    challenge.append(confirm);
+    document.body.append(challenge);
+    await new Promise<void>(resolve => { confirm.onclick = () => resolve(); });
+    challenge.remove();
+  },
   verifyEmailCode: unexpectedAuthRequest,
   resendEmailCode: unexpectedAuthRequest,
   finishSignup: unexpectedAuthRequest,
