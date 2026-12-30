@@ -15,10 +15,12 @@ const guestAuth: AccountAuth = {
   status: 'guest',
   getSignupTerms: async () => fixtureParams.get('signup-terms') === 'ready' && publication === 'both'
     ? signupTerms(publishedPolicies)?.version ?? null : null,
-  signInWithPassword: unexpectedAuthRequest,
+  signInWithPassword: fixtureParams.has('pending-sign-in')
+    ? () => new Promise<void>(() => {})
+    : unexpectedAuthRequest,
   signOut: unexpectedAuthRequest,
   async beginSignup() {},
-  async verifyEmailCode() {},
+  verifyEmailCode: unexpectedAuthRequest,
   resendEmailCode: unexpectedAuthRequest,
   finishSignup: unexpectedAuthRequest,
   getToken: async () => null,
@@ -44,6 +46,7 @@ if (initiallySignedIn) {
 
 function AccountFixture() {
   const [signedIn, setSignedIn] = useState(initiallySignedIn);
+  const [verifiedSignupId, setVerifiedSignupId] = useState<string>();
   const accountAuth: AccountAuth = signedIn ? {
     ...guestAuth,
     status: 'signedIn',
@@ -53,13 +56,20 @@ function AccountFixture() {
       setSignedIn(false);
     },
     changePassword: unexpectedAuthRequest,
-    passwordRecovery: {
+    passwordRecovery: () => ({
       requestCode: unexpectedAuthRequest,
       resendCode: unexpectedAuthRequest,
       verifyCode: unexpectedAuthRequest,
       finish: unexpectedAuthRequest,
+    }),
+  } : {
+    ...guestAuth,
+    verifiedSignupId,
+    async verifyEmailCode() {
+      setVerifiedSignupId('sua_fixture');
+      return 'sua_fixture';
     },
-  } : guestAuth;
+  };
 
   return <App accountAuth={accountAuth} policies={policies} />;
 }

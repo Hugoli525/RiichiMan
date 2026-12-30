@@ -1,12 +1,14 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useLanguage } from '../../i18n/language';
 import type { ChangePassword } from './account-client';
+import type { RunAccountAction } from './AccountControls';
 import { countPasswordCharacters, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage } from './account-policy';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordInput from './AccountPasswordInput';
 
 interface PasswordChangeProps {
   changePassword: ChangePassword;
+  runAction: RunAccountAction;
   busy: boolean;
   focusForgotPassword?: boolean;
   onForgotPassword?(): void;
@@ -27,7 +29,12 @@ const errors: Partial<Record<string, Feedback>> = {
   rateLimited: { message: 'Too many attempts. Wait a moment and try again.' },
 };
 
-export default function AccountPasswordChange({ changePassword, busy, focusForgotPassword, onForgotPassword,
+function passwordError(cause: unknown): Feedback {
+  const key = cause instanceof Error ? cause.message : '';
+  return errors[key] ?? { message: 'We couldn’t change your password. Please try again.' };
+}
+
+export default function AccountPasswordChange({ changePassword, runAction, busy, focusForgotPassword, onForgotPassword,
   onStatusChange, onChanged, onBack }: PasswordChangeProps) {
   const { t } = useLanguage();
   const currentId = useId();
@@ -68,16 +75,22 @@ export default function AccountPasswordChange({ changePassword, busy, focusForgo
     setError(undefined);
     onStatusChange('submitting');
     try {
-      const result = await changePassword(currentPassword, newPassword, {
-        signal: attempt.signal,
-        onReverification: () => { if (!attempt.signal.aborted) onStatusChange('verifying'); },
+      let changed = false;
+      await runAction({
+        kind: 'changePassword',
+        request: async () => {
+          const result = await changePassword(currentPassword, newPassword, {
+            signal: attempt.signal,
+            onReverification: () => { if (!attempt.signal.aborted) onStatusChange('verifying'); },
+          });
+          changed = result === 'changed';
+        },
+        failure: (cause) => passwordError(cause).message,
+        onComplete: () => { if (changed) onChanged(); },
+        onDeparted: () => changed ? 'Password changed.' : undefined,
       });
-      if (!attempt.signal.aborted && result === 'changed') onChanged();
     } catch (cause) {
-      if (!attempt.signal.aborted) {
-        const key = cause instanceof Error ? cause.message : '';
-        showError(errors[key] ?? { message: 'We couldn’t change your password. Please try again.' });
-      }
+      if (!attempt.signal.aborted) showError(passwordError(cause));
     } finally {
       if (!attempt.signal.aborted) onStatusChange('idle');
       pending.current = null;

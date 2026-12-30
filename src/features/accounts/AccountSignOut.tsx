@@ -3,6 +3,8 @@ import { useLanguage } from '../../i18n/language';
 import AccountDialog from './AccountDialog';
 import type { AccountAuth } from './account-client';
 
+export const signOutError = 'We couldn’t sign you out. Please try again.';
+
 export function useAccountSignOut(signOut?: AccountAuth['signOut']) {
   const [attempt, setAttempt] = useState<'idle' | 'busy' | 'failed'>('idle');
 
@@ -21,16 +23,12 @@ export function useAccountSignOut(signOut?: AccountAuth['signOut']) {
   return { busy: attempt === 'busy', failed: attempt === 'failed', confirm, reset: () => setAttempt('idle') };
 }
 
-export default function AccountSignOut({ signOut, onComplete, onDismiss }: {
+export default function AccountSignOut({ signOut, onDismiss }: {
   signOut: AccountAuth['signOut'];
-  onComplete(): void;
   onDismiss(): void;
 }) {
   const { t } = useLanguage();
-  const { busy, failed, confirm } = useAccountSignOut(async () => {
-    await signOut();
-    onComplete();
-  });
+  const { busy, failed, confirm } = useAccountSignOut(signOut);
 
   return (
     <AccountDialog title="Sign out?" busy={busy} onDismiss={onDismiss}
@@ -52,7 +50,7 @@ export function AccountSignOutForm({ busy, failed, submit, stretchSubmit, onSubm
   return (
     <form className="account-confirm-form" onSubmit={onSubmit} aria-busy={busy}>
       {failed && <p className="account-feedback" data-kind="error" role="alert">
-        {t('We couldn’t sign you out. Please try again.')}
+        {t(signOutError)}
       </p>}
       <div className="account-confirm-actions" data-stretch-submit={stretchSubmit}>
         <button className="account-secondary" type="button" data-account-initial disabled={busy} onClick={onCancel}>

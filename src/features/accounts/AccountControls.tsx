@@ -1,19 +1,49 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLanguage } from '../../i18n/language';
+import AccountDialog from './AccountDialog';
 import AccountSettings from './AccountSettings';
-import AccountSignIn from './AccountSignIn';
-import AccountSignOut from './AccountSignOut';
-import AccountSignup from './AccountSignup';
+import AccountSignIn, { signInError } from './AccountSignIn';
+import AccountSignOut, { signOutError } from './AccountSignOut';
+import AccountSignup, { profileErrors, signupError, type SignupCredentials } from './AccountSignup';
 import { nicknameInitial } from './account-policy';
 import { clearProfileDraft, readProfileDraft, storeProfileDraft, type PendingAccountProfile } from './account-profile-draft';
 import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
 import './accounts.css';
 
+const actionProgress = {
+  setup: 'Saving your account details…',
+  resumeSignup: 'Checking sign-up…',
+  signIn: 'Signing in…',
+  signOut: 'Signing out…',
+  changePassword: 'Changing password…',
+  resetPassword: 'Resetting password…',
+  saveSettings: 'Saving changes…',
+  sendCode: 'Sending verification code…',
+  resendCode: 'Resending verification code…',
+  verifyCode: 'Verifying code…',
+};
+type ActionKind = keyof typeof actionProgress;
+
 type SettingsDialog = {
   settingsSubject: string;
-  recoverySignOut?: { profile: AccountProfile; status: 'pending' | 'complete' };
+  recoverySignOut?: AccountProfile;
 };
-type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog;
+type SignupDialog = { signupId: string; action: 'resume' | 'leave' };
+type Dialog = 'signIn' | 'signUp' | 'setup' | 'signOut' | 'passwordReset' | SettingsDialog | SignupDialog;
+
+interface PendingAction {
+  departed: boolean;
+  expectedSession?: string | null;
+  sessionChanged?(): void;
+}
+
+export type RunAccountAction = (options: {
+  kind: ActionKind;
+  request(expectSession: (id: string | null) => void, isCurrent: () => boolean): Promise<string | void>;
+  failure?(cause: unknown): string;
+  onComplete?(): void;
+  onDeparted?(): string | void;
+}) => Promise<void>;
 
 export default function AccountControls({ auth, pathname, onNotice }: {
   auth: AccountAuth;
@@ -30,32 +60,54 @@ export default function AccountControls({ auth, pathname, onNotice }: {
   const returnFocus = useRef(false);
   const returnToSignOut = useRef(false);
   const resumeAfterSignIn = useRef(false);
-  const previousSession = useRef<'guest' | 'signedIn' | undefined>(undefined);
-  const previousPath = useRef(pathname);
-  const intentionalSignOut = useRef(false);
+  const previousSession = useRef<string | null | undefined>(undefined);
+  const activeAction = useRef<PendingAction | null>(null);
+  const [pendingKind, setPendingKind] = useState<ActionKind>();
+  const [previousPath, setPreviousPath] = useState(pathname);
   const control = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const setupDescriptionId = useId();
   const [pendingProfile, setPendingProfile] = useState<PendingAccountProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<{ subject: string; profile: AccountProfile } | null>(null);
   const [profileLookup, setProfileLookup] = useState<{ subject: string; status: 'missing' | 'unavailable' } | null>(null);
   const { status, subject, getToken, passwordRecovery } = auth;
+  const session = status === 'guest' ? null : status === 'signedIn' ? auth.sessionId ?? subject : undefined;
   const canRecoverPassword = Boolean(passwordRecovery);
   const onCalculator = pathname === '/';
-  const inSignupOrSetup = dialog === 'signUp' || dialog === 'setup';
-  const settings = dialog && typeof dialog === 'object' ? dialog : null;
+  const signup = dialog && typeof dialog === 'object' && 'signupId' in dialog ? dialog : null;
+  const inSignupOrSetup = dialog === 'signUp' || signup?.action === 'resume' || dialog === 'setup' || pendingKind === 'setup';
+  const settings = dialog && typeof dialog === 'object' && 'settingsSubject' in dialog ? dialog : null;
   const recoverySignOut = settings?.recoverySignOut;
   const profile = status === 'signedIn' && savedProfile?.subject === subject ? savedProfile?.profile : undefined;
-  const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut?.profile;
+  const settingsProfile = settings?.settingsSubject === subject && profile ? profile : recoverySignOut;
   const profileStatus = profileLookup?.subject === subject ? profileLookup?.status : undefined;
   const draft = subject ? (pendingProfile?.subject === subject ? pendingProfile : readProfileDraft(subject)) : null;
+  const canRetrySetup = status === 'signedIn' && !profile &&
+    (profileStatus === 'missing' || (profileStatus === 'unavailable' && Boolean(draft)));
+  const verifiedSignupId = status === 'guest' ? auth.verifiedSignupId : undefined;
+  const setupNeeded = canRetrySetup || Boolean(verifiedSignupId);
 
-  useEffect(() => {
-    if (previousPath.current === pathname) return;
-    previousPath.current = pathname;
-    returnFocus.current = false;
-    returnToSignOut.current = false;
+  useLayoutEffect(() => {
+    if (!open && pendingKind === 'resumeSignup' && activeAction.current) activeAction.current.departed = true;
+  }, [open, pendingKind]);
+
+  useLayoutEffect(() => {
+    if (signup?.action === 'leave' && signup.signupId !== verifiedSignupId) setDialog(null);
+  }, [signup, verifiedSignupId]);
+
+  // Unmount the modal in the navigation commit so it cannot block focus on the new tool.
+  if (previousPath !== pathname) {
+    setPreviousPath(pathname);
     setOpen(false);
     setDialog(null);
+  }
+
+  useLayoutEffect(() => {
+    // A later return to this route cannot restore the original dialog.
+    if (activeAction.current) activeAction.current.departed = true;
+    resumeAfterSignIn.current = false;
+    returnFocus.current = false;
+    returnToSignOut.current = false;
   }, [pathname]);
 
   useEffect(() => {
@@ -67,34 +119,50 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, [open]);
 
-  useEffect(() => {
-    const signedOut = intentionalSignOut.current;
-    if (status === 'guest' && previousSession.current !== 'guest') {
+  useLayoutEffect(() => {
+    if (session === undefined || session === previousSession.current) return;
+    const previous = previousSession.current;
+    previousSession.current = session;
+    if (previous === undefined) return;
+    const action = activeAction.current;
+    const expected = action?.expectedSession === session;
+    const signedOut = session === null && expected;
+    if (!expected && !(previous === null && resumeAfterSignIn.current)) {
+      activeAction.current = null;
+      setPendingKind(undefined);
+      if (session !== null) {
+        setSavedProfile(null);
+        setProfileLookup(null);
+      }
+      resumeAfterSignIn.current = false;
+      returnToSignOut.current = false;
+      if (open) trigger.current?.focus({ preventScroll: true });
+      setOpen(false);
+      setDialog(null);
+      onNotice('');
+    }
+    if (session === null) {
       setSavedProfile(null);
       setProfileLookup(null);
-      if (previousSession.current === 'signedIn' && !signedOut) {
+      if (!signedOut) {
         setExpired(true);
-        if (open) trigger.current?.focus({ preventScroll: true });
-        setOpen(false);
         onNotice(onCalculator ? 'Your session ended. You can keep using the calculator.' : 'Your session ended. You can keep using this tool.');
       }
-      intentionalSignOut.current = false;
-    }
-    if (status === 'signedIn' && previousSession.current !== 'signedIn') setExpired(false);
-    if (status !== 'loading') previousSession.current = status;
+    } else setExpired(false);
+    action?.sessionChanged?.();
+  }, [session, subject, savedProfile, open, onCalculator, onNotice]);
+
+  useEffect(() => {
     setDialog((current) => {
-      if ((status === 'guest' && current === 'signOut' && !signedOut) || (status !== 'signedIn' && current === 'setup')) return null;
-      if (current && typeof current === 'object') {
-        if (current.recoverySignOut && status !== 'signedIn') {
-          // Clerk can report Guest before or after signOut resolves. Keep the confirmation mounted until both happen.
-          if (status === 'guest' && current.recoverySignOut.status === 'complete' && canRecoverPassword) return 'passwordReset';
-          return current;
-        }
+      if (status !== 'signedIn' && current === 'setup') return null;
+      if (current && typeof current === 'object' && 'settingsSubject' in current) {
+        // Keep the confirmation mounted if Clerk reports Guest before sign-out finishes.
+        if (current.recoverySignOut && status !== 'signedIn') return current;
         if (status !== 'signedIn' || current.settingsSubject !== subject) return null;
       }
       return current;
     });
-  }, [status, subject, open, onCalculator, onNotice, recoverySignOut, canRecoverPassword]);
+  }, [status, subject, recoverySignOut]);
 
   useEffect(() => {
     if (status !== 'signedIn' || !subject || profile || inSignupOrSetup) return;
@@ -145,24 +213,126 @@ export default function AccountControls({ auth, pathname, onNotice }: {
     setDialog(null);
   }
 
-  async function signOut() {
-    intentionalSignOut.current = true;
-    try {
-      await auth.signOut();
-    } catch (error) {
-      intentionalSignOut.current = false;
-      throw error;
-    }
+  function returnToPanel() {
+    setOpen(true);
+    dismissDialog();
   }
 
-  async function signOutForRecovery(settings: SettingsDialog, profile: AccountProfile) {
-    const pending: SettingsDialog = { ...settings, recoverySignOut: { profile, status: 'pending' } };
-    setDialog(pending);
+  const runAction: RunAccountAction = async ({ request, kind, failure, onComplete, onDeparted }) => {
+    if (activeAction.current) return;
+    const action: PendingAction = { departed: false };
+    activeAction.current = action;
+    setPendingKind(kind);
+    const isCurrent = () => activeAction.current === action;
+    let message: string | void;
     try {
-      await signOut();
-      setDialog((current) => current === pending ? { ...settings, recoverySignOut: { profile, status: 'complete' } } : current);
+      message = await request((id) => {
+        if (!isCurrent()) throw new Error('Account action superseded.');
+        action.expectedSession = id;
+      }, isCurrent);
+    } catch (cause) {
+      if (!isCurrent()) return;
+      activeAction.current = null;
+      setPendingKind(undefined);
+      if (!action.departed) throw cause;
+      // Verification and resume checks settle silently after departure.
+      const error = failure?.(cause);
+      if (error) onNotice(error);
+      return;
+    }
+    // Clerk can publish the session before or after the request resolves.
+    if (!isCurrent()) return;
+    if (action.expectedSession !== undefined && previousSession.current !== action.expectedSession) {
+      await new Promise<void>((resolve) => { action.sessionChanged = resolve; });
+    }
+    if (!isCurrent()) return;
+    activeAction.current = null;
+    setPendingKind(undefined);
+    if (action.departed && onDeparted) message = onDeparted();
+    if (message) onNotice(message);
+    if (!action.departed) onComplete?.();
+  };
+
+  function resumeSignup() {
+    const id = verifiedSignupId;
+    if (!id) return;
+    let resumable = false;
+    void runAction({
+      kind: 'resumeSignup',
+      request: async () => { resumable = await auth.recheckSignup?.(id) ?? true; },
+      onComplete: () => { if (resumable) showDialog({ signupId: id, action: 'resume' }); },
+    });
+  }
+
+  function saveSetup(nickname: string, credentials?: SignupCredentials) {
+    let profileError: keyof typeof profileErrors | undefined = credentials ? 'setupFailed' : 'retryFailed';
+    return runAction({
+      kind: 'setup',
+      request: async (expectSession, isCurrent) => {
+        const session = credentials
+          ? await auth.finishSignup(credentials.username, credentials.password, expectSession, credentials.signupId)
+          : undefined;
+        const accountSubject = session?.subject ?? subject;
+        if (!isCurrent() || !accountSubject) return;
+        const nextDraft = { subject: accountSubject, nickname };
+        setPendingProfile(nextDraft);
+        storeProfileDraft(nextDraft);
+        credentials?.onCreated();
+        try {
+          const token = session ? session.token : await getToken();
+          if (!isCurrent()) return;
+          if (!token) throw new Error('Session unavailable.');
+          const nextProfile = await readAccountProfile(await requestAccountProfile(token, nickname));
+          if (!isCurrent()) return;
+          setSavedProfile({ profile: nextProfile, subject: accountSubject });
+          setPendingProfile(null);
+          clearProfileDraft(accountSubject);
+          profileError = undefined;
+        } catch {
+          // Wait for the expected session even when profile saving fails.
+        }
+      },
+      failure: signupError,
+      onDeparted: () => profileError ? profileErrors[profileError] : 'Your account is ready.',
+      onComplete: () => {
+        if (profileError) throw new Error(profileError);
+        onNotice('Your account is ready.');
+        dismissDialog();
+        setOpen(true);
+      },
+    });
+  }
+
+  function finishSignIn() {
+    resumeAfterSignIn.current = true;
+    dismissDialog();
+    setOpen(true);
+  }
+
+  async function signOut(recoveryProfile?: AccountProfile) {
+    if (settings && recoveryProfile) setDialog({ ...settings, recoverySignOut: recoveryProfile });
+    try {
+      await runAction({
+        kind: 'signOut',
+        request: async (expectSession) => {
+          expectSession(null);
+          await auth.signOut();
+        },
+        failure: () => signOutError,
+        onDeparted: () => 'You’re signed out.',
+        onComplete: () => {
+          setExpired(false);
+          if (recoveryProfile) {
+            showDialog('passwordReset');
+          } else {
+            onNotice('You’re signed out.');
+            dismissDialog();
+            setOpen(true);
+          }
+        },
+      });
     } catch (error) {
-      setDialog((current) => current === pending ? settings : current);
+      if (recoveryProfile) setDialog(settings);
       throw error;
     }
   }
@@ -190,7 +360,8 @@ export default function AccountControls({ auth, pathname, onNotice }: {
       }}>
       <button ref={trigger} className="account-trigger" type="button"
         aria-label={t('Account')} aria-expanded={open} aria-controls={panelId}
-        data-signed-in={Boolean(profile)}
+        data-signed-in={Boolean(profile)} data-setup-needed={setupNeeded}
+        aria-describedby={setupNeeded ? setupDescriptionId : undefined}
         onClick={() => {
           if (!open && profileStatus) setProfileAttempt((attempt) => attempt + 1);
           setOpen(!open);
@@ -201,8 +372,26 @@ export default function AccountControls({ auth, pathname, onNotice }: {
           <path d="M5.5 19v-1a4.8 4.8 0 0 1 4.8-4.8h3.4a4.8 4.8 0 0 1 4.8 4.8v1" />
         </svg>
       </button>
+      {setupNeeded && <span hidden id={setupDescriptionId}>{t('Account setup is incomplete.')}</span>}
       <section id={panelId} className="account-panel" aria-label={t('Account')} tabIndex={-1} hidden={!open}>
-        {status === 'guest' && (
+        {pendingKind && <div className="account-panel-content account-guest">
+          <h2>{t('Account')}</h2>
+          <p role="status">{t(actionProgress[pendingKind])}</p>
+        </div>}
+        {!pendingKind && verifiedSignupId && (
+          <div className="account-panel-content account-guest">
+            <h2>{t('Account')}</h2>
+            <p>{t('Your email is verified. Finish setting up your account, or continue using the tools as a Guest.')}</p>
+            <button className="account-primary" type="button" onClick={resumeSignup}>
+              {t('Finish account setup')}
+            </button>
+            <button className="account-secondary" type="button" onClick={() => showDialog({ signupId: verifiedSignupId, action: 'leave' })}>
+              {t('Continue as Guest')}
+            </button>
+            <button className="account-secondary" type="button" onClick={() => showDialog('signIn')}>{t('Sign in')}</button>
+          </div>
+        )}
+        {!pendingKind && status === 'guest' && !verifiedSignupId && (
           <div className="account-panel-content account-guest">
             <h2>{t('Account')}</h2>
             {expired ? <p className="account-notice">{t('Your session ended. Sign in again when you’re ready.')}</p>
@@ -213,11 +402,11 @@ export default function AccountControls({ auth, pathname, onNotice }: {
             </button>
           </div>
         )}
-        {status === 'loading' && <div className="account-panel-content account-guest">
+        {!pendingKind && status === 'loading' && <div className="account-panel-content account-guest">
           <h2>{t('Account')}</h2>
           <p role="status">{t('Loading Account…')}</p>
         </div>}
-        {status === 'signedIn' && (
+        {!pendingKind && status === 'signedIn' && (
           <>
             {profile ? (
               <div className="account-panel-content">
@@ -235,7 +424,7 @@ export default function AccountControls({ auth, pathname, onNotice }: {
                 <h2>{t('Account')}</h2>
                 <p role="status">{t(profileStatus === 'missing' ? 'Your email is verified. Finish setting up your account.'
                   : profileStatus === 'unavailable' ? 'Your Account profile is unavailable.' : 'Loading Account…')}</p>
-                {(profileStatus === 'missing' || (profileStatus === 'unavailable' && draft)) && (
+                {canRetrySetup && (
                   <button className="account-primary" type="button" onClick={() => showDialog('setup')}>{t('Retry setup')}</button>
                 )}
               </div>
@@ -250,53 +439,56 @@ export default function AccountControls({ auth, pathname, onNotice }: {
         )}
       </section>
       {settingsProfile && settings && (
-        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken}
+        <AccountSettings key={settings.settingsSubject} profile={settingsProfile} getToken={getToken} runAction={runAction}
           changePassword={auth.changePassword} onDismiss={dismissDialog}
-          onRecoverySignOut={canRecoverPassword ? () => signOutForRecovery(settings, settingsProfile) : undefined}
+          onRecoverySignOut={canRecoverPassword ? () => signOut(settingsProfile) : undefined}
           onProfileSaved={(nextProfile) => {
             const subject = settings.settingsSubject;
             setSavedProfile((previous) => previous?.subject === subject ? { subject, profile: nextProfile } : previous);
           }} />
       )}
+      {signup?.action === 'leave' && (
+        <AccountDialog title="Leave sign-up?" busy={false} onDismiss={returnToPanel}
+          description={t('You can keep using RiichiMan as a Guest. If you sign up later, you’ll need to verify your email again with a new code.')}>
+          <div className="account-confirm-actions">
+            <button type="button" className="account-secondary" data-account-initial onClick={returnToPanel}>
+              {t('Cancel')}
+            </button>
+            <button type="button" className="account-primary" onClick={() => {
+              auth.leaveSignup?.(signup.signupId);
+              dismissDialog();
+            }}>{t('Continue as Guest')}</button>
+          </div>
+        </AccountDialog>
+      )}
       {dialog === 'signOut' && (
-        <AccountSignOut signOut={signOut} onDismiss={() => {
+        <AccountSignOut signOut={() => signOut()} onDismiss={() => {
           returnToSignOut.current = true;
-          setOpen(true);
-          dismissDialog();
-        }} onComplete={() => {
-          setExpired(false);
-          onNotice('You’re signed out.');
-          dismissDialog();
-          setOpen(true);
+          returnToPanel();
         }} />
       )}
       {(dialog === 'signIn' || dialog === 'passwordReset') && (
-        <AccountSignIn signIn={auth.signInWithPassword} recovery={passwordRecovery} expired={expired}
+        <AccountSignIn signIn={(identifier, password) => runAction({
+          request: async (expectSession) => {
+            await auth.signInWithPassword(identifier, password, expectSession);
+            return 'You’re signed in.';
+          },
+          kind: 'signIn',
+          failure: signInError,
+          onComplete: finishSignIn,
+        })}
+          recovery={passwordRecovery} expired={expired}
           startInRecovery={dialog === 'passwordReset'}
           onCreateAccount={() => showDialog('signUp')}
-          onDismiss={dismissDialog} onComplete={(message) => {
-            onNotice(message);
-            resumeAfterSignIn.current = true;
-            dismissDialog();
-            setOpen(true);
-          }} />
+          onDismiss={dismissDialog} runAction={runAction} onComplete={finishSignIn} />
       )}
-      {(dialog === 'signUp' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
-        <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft}
+      {(dialog === 'signUp' || signup?.action === 'resume' || (dialog === 'setup' && status === 'signedIn' && subject)) && (
+        <AccountSignup key={dialog === 'setup' ? subject : 'signUp'} auth={auth} pendingProfile={draft} runAction={runAction}
+          resumeSignupId={signup?.signupId}
           returnLabel={onCalculator ? 'Back to calculator' : 'Return to the tool'}
           onSignIn={() => showDialog('signIn')}
-          setupSubject={dialog === 'setup' ? subject : undefined} onPendingProfile={(nextDraft) => {
-            setPendingProfile(nextDraft);
-            storeProfileDraft(nextDraft);
-          }}
-          onDismiss={dismissDialog} onComplete={(nextProfile, accountSubject) => {
-            setSavedProfile({ profile: nextProfile, subject: accountSubject });
-            setPendingProfile(null);
-            clearProfileDraft(accountSubject);
-            onNotice('Your account is ready.');
-            dismissDialog();
-            setOpen(true);
-          }} />
+          setupSubject={dialog === 'setup' ? subject : undefined} onSubmitProfile={saveSetup}
+          onDismiss={dismissDialog} />
       )}
     </div>
   );

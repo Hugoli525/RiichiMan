@@ -2,7 +2,7 @@ export interface PasswordRecovery {
   requestCode(email: string): Promise<void>;
   resendCode(): Promise<void>;
   verifyCode(code: string): Promise<void>;
-  finish(password: string): Promise<void>;
+  finish(password: string, expectSession: (sessionId: string) => void): Promise<void>;
 }
 
 export type ChangePassword = (currentPassword: string, newPassword: string, options: {
@@ -13,15 +13,21 @@ export type ChangePassword = (currentPassword: string, newPassword: string, opti
 export interface AccountAuth {
   status: 'loading' | 'guest' | 'signedIn';
   subject?: string;
-  signInWithPassword(identifier: string, password: string): Promise<void>;
-  passwordRecovery?: PasswordRecovery;
+  sessionId?: string;
+  signInWithPassword(identifier: string, password: string, expectSession: (sessionId: string) => void): Promise<void>;
+  passwordRecovery?(): PasswordRecovery;
   changePassword?: ChangePassword;
   signOut(): Promise<void>;
   getSignupTerms?(): Promise<string | null>;
+  abandonSignup?(): void;
+  verifiedSignupId?: string;
+  recheckSignup?(id: string): Promise<boolean>;
+  leaveSignup?(id: string): void;
   beginSignup(email: string, acceptedTermsVersion?: string): Promise<void>;
-  verifyEmailCode(code: string): Promise<void>;
+  verifyEmailCode(code: string): Promise<string>;
   resendEmailCode(): Promise<void>;
-  finishSignup(username: string, password: string): Promise<{ subject: string; token: string | null }>;
+  finishSignup(username: string, password: string, expectSession: (sessionId: string) => void,
+    signupId: string): Promise<{ subject: string; token: string | null }>;
   getToken(): Promise<string | null>;
 }
 

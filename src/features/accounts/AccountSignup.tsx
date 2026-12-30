@@ -11,21 +11,30 @@ import {
   nicknameLimit, nicknameStorageError, passwordCompromisedMessage, passwordMinimum, passwordMinimumMessage,
   usernameFormatError, usernameHint, usernameLengthError, usernameTakenError, verificationError,
 } from './account-policy';
-import { readAccountProfile, requestAccountProfile, type AccountAuth, type AccountProfile } from './account-client';
+import type { AccountAuth } from './account-client';
+import type { RunAccountAction } from './AccountControls';
 import type { PendingAccountProfile } from './account-profile-draft';
+
+export interface SignupCredentials {
+  username: string;
+  password: string;
+  signupId: string;
+  onCreated(): void;
+}
 
 interface SignupProps {
   auth: AccountAuth;
+  runAction: RunAccountAction;
   pendingProfile: PendingAccountProfile | null;
   setupSubject?: string;
+  resumeSignupId?: string;
   returnLabel: string;
   onSignIn(): void;
-  onPendingProfile(draft: PendingAccountProfile): void;
-  onComplete(profile: AccountProfile, subject: string): void;
+  onSubmitProfile(nickname: string, credentials?: SignupCredentials): Promise<void>;
   onDismiss(): void;
 }
 
-type Step = 'email' | 'code' | 'details' | 'profile';
+type SignupStep = 'email' | 'code' | 'profile' | { signupId: string };
 type Field = 'email' | 'agreement' | 'code' | 'username' | 'nickname' | 'password';
 
 const fieldMessages: Record<string, { field: Field; text: string }> = {
@@ -42,15 +51,26 @@ const screens = {
   details: { title: 'Set up your account', step: 3, submit: 'Create account' },
   profile: { title: 'Finish setting up your account', step: undefined, submit: 'Retry setup' },
 } as const;
-const setupFailure = 'Your email is verified. We couldn’t save your account details.';
+export const profileErrors = {
+  setupFailed: 'Your email is verified. We couldn’t save your account details.',
+  retryFailed: 'We couldn’t finish setting up your Account. Please try again.',
+};
+const signupFailure = 'We couldn’t create your account. Please try again.';
 const termsChanged = 'Reload this page to review the current Terms of Service and try again.';
 
+export function signupError(cause: unknown, fallback = signupFailure) {
+  const key = cause instanceof Error ? cause.message : '';
+  if (key === 'termsChanged') return termsChanged;
+  if (key === 'rateLimited') return 'Too many attempts. Wait a moment and try again.';
+  return fieldMessages[key]?.text ?? fallback;
+}
+
 export default function AccountSignup({
-  auth, pendingProfile, setupSubject, returnLabel, onSignIn, onPendingProfile, onComplete, onDismiss,
+  auth, runAction, pendingProfile, setupSubject, resumeSignupId, returnLabel, onSignIn, onSubmitProfile, onDismiss,
 }: SignupProps) {
   const { t } = useLanguage();
   const policies = usePublishedPolicies();
-  const { getSignupTerms } = auth;
+  const { getSignupTerms, abandonSignup } = auth;
   const [termsVersion, setTermsVersion] = useState<string | null | undefined>(getSignupTerms ? undefined : null);
   const publishedTerms = signupTerms(policies);
   const terms = publishedTerms?.version === termsVersion ? publishedTerms : undefined;
@@ -58,7 +78,9 @@ export default function AccountSignup({
   const emailInput = useRef<HTMLInputElement>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const policyOpener = useRef<HTMLButtonElement>(null);
-  const [step, setStep] = useState<Step>(setupSubject ? 'profile' : 'email');
+  const [stage, setStep] = useState<SignupStep>(setupSubject ? 'profile' : resumeSignupId ? { signupId: resumeSignupId } : 'email');
+  const step = typeof stage === 'string' ? stage : 'details';
+  const signupId = typeof stage === 'object' ? stage.signupId : undefined;
   const [confirmNickname] = useState(Boolean(setupSubject && !pendingProfile));
   const [email, setEmail] = useState('');
   const [acceptedTermsVersion, setAcceptedTermsVersion] = useState<string>();
@@ -71,7 +93,7 @@ export default function AccountSignup({
   const [editedUsername, setEditedUsername] = useState(false);
   const [editedNickname, setEditedNickname] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ kind: 'setupFailed' } | { kind: 'form'; message: string }>();
   const [notice, setNotice] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const nicknameState = nicknameDetails(nickname);
@@ -88,15 +110,23 @@ export default function AccountSignup({
   const incompatibleTerms = termsVersion != null && !terms;
   const blocked = step === 'email' && (termsVersion === undefined || incompatibleTerms);
 
+  useLayoutEffect(() => {
+    if (!setupSubject) return abandonSignup;
+  }, [abandonSignup, setupSubject]);
+
+  useLayoutEffect(() => {
+    if (!busy && signupId && signupId !== auth.verifiedSignupId) onDismiss();
+  }, [busy, signupId, auth.verifiedSignupId, onDismiss]);
+
   useEffect(() => {
-    if (!getSignupTerms || setupSubject) return;
+    if (!getSignupTerms || step !== 'email') return;
     let active = true;
     getSignupTerms().then(
       (version) => { if (active) setTermsVersion(version); },
-      () => { if (active) setError(termsChanged); },
+      () => { if (active) setError({ kind: 'form', message: termsChanged }); },
     );
     return () => { active = false; };
-  }, [getSignupTerms, setupSubject]);
+  }, [getSignupTerms, step]);
 
   useLayoutEffect(() => {
     if (readingPolicy) return;
@@ -113,7 +143,7 @@ export default function AccountSignup({
   }
 
   function showFieldError(field: Field, message: string) {
-    setError('');
+    setError(undefined);
     setFieldErrors({ [field]: message });
     focusField(field);
   }
@@ -131,7 +161,7 @@ export default function AccountSignup({
   }
 
   function clearFeedback() {
-    setError('');
+    setError(undefined);
     setFieldErrors({});
   }
 
@@ -147,18 +177,15 @@ export default function AccountSignup({
       if (key === 'termsChanged') {
         setAcceptedTermsVersion(undefined);
         if (terms) showFieldError('agreement', termsChanged);
-        else setError(termsChanged);
+        else setError({ kind: 'form', message: termsChanged });
+      } else if (key === 'setupFailed') {
+        setError({ kind: 'setupFailed' });
       } else if (fieldMessage) {
         showFieldError(fieldMessage.field, fieldMessage.text);
-      } else setError(key === 'rateLimited' ? 'Too many attempts. Wait a moment and try again.' : fallback);
+      } else setError({ kind: 'form', message: signupError(cause, fallback) });
     } finally {
       setBusy(false);
     }
-  }
-
-  async function saveProfile(draft: PendingAccountProfile, token: string) {
-    const profile = await readAccountProfile(await requestAccountProfile(token, draft.nickname));
-    onComplete(profile, draft.subject);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -171,20 +198,24 @@ export default function AccountSignup({
       if (terms && acceptedTermsVersion !== terms.version) {
         return showFieldError('agreement', 'Agree to the Terms of Service to continue.');
       }
-      void run(async () => {
-        if (terms) await auth.beginSignup(submittedEmail, terms.version);
-        else await auth.beginSignup(submittedEmail);
-        setEmail(submittedEmail);
-        setCode('');
-        setStep('code');
-      }, 'We couldn’t send a verification code. Please try again.');
+      void run(() => runAction({
+        kind: 'sendCode',
+        request: () => terms ? auth.beginSignup(submittedEmail, terms.version) : auth.beginSignup(submittedEmail),
+        onComplete: () => {
+          setEmail(submittedEmail);
+          setCode('');
+          setStep('code');
+        },
+      }), 'We couldn’t send a verification code. Please try again.');
     } else if (step === 'code') {
       if (!/^[0-9]{6}$/.test(code.trim())) return showFieldError('code', verificationError);
-      void run(async () => {
-        await auth.verifyEmailCode(code.trim());
-        setStep('details');
-      }, 'We couldn’t verify this code. Please try again.');
-    } else if (step === 'details') {
+      let verifiedId: string;
+      void run(() => runAction({
+        kind: 'verifyCode',
+        request: async () => { verifiedId = await auth.verifyEmailCode(code.trim()); },
+        onComplete: () => setStep({ signupId: verifiedId }),
+      }), 'We couldn’t verify this code. Please try again.');
+    } else if (typeof stage === 'object') {
       const password = String(new FormData(event.currentTarget).get('password') ?? '');
       const submittedPasswordCount = countPasswordCharacters(password);
       setPasswordCount(submittedPasswordCount);
@@ -195,23 +226,17 @@ export default function AccountSignup({
       else if (nicknameTooLong) errors.nickname = nicknameLengthError;
       if (submittedPasswordCount < passwordMinimum) errors.password = passwordMinimumMessage;
       if (Object.keys(errors).length > 0) {
-        setError('');
+        setError(undefined);
         setFieldErrors(errors);
         focusField(errors.username ? 'username' : errors.nickname ? 'nickname' : 'password');
         return;
       }
-      void run(async () => {
-        const session = await auth.finishSignup(username.toLowerCase(), password);
-        const draft = { subject: session.subject, nickname: nicknameState.nickname || username };
-        onPendingProfile(draft);
-        setStep('profile');
-        try {
-          if (!session.token) throw new Error('Session unavailable.');
-          await saveProfile(draft, session.token);
-        } catch {
-          setError(setupFailure);
-        }
-      }, 'We couldn’t create your account. Please try again.');
+      void run(() => onSubmitProfile(nicknameState.nickname || username, {
+        signupId: stage.signupId,
+        username: username.toLowerCase(),
+        password,
+        onCreated: () => setStep('profile'),
+      }), signupFailure);
     } else {
       let draft = pendingProfile;
       if (confirmNickname && setupSubject) {
@@ -224,13 +249,7 @@ export default function AccountSignup({
         draft = { subject: setupSubject, nickname: nicknameState.nickname };
       }
       if (!draft) return;
-      const profileDraft = draft;
-      void run(async () => {
-        onPendingProfile(profileDraft);
-        const token = await auth.getToken();
-        if (!token || auth.subject !== profileDraft.subject) throw new Error('Session unavailable.');
-        await saveProfile(profileDraft, token);
-      }, 'We couldn’t finish setting up your Account. Please try again.');
+      void run(() => onSubmitProfile(draft.nickname), profileErrors.retryFailed);
     }
   }
 
@@ -239,9 +258,9 @@ export default function AccountSignup({
       <span id={formId + '-destination'}><AccountEmailCopy template="Enter the code sent to {email}." email={email} /></span>
     )
     : step === 'profile' && (
-      <span role={error === setupFailure ? 'alert' : undefined}>
+      <span role={error?.kind === 'setupFailed' ? 'alert' : undefined}>
         {t(confirmNickname ? 'Save your Nickname to finish your RiichiMan profile.'
-          : !setupSubject && busy ? 'Saving your account details…' : setupFailure)}
+          : !setupSubject && busy ? 'Saving your account details…' : profileErrors.setupFailed)}
       </span>
     );
   const nicknameRule = step === 'details' ? 'Leave blank to use your Username as typed.' : nicknameHint;
@@ -250,7 +269,7 @@ export default function AccountSignup({
     : step === 'details' && invalidNicknameLength ? nicknameLengthError : nicknameRule;
   const describesNickname = formId + '-nickname-meta';
   const fieldErrorEntries = Object.entries(fieldErrors).filter(([, message]) => Boolean(message));
-  const formError = incompatibleTerms ? termsChanged : error === setupFailure ? '' : error;
+  const formError = incompatibleTerms ? termsChanged : error?.kind === 'form' ? error.message : '';
 
   return (
     <AccountDialog title={readingPolicy ? policyTitles[openPolicy] : screen.title}
@@ -387,15 +406,21 @@ export default function AccountSignup({
         <>
           <div className="account-links">
             <button type="button" className="account-text-button" disabled={busy} onClick={() => {
-              void run(async () => {
-                await auth.resendEmailCode();
-                setCode('');
-                setNotice('Verification code resent.');
-                codeInput.current?.focus();
-              }, 'We couldn’t resend the verification code. Please try again.');
+              void run(() => runAction({
+                kind: 'resendCode',
+                request: () => auth.resendEmailCode(),
+                onComplete: () => {
+                  setCode('');
+                  setNotice('Verification code resent.');
+                  codeInput.current?.focus();
+                },
+              }), 'We couldn’t resend the verification code. Please try again.');
             }}>{t('Resend code')}</button>
             <button type="button" className="account-text-button" disabled={busy} onClick={() => {
+              abandonSignup?.();
               clearFeedback();
+              setAcceptedTermsVersion(undefined);
+              if (getSignupTerms) setTermsVersion(undefined);
               setCode('');
               setNotice('');
               setStep('email');

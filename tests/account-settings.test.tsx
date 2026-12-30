@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { visit } from './account-helpers';
 
 Object.assign(HTMLDialogElement.prototype, {
   showModal(this: HTMLDialogElement) { this.open = true; },
@@ -9,8 +10,10 @@ Object.assign(HTMLDialogElement.prototype, {
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.localStorage?.removeItem('riichiman.language');
 });
 
 async function openSettings(changePassword = vi.fn()) {
@@ -27,13 +30,170 @@ async function openSettings(changePassword = vi.fn()) {
     signOut: vi.fn(),
     changePassword,
   };
-  render(<App accountAuth={auth} />);
+  const app = render(<App accountAuth={auth} />);
   const account = screen.getByRole('button', { name: 'Account' });
   await user.click(account);
   await user.click(await screen.findByRole('button', { name: 'Account settings' }));
   const dialog = screen.getByRole('dialog', { name: 'Account settings' });
-  return { user, account, dialog, settings: within(dialog) };
+  return { user, account, dialog, settings: within(dialog), app, auth };
 }
+
+const original = { nickname: '東風', username: 'eastwind' };
+
+async function startSave(changes: Partial<typeof original>) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  let resolve!: (response: Response) => void;
+  let reject!: (error: Error) => void;
+  const pending = new Promise<Response>((done, fail) => { resolve = done; reject = fail; });
+  const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) =>
+    init?.method === 'PATCH' ? pending : Response.json(original));
+  vi.stubGlobal('fetch', fetchProfile);
+  const player = await openSettings();
+  const { user, settings } = player;
+  if (changes.username) {
+    fireEvent.change(settings.getByRole('textbox', { name: 'Username' }), { target: { value: changes.username } });
+  }
+  if (changes.nickname) {
+    fireEvent.change(settings.getByRole('textbox', { name: 'Nickname' }), { target: { value: changes.nickname } });
+  }
+  await user.click(settings.getByRole('button', { name: 'Save changes' }));
+  visit('/yaku');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('main')).toHaveFocus();
+  return { ...player, request: { resolve, reject }, fetchProfile };
+}
+
+it('reports a saved Username on the destination and keeps the confirmed profile available', async () => {
+  const { user, account, request } = await startSave({ username: 'South-Wind' });
+  await act(() => request.resolve(Response.json({ ...original, username: 'south-wind' })));
+  const main = screen.getByRole('main');
+  expect(within(main).getByRole('status')).toHaveTextContent('Username updated.');
+  expect(main).toHaveFocus();
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  await user.click(account);
+  expect(screen.getByText('south-wind')).toBeVisible();
+  expect(screen.getByText('東風')).toBeVisible();
+});
+
+it('shows progress on demand and reports a saved Nickname in Traditional Chinese', async () => {
+  const { user, account, request } = await startSave({ nickname: '白龍' });
+  await user.click(screen.getByRole('button', { name: 'Language' }));
+  await user.click(screen.getByRole('button', { name: '繁體中文' }));
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: '帳號' }));
+  expect(panel.getByRole('status')).toHaveTextContent('正在儲存變更…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await act(() => request.resolve(Response.json({ ...original, nickname: '白龍' })));
+  const main = within(screen.getByRole('main'));
+  expect(main.getByRole('status')).toHaveTextContent('暱稱已更新。');
+  expect(main.getByRole('button', { name: '關閉帳號狀態訊息' })).toBeVisible();
+  expect(account).toHaveFocus();
+  expect(panel.getByText('白龍')).toBeVisible();
+  expect(panel.getByText('eastwind')).toBeVisible();
+  expect(panel.getByRole('button', { name: '帳號設定' })).toBeEnabled();
+});
+
+it('keeps a background save detached when the player returns to the original tool', async () => {
+  const { user, account, request } = await startSave({ username: 'South-Wind', nickname: '南風' });
+  visit('/');
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: 'Account' }));
+  expect(panel.getByRole('status')).toHaveTextContent('Saving changes…');
+  expect(panel.queryByRole('button')).toBeNull();
+  await user.keyboard('{Escape}');
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  await act(() => request.resolve(Response.json({ username: 'south-wind', nickname: '南風' })));
+  expect(screen.getByText('Username and Nickname updated.')).toHaveAttribute('role', 'status');
+  expect(account).toHaveFocus();
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(account);
+  expect(panel.getByText('south-wind')).toBeVisible();
+  expect(panel.getByText('南風')).toBeVisible();
+});
+
+it('shows partial success after departure and retries only the re-entered Nickname', async () => {
+  const { user, account, request, fetchProfile } = await startSave({ username: 'South-Wind', nickname: '南風' });
+  await act(() => request.resolve(Response.json({
+    error: 'nicknameUnavailableAfterUsernameSaved', profile: { ...original, username: 'south-wind' },
+  }, { status: 503 })));
+  const main = screen.getByRole('main');
+  expect(within(main).getByRole('status')).toHaveTextContent(
+    'Your Username was saved. We couldn’t save your Nickname right now. Please try again later.',
+  );
+  expect(main).toHaveFocus();
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Account settings' }));
+  const settings = within(screen.getByRole('dialog', { name: 'Account settings' }));
+  expect(settings.getByRole('textbox', { name: 'Username' })).toHaveValue('south-wind');
+  const nickname = settings.getByRole('textbox', { name: 'Nickname' });
+  expect(nickname).toHaveValue('東風');
+  fireEvent.change(nickname, { target: { value: '南風' } });
+  fetchProfile.mockResolvedValueOnce(Response.json({ username: 'south-wind', nickname: '南風' }));
+  await user.click(settings.getByRole('button', { name: 'Save changes' }));
+  expect(await settings.findByText('Nickname updated.')).toBeVisible();
+  expect(JSON.parse(String(fetchProfile.mock.lastCall?.[1]?.body))).toEqual({ nickname: '南風' });
+});
+
+it('reports a failed background save and restores settings with the original values', async () => {
+  const { user, account, request } = await startSave({ nickname: '南風' });
+  await act(() => request.reject(new Error('Network unavailable.')));
+  const main = screen.getByRole('main');
+  expect(within(main).getByRole('status')).toHaveTextContent('We couldn’t save your Nickname right now. Please try again later.');
+  expect(main).toHaveFocus();
+  expect(account).toHaveAttribute('aria-expanded', 'false');
+  await user.click(account);
+  await user.click(screen.getByRole('button', { name: 'Account settings' }));
+  expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('eastwind');
+  expect(screen.getByRole('textbox', { name: 'Nickname' })).toHaveValue('東風');
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+});
+
+it('reports a taken Username after departure and restores the original profile in the reopened panel', async () => {
+  const { user, account, request } = await startSave({ username: 'South-Wind' });
+  await user.click(account);
+  const panel = within(screen.getByRole('region', { name: 'Account' }));
+  await act(() => request.resolve(Response.json({
+    error: 'validationFailed', fieldErrors: { username: 'usernameTaken' },
+  }, { status: 422 })));
+  expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent('That Username is taken. Choose another.');
+  expect(account).toHaveFocus();
+  expect(panel.getByText('eastwind')).toBeVisible();
+  expect(panel.getByText('東風')).toBeVisible();
+  expect(panel.getByRole('button', { name: 'Account settings' })).toBeEnabled();
+});
+
+it('ignores a previous player’s save when another Account opens settings', async () => {
+  const { user, account, request, app, auth } = await startSave({ username: 'South-Wind' });
+  vi.stubGlobal('fetch', async () => Response.json({ username: 'westwind', nickname: '西風' }));
+  app.rerender(<App accountAuth={{ ...auth, subject: 'user_other' }} />);
+  await user.click(account);
+  await user.click(await screen.findByRole('button', { name: 'Account settings' }));
+  const username = screen.getByRole('textbox', { name: 'Username' });
+  await act(() => request.resolve(Response.json({ ...original, username: 'south-wind' })));
+  expect(within(screen.getByRole('main')).getByRole('status')).toBeEmptyDOMElement();
+  expect(username).toHaveFocus();
+  expect(username).toHaveValue('westwind');
+  expect(screen.getByRole('textbox', { name: 'Nickname' })).toHaveValue('西風');
+});
+
+it('does not submit an old draft if the Account changes while waiting for the token', async () => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+  const fetchProfile = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(original));
+  vi.stubGlobal('fetch', fetchProfile);
+  const { user, settings, app, auth } = await openSettings();
+  let resolveToken!: (value: string) => void;
+  auth.getToken.mockReturnValueOnce(new Promise<string>((resolve) => { resolveToken = resolve; }));
+  fireEvent.change(settings.getByRole('textbox', { name: 'Nickname' }), { target: { value: '南風' } });
+  await user.click(settings.getByRole('button', { name: 'Save changes' }));
+  visit('/yaku');
+  app.rerender(<App accountAuth={{ ...auth, subject: 'user_other' }} />);
+  await act(() => resolveToken('account-session'));
+  expect(fetchProfile.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+  expect(within(screen.getByRole('main')).getByRole('status')).toBeEmptyDOMElement();
+  expect(screen.getByRole('main')).toHaveFocus();
+});
 
 it('opens Change password in Account settings, reveals the fields independently, and keeps profile drafts on Back', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import App from '../src/App';
+import type { AccountAuth } from '../src/features/accounts/account-client';
 import { policyFixtures } from './site-policy-fixtures';
 import type { PublishedPolicies } from '../src/features/policies/policy-publication';
 
@@ -147,7 +148,7 @@ it('opens sign-up from the footer inside the Sign in dialog', async () => {
   render(<App accountAuth={{
     status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
     verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup: vi.fn(), getToken: vi.fn(),
-    passwordRecovery: { requestCode: vi.fn(), resendCode: vi.fn(), verifyCode: vi.fn(), finish: vi.fn() },
+    passwordRecovery: () => ({ requestCode: vi.fn(), resendCode: vi.fn(), verifyCode: vi.fn(), finish: vi.fn() }),
   }} />);
 
   const account = screen.getByRole('button', { name: 'Account' });
@@ -205,7 +206,7 @@ it('reveals the Sign in password by keyboard and masks it again on submit or exi
 
   await user.click(dialog.getByRole('button', { name: 'Sign in' }));
   expect(await dialog.findByRole('alert')).toBeVisible();
-  expect(signInWithPassword).toHaveBeenCalledWith('east_wind', 'sample-password');
+  expect(signInWithPassword).toHaveBeenCalledWith('east_wind', 'sample-password', expect.any(Function));
   expect(password).toHaveAttribute('type', 'password');
   expect(password).toHaveValue('sample-password');
 
@@ -250,10 +251,15 @@ it('can show and hide a sign-up password in Traditional Chinese and masks it on 
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-TW']);
   const user = userEvent.setup();
   const finishSignup = vi.fn();
-  render(<App accountAuth={{
+  const auth: AccountAuth = {
     status: 'guest', signInWithPassword: vi.fn(), signOut: vi.fn(), beginSignup: vi.fn(),
-    verifyEmailCode: vi.fn(), resendEmailCode: vi.fn(), finishSignup, getToken: vi.fn(),
-  }} />);
+    async verifyEmailCode() {
+      auth.verifiedSignupId = 'sua_test';
+      return auth.verifiedSignupId;
+    },
+    resendEmailCode: vi.fn(), finishSignup, getToken: vi.fn(),
+  };
+  render(<App accountAuth={auth} />);
 
   await user.click(screen.getByRole('button', { name: '帳號' }));
   await user.click(screen.getByRole('button', { name: '建立帳號' }));
@@ -311,7 +317,7 @@ it('shows the submitted email when the address is edited while a code is being s
 it('verifies the current email first, keeps the drafts on a Username collision, and returns to the same hand', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
   const beginSignup = vi.fn().mockResolvedValue(undefined);
-  const verifyEmailCode = vi.fn().mockResolvedValue(undefined);
+  const verifyEmailCode = vi.fn().mockResolvedValue('sua_test');
   const resendEmailCode = vi.fn().mockResolvedValue(undefined);
   const finishSignup = vi.fn()
     .mockRejectedValueOnce(new Error('passwordCompromised'))
@@ -327,16 +333,23 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   const user = userEvent.setup();
   function TestApp() {
     const [subject, setSubject] = useState<string>();
+    const [verifiedSignupId, setVerifiedSignupId] = useState<string>();
     return <App accountAuth={{
       status: subject ? 'signedIn' : 'guest',
       subject,
       signInWithPassword: vi.fn(),
       signOut: vi.fn(),
       beginSignup,
-      verifyEmailCode,
+      verifiedSignupId,
+      async verifyEmailCode(code) {
+        const id = await verifyEmailCode(code);
+        setVerifiedSignupId(id);
+        return id;
+      },
       resendEmailCode,
-      async finishSignup(username, password) {
-        const result = await finishSignup(username, password);
+      async finishSignup(username, password, expectSession, signupId) {
+        const result = await finishSignup(username, password, signupId);
+        expectSession(result.subject);
         setSubject(result.subject);
         return result;
       },
@@ -396,7 +409,7 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   expect(await dialog.findByRole('alert')).toHaveTextContent('This password appeared in a data breach. Choose a different password.');
   expect(password).toBeInvalid();
   expect(password).toHaveFocus();
-  expect(finishSignup).toHaveBeenCalledWith('taken_name', 'abcdEFGhijKLM🀇!');
+  expect(finishSignup).toHaveBeenCalledWith('taken_name', 'abcdEFGhijKLM🀇!', 'sua_test');
 
   await user.clear(password);
   await user.type(password, 'example-password-1');
@@ -404,7 +417,7 @@ it('verifies the current email first, keeps the drafts on a Username collision, 
   expect(await dialog.findByText('That Username is taken. Choose another.')).toBeVisible();
   expect(dialog.getByLabelText('Nickname (optional)')).toHaveValue('  東é👩‍👩‍👧‍👦  ');
   expect(dialog.getByLabelText('Password')).toHaveValue('example-password-1');
-  expect(finishSignup).toHaveBeenCalledWith('taken_name', 'example-password-1');
+  expect(finishSignup).toHaveBeenCalledWith('taken_name', 'example-password-1', 'sua_test');
 
   await user.clear(dialog.getByLabelText('Username'));
   await user.type(dialog.getByLabelText('Username'), '1234');

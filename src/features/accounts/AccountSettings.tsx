@@ -4,6 +4,7 @@ import {
   usernameFormatError, usernameHint, usernameLengthError, usernameTakenError,
 } from './account-policy';
 import AccountDialog, { AccountFormActions } from './AccountDialog';
+import type { RunAccountAction } from './AccountControls';
 import AccountFieldCount from './AccountFieldCount';
 import AccountPasswordChange from './AccountPasswordChange';
 import { AccountSignOutForm, useAccountSignOut } from './AccountSignOut';
@@ -13,6 +14,7 @@ import { parseAccountProfile, readAccountProfile, updateAccountProfile, type Acc
 interface SettingsProps {
   profile: AccountProfile;
   getToken: AccountAuth['getToken'];
+  runAction: RunAccountAction;
   changePassword?: AccountAuth['changePassword'];
   onRecoverySignOut?(): Promise<void>;
   onProfileSaved(profile: AccountProfile): void;
@@ -34,7 +36,38 @@ interface SaveFeedback {
   message?: string;
 }
 
-export default function AccountSettings({ profile, getToken, changePassword, onRecoverySignOut, onProfileSaved, onDismiss }: SettingsProps) {
+interface SaveResult {
+  feedback: SaveFeedback;
+  profile?: AccountProfile;
+}
+
+async function saveProfile(token: string, changes: Partial<AccountProfile>, nicknameError?: string): Promise<SaveResult> {
+  const response = await updateAccountProfile(token, changes);
+  if (response.status === 422) {
+    const rejected = await response.json() as { error?: string; fieldErrors?: Partial<AccountProfile> };
+    const username = rejected.fieldErrors?.username === 'usernameTaken' ? usernameTakenError
+      : rejected.fieldErrors?.username === 'usernameInvalid' ? usernameFormatError : undefined;
+    const nickname = rejected.error === 'nicknameInvalid' || rejected.fieldErrors?.nickname === 'nicknameInvalid'
+      ? invalidNickname : undefined;
+    if (username || nickname || nicknameError) {
+      return { feedback: { kind: 'error', username, nickname: nicknameError ?? nickname } };
+    }
+  }
+  if (response.status === 503 && changes.username !== undefined && changes.nickname !== undefined) {
+    const partial = await response.json() as { error?: string; profile?: unknown };
+    if (partial.error === 'nicknameUnavailableAfterUsernameSaved') {
+      return {
+        profile: parseAccountProfile(partial.profile),
+        feedback: { kind: 'error', message: 'Your Username was saved. We couldn’t save your Nickname right now. Please try again later.' },
+      };
+    }
+  }
+  const message = changes.username && changes.nickname ? 'Username and Nickname updated.'
+    : changes.username ? 'Username updated.' : 'Nickname updated.';
+  return { profile: await readAccountProfile(response), feedback: { kind: 'success', message } };
+}
+
+export default function AccountSettings({ profile, getToken, runAction, changePassword, onRecoverySignOut, onProfileSaved, onDismiss }: SettingsProps) {
   const { t } = useLanguage();
   const usernameId = useId();
   const nicknameId = useId();
@@ -92,47 +125,36 @@ export default function AccountSettings({ profile, getToken, changePassword, onR
     }
     setBusy(true);
     setFeedback(undefined);
-    try {
-      const token = await getToken();
-      if (!token) throw new Error('Session unavailable.');
-      const changes: Partial<AccountProfile> = {};
-      if (editsUsername) changes.username = candidate;
-      if (editsNickname) changes.nickname = details.nickname;
-      const response = await updateAccountProfile(token, changes);
-      if (response.status === 422) {
-        const rejected = await response.json() as { error?: string; fieldErrors?: Partial<AccountProfile> };
-        const remoteUsernameError = rejected.fieldErrors?.username === 'usernameTaken' ? usernameTakenError
-          : rejected.fieldErrors?.username === 'usernameInvalid' ? usernameFormatError : undefined;
-        const remoteNicknameError = rejected.error === 'nicknameInvalid' || rejected.fieldErrors?.nickname === 'nicknameInvalid'
-          ? invalidNickname : undefined;
-        if (remoteUsernameError || remoteNicknameError || nicknameError) {
-          showErrors({ username: remoteUsernameError, nickname: nicknameError ?? remoteNicknameError });
-          return;
+    const changes: Partial<AccountProfile> = {};
+    if (editsUsername) changes.username = candidate;
+    if (editsNickname) changes.nickname = details.nickname;
+    const failure = editsUsername ? 'We couldn’t save your Username right now. Please try again later.'
+      : 'We couldn’t save your Nickname right now. Please try again later.';
+    let result: SaveResult;
+    await runAction({
+      kind: 'saveSettings',
+      failure: () => failure,
+      request: async (_, isCurrent) => {
+        const token = await getToken();
+        if (!isCurrent()) return;
+        if (!token) throw new Error('Session unavailable.');
+        result = await saveProfile(token, changes, nicknameError);
+        if (isCurrent() && result.profile) onProfileSaved(result.profile);
+      },
+      onDeparted: () => result.feedback.message ?? result.feedback.username ?? result.feedback.nickname,
+      onComplete: () => {
+        if (result.profile) {
+          setUsername(result.profile.username);
+          if (result.feedback.kind === 'success') setNickname(result.profile.nickname);
         }
-      }
-      if (response.status === 503 && editsUsername && editsNickname) {
-        const partial = await response.json() as { error?: string; profile?: unknown };
-        if (partial.error === 'nicknameUnavailableAfterUsernameSaved') {
-          const confirmedProfile = parseAccountProfile(partial.profile);
-          onProfileSaved(confirmedProfile);
-          setUsername(confirmedProfile.username);
-          showErrors({ message: 'Your Username was saved. We couldn’t save your Nickname right now. Please try again later.' });
-          return;
-        }
-      }
-      const confirmedProfile = await readAccountProfile(response);
-      onProfileSaved(confirmedProfile);
-      setUsername(confirmedProfile.username);
-      setNickname(confirmedProfile.nickname);
-      const message = editsUsername && editsNickname ? 'Username and Nickname updated.'
-        : editsUsername ? 'Username updated.' : 'Nickname updated.';
-      setFeedback({ kind: 'success', message });
-    } catch {
-      showErrors({ nickname: nicknameError, message: editsUsername ? 'We couldn’t save your Username right now. Please try again later.'
-        : 'We couldn’t save your Nickname right now. Please try again later.' });
-    } finally {
+        if (result.feedback.kind === 'error') showErrors(result.feedback);
+        else setFeedback(result.feedback);
+        setBusy(false);
+      },
+    }).catch(() => {
+      showErrors({ nickname: nicknameError, message: failure });
       setBusy(false);
-    }
+    });
   }
 
   return (
@@ -147,7 +169,7 @@ export default function AccountSettings({ profile, getToken, changePassword, onR
         <AccountSignOutForm busy={recoverySignOut.busy} failed={recoverySignOut.failed} submit="Sign out and continue" stretchSubmit
           onSubmit={recoverySignOut.confirm} onCancel={() => setStep('passwordFromRecovery')} />
       ) : editingPassword && changePassword ? (
-        <AccountPasswordChange changePassword={changePassword} busy={passwordChange !== 'idle'}
+        <AccountPasswordChange changePassword={changePassword} runAction={runAction} busy={passwordChange !== 'idle'}
           focusForgotPassword={step === 'passwordFromRecovery'} onForgotPassword={onRecoverySignOut && (() => {
             recoverySignOut.reset();
             setStep('confirmRecovery');
