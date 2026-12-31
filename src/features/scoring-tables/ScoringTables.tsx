@@ -253,8 +253,11 @@ export default function ScoringTables() {
         <div>
           <h1>{t('Scoring Tables')}</h1>
           <p className="intro-copy">
-            {t('Large numbers show ron. Smaller numbers show tsumo per opponent, in non-dealer / dealer order ' +
-              'when payments differ. A dash marks an unavailable payment. Fu does not affect the 5 han and higher tiers.')}
+            {t('The top number shows how many points the player who discarded the winning tile pays for ron. ' +
+              'The bottom number shows how much each of the other three players pays for tsumo. ' +
+              'If the dealer wins by tsumo, all three pay the same amount. ' +
+              'If a non-dealer wins by tsumo, the amounts are shown in “non-dealer / dealer” order. ' +
+              'A dash means the payment does not apply. At 5 han or more, fu has no effect on the points.')}
           </p>
         </div>
       </section>
