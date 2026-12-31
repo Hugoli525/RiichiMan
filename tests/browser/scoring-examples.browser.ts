@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectReadableLabels } from './scoring-labels';
 
 for (const labels of [
   {
@@ -22,6 +23,7 @@ for (const labels of [
 
     for (const width of [1440, 1180, 941, 940, 551, 550, 390, 320]) {
       await page.setViewportSize({ width, height: 844 });
+      if (width === 1440) await expect(page.locator('h1')).toHaveCSS('font-size', '56px');
       const description = (await page.locator('h1 + p').boundingBox())!;
       const instruction = (await heading.boundingBox())!;
       if (width > 940) {
@@ -38,7 +40,7 @@ for (const labels of [
         await expect(table.getByRole('rowheader')).toHaveText(labels.fu);
         const excerpt = (await table.boundingBox())!;
         expect(excerpt.y).toBeGreaterThan(bottom);
-        expect(await table.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await expectReadableLabels(table.locator('..'), { fitRegion: true });
         bottom = excerpt.y + excerpt.height;
 
         for (const method of [labels.ron, labels.tsumo]) {
@@ -54,7 +56,20 @@ for (const labels of [
       }
       const toggle = (await page.getByRole('button', { name: labels.toggle }).boundingBox())!;
       expect(toggle.y).toBeGreaterThan(bottom);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const size of [24, 32]) {
+        await page.evaluate(size => document.documentElement.style.fontSize = `${size}px`, size);
+        await page.evaluate(() => document.fonts.ready);
+        for (const caption of labels.captions) {
+          const table = page.getByRole('table', { name: caption, exact: true });
+          await expectReadableLabels(table.locator('..'), { fitRegion: true });
+        }
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
     }
   });
 }
