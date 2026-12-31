@@ -469,5 +469,5 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   '25 fu fixed': '固定 25 符',
   'Kiriage Mangan': '切上滿貫',
   'Upgrades 4 han 30 fu and 3 han 60 fu to Mangan.': '將 4 番 30 符與 3 番 60 符進位為滿貫。',
-  'Large numbers show ron. Smaller numbers show tsumo per opponent, in non-dealer / dealer order when payments differ. A dash marks an unavailable payment. Fu does not affect the 5 han and higher tiers.': '大字為榮和點數，小字為自摸時各家支付的點數。金額不同時依「閒家 / 莊家」排列。破折號表示不適用。5 番以上的點數不受符數影響。',
+  'The top number shows how many points the player who discarded the winning tile pays for ron. The bottom number shows how much each of the other three players pays for tsumo. If the dealer wins by tsumo, all three pay the same amount. If a non-dealer wins by tsumo, the amounts are shown in “non-dealer / dealer” order. A dash means the payment does not apply. At 5 han or more, fu has no effect on the points.': '上方數字為榮和後放銃者需要支付的點數。下方數字為自摸後另外三家各自需要支付的點數，莊家自摸時各家支付相同的點數，閒家自摸時各家支付的點數以「閒家 / 莊家」排列。破折號表示不適用。5 番以上的點數不受符數影響。',
 };

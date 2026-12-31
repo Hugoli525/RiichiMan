@@ -8,6 +8,12 @@ afterEach(() => window.history.replaceState(null, '', '/'));
 const fuRow = (table: HTMLElement, fu: number) =>
   within(within(table).getByRole('rowheader', { name: `${fu} fu` }).closest('tr')!);
 const mainNavigation = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+const englishDescription =
+  'The top number shows how many points the player who discarded the winning tile pays for ron. ' +
+  'The bottom number shows how much each of the other three players pays for tsumo. ' +
+  'If the dealer wins by tsumo, all three pay the same amount. ' +
+  'If a non-dealer wins by tsumo, the amounts are shown in “non-dealer / dealer” order. ' +
+  'A dash means the payment does not apply. At 5 han or more, fu has no effect on the points.';
 
 it('opens Scoring Tables at a clean URL and compares both Kiriage Mangan hands', () => {
   render(<App />);
@@ -15,6 +21,7 @@ it('opens Scoring Tables at a clean URL and compares both Kiriage Mangan hands',
   fireEvent.click(link);
   expect(window.location.pathname).toBe('/scoring-tables');
   expect(link).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByText(englishDescription)).toBeVisible();
 
   const dealer = screen.getByRole('table', { name: 'Dealer' });
   const nonDealer = screen.getByRole('table', { name: 'Non-dealer' });
@@ -40,11 +47,29 @@ it('opens Scoring Tables at a clean URL and compares both Kiriage Mangan hands',
   expect(fuRow(dealer, 40).getByRole('cell', {
     name: 'Mangan Ron 12,000 Tsumo each opponent pays 4,000',
   })).toHaveAttribute('rowspan', '8');
+
+  const chineseDescription =
+    '上方數字為榮和後放銃者需要支付的點數。下方數字為自摸後另外三家各自需要支付的點數，' +
+    '莊家自摸時各家支付相同的點數，閒家自摸時各家支付的點數以「閒家 / 莊家」排列。' +
+    '破折號表示不適用。5 番以上的點數不受符數影響。';
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+  fireEvent.click(screen.getByRole('button', { name: '繁體中文' }));
+  expect(screen.getByText(chineseDescription)).toBeVisible();
+  expect(screen.queryByText(englishDescription)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '切上滿貫' })).toHaveAttribute('aria-pressed', 'false');
+
+  fireEvent.click(screen.getByRole('button', { name: '語言' }));
+  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+  expect(screen.getByText(englishDescription)).toBeVisible();
+  expect(screen.queryByText(chineseDescription)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Kiriage Mangan' })).toHaveAttribute('aria-pressed', 'false');
+  expect(window.location.pathname).toBe('/scoring-tables');
 });
 
 it('loads the tables directly and distinguishes unavailable payments and limit tiers', () => {
   window.history.replaceState(null, '', '/scoring-tables');
   render(<App />);
+  expect(screen.getByText(englishDescription)).toBeVisible();
 
   const dealer = screen.getByRole('table', { name: 'Dealer' });
   expect(within(dealer).getByRole('columnheader', { name: '11+' })).toBeInTheDocument();
