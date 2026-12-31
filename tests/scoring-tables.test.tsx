@@ -143,3 +143,49 @@ it('organizes the fu reference by condition type and shows the general rules abo
   expect(screen.getByText(generalRules)).toBeVisible();
   expect(fuTable).toHaveAccessibleDescription(generalRules);
 });
+
+it('explains the same 2 han, 30 fu payments in both languages across Kiriage Mangan settings', () => {
+  window.history.replaceState(null, '', '/scoring-tables');
+  render(<App />);
+
+  function checkExample(winner: string, caption: string, fu: string, payment: string, ron: string, tsumo: string) {
+    const table = screen.getByRole('table', { name: winner });
+    const excerpt = screen.getByRole('table', { name: caption });
+    const row = within(table).getByRole('rowheader', { name: fu }).closest('tr')!;
+    const han = within(table).getByRole('columnheader', { name: '2' });
+    const fullCell = within(row).getByRole('cell', { name: payment });
+    expect(fullCell).toHaveAttribute('headers', expect.stringContaining(han.id));
+    const exampleCell = within(excerpt).getByRole('cell', { name: payment });
+    expect(exampleCell.textContent).toBe(fullCell.textContent);
+    const example = within(excerpt.closest('article')!);
+    expect(example.getByText(ron)).toBeVisible();
+    expect(example.getByText(tsumo)).toBeVisible();
+  }
+
+  function checkEnglish() {
+    expect(screen.getByRole('heading', { name: 'example: 2 han, 30 fu' })).toBeVisible();
+    checkExample('Dealer', 'Dealer wins', '30 fu', 'Ron 2,900 Tsumo each opponent pays 1,000',
+      'The discarder pays 2,900 points.', 'Each opponent pays 1,000 points.');
+    checkExample('Non-dealer', 'Non-dealer wins', '30 fu', 'Ron 2,000 Tsumo each non-dealer pays 500 / dealer pays 1,000',
+      'The discarder pays 2,000 points.', 'The other two non-dealers pay 500 each. The dealer pays 1,000.');
+  }
+
+  function checkChinese() {
+    expect(screen.getByRole('heading', { name: '例子：2 番，30 符' })).toBeVisible();
+    checkExample('莊家', '莊家和牌', '30 符', '榮和 2,900 自摸 每位對手支付 1,000',
+      '放銃者支付 2,900 點。', '另外三家各付 1,000 點。');
+    checkExample('閒家', '閒家和牌', '30 符', '榮和 2,000 自摸 每位閒家支付 500 / 莊家支付 1,000',
+      '放銃者支付 2,000 點。', '另外兩位閒家各付 500 點，莊家付 1,000 點。');
+  }
+
+  checkEnglish();
+  fireEvent.click(screen.getByRole('button', { name: 'Kiriage Mangan' }));
+  checkEnglish();
+  fireEvent.click(screen.getByRole('button', { name: 'Language' }));
+  fireEvent.click(screen.getByRole('button', { name: '繁體中文' }));
+  checkChinese();
+  fireEvent.click(screen.getByRole('button', { name: '切上滿貫' }));
+  checkChinese();
+  fireEvent.click(screen.getByRole('button', { name: '語言' }));
+  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+});

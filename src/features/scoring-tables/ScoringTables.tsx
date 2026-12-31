@@ -68,6 +68,45 @@ function ScoreCellContents({ cell }: { cell: TablePayments }) {
   );
 }
 
+function PaymentExample({ dealer, kiriageMangan }: { dealer: boolean; kiriageMangan: boolean }) {
+  const { language, t } = useLanguage();
+  const cell = lookupTablePayments({ dealer, han: 2, fu: 30, kiriageMangan });
+  const format = points[language].format;
+  const heading = t(dealer ? 'Dealer wins' : 'Non-dealer wins');
+  const ron = t('The discarder pays {ron} points.', { ron: format(cell.ron!) });
+  const tsumo = dealer
+    ? t('Each opponent pays {each} points.', { each: format(cell.tsumoDealer!) })
+    : t('The other two non-dealers pay {each} each. The dealer pays {dealer}.', {
+        each: format(cell.tsumoNonDealer!),
+        dealer: format(cell.tsumoDealer!),
+      });
+
+  return (
+    <article>
+      <h3>{heading}</h3>
+      <div className="score-tables-excerpt">
+        <div className="score-tables-scroll">
+          <table className="score-tables-grid" aria-label={heading}>
+            <thead>
+              <tr><th scope="col">{t('Fu / Han')}</th><th scope="col">2</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">{t('{count} fu', { count: 30 })}</th>
+                <td><ScoreCellContents cell={cell} /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <p><strong>{t('Ron')}</strong> {ron}</p>
+          <p><strong>{t('Tsumo')}</strong> {tsumo}</p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function PaymentTable({ dealer, kiriageMangan }: { dealer: boolean; kiriageMangan: boolean }) {
   const { t } = useLanguage();
   const seat = dealer ? 'dealer' : 'non-dealer';
@@ -249,7 +288,7 @@ export default function ScoringTables() {
 
   return (
     <>
-      <section className="intro">
+      <section className="intro score-tables-intro">
         <div>
           <h1>{t('Scoring Tables')}</h1>
           <p className="intro-copy">
@@ -259,6 +298,11 @@ export default function ScoringTables() {
               'If a non-dealer wins by tsumo, the amounts are shown in “non-dealer / dealer” order. ' +
               'A dash means the payment does not apply. At 5 han or more, fu has no effect on the points.')}
           </p>
+        </div>
+        <div className="score-tables-examples">
+          <h2>{t('example: 2 han, 30 fu')}</h2>
+          <PaymentExample dealer kiriageMangan={kiriageMangan} />
+          <PaymentExample dealer={false} kiriageMangan={kiriageMangan} />
         </div>
       </section>
       <KiriageToggle enabled={kiriageMangan} onToggle={() => setKiriageMangan((enabled) => !enabled)} />
