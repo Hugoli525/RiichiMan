@@ -420,6 +420,12 @@ export const traditionalChinese: Readonly<Partial<Record<string, string>>> = {
   'Round up': '符數進位',
 
   // Scoring tables
+  'example: 2 han, 30 fu': '例子：2 番，30 符',
+  'Dealer wins': '莊家和牌',
+  'Non-dealer wins': '閒家和牌',
+  'The discarder pays {ron} points.': '放銃者支付 {ron} 點。',
+  'Each opponent pays {each} points.': '另外三家各付 {each} 點。',
+  'The other two non-dealers pay {each} each. The dealer pays {dealer}.': '另外兩位閒家各付 {each} 點，莊家付 {dealer} 點。',
   'unavailable': '不適用',
   'Ron': '榮和',
   'each non-dealer pays': '每位閒家支付',

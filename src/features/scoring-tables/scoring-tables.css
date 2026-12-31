@@ -233,3 +233,103 @@
   background: #deebe6;
   font-weight: 750;
 }
+
+.intro.score-tables-intro {
+  display: grid;
+  grid-template-columns: 43% 1fr;
+  align-items: start;
+  gap: 5%;
+}
+
+.score-tables-intro h1 {
+  font-size: clamp(34px, 4.4vw, 56px);
+}
+
+.score-tables-intro .intro-copy {
+  max-width: none;
+}
+
+.score-tables-intro:lang(zh-Hant) .intro-copy {
+  line-height: 1.9;
+}
+
+.score-tables-examples {
+  display: grid;
+  gap: 16px;
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
+  line-height: 1.48;
+}
+
+.score-tables-examples h2 {
+  margin: 0;
+  color: var(--green);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.score-tables-examples h3 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.score-tables-excerpt {
+  display: grid;
+  grid-template-columns: 204px 1fr;
+  align-items: center;
+  gap: 18px;
+}
+
+.score-tables-excerpt .score-tables-grid {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.score-tables-excerpt .score-tables-scroll {
+  overflow: hidden;
+}
+
+.score-tables-excerpt thead th {
+  padding: 6px 4px;
+}
+
+.score-tables-excerpt p {
+  margin: 0;
+}
+
+.score-tables-excerpt p + p {
+  margin-top: 5px;
+}
+
+.score-tables-excerpt strong {
+  color: var(--ink);
+  margin-right: 4px;
+}
+
+@media (max-width: 940px) {
+  .intro.score-tables-intro {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .score-tables-intro .intro-copy {
+    max-width: 76ch;
+  }
+
+  .score-tables-examples {
+    max-width: 680px;
+  }
+}
+
+@media (max-width: 550px) {
+  .score-tables-excerpt {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .score-tables-excerpt .score-tables-scroll {
+    width: 204px;
+  }
+}
