@@ -146,18 +146,6 @@ select option {
   font: 750 23px/1 'DM Sans', system-ui, sans-serif;
   letter-spacing: -0.055em;
 }
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 33px;
-  background: #fff;
-  color: #125951;
-  border: 1px solid #97b5ae;
-  border-bottom: 4px solid #125951;
-  border-radius: 5px;
-  font: bold 20px/1 serif;
-}
 .desktop-navigation {
   align-self: stretch;
   display: flex;

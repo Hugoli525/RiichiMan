@@ -56,7 +56,7 @@ function isPracticePath(pathname: string) {
 function Brand({ onClick }: { onClick?: MouseEventHandler<HTMLAnchorElement> }) {
   return (
     <Link className="brand" to="/" onClick={onClick}>
-      <span className="brand-mark" aria-hidden="true">萬</span>
+      <img src="/riichiman.png" alt="" width={32} height={32} />
       RiichiMan
     </Link>
   );
