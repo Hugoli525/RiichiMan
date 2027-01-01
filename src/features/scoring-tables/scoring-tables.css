@@ -114,8 +114,8 @@
 
 .score-tables-scroll .score-tables-grid {
   min-width: 1000px;
-  table-layout: fixed;
   text-align: center;
+  white-space: nowrap;
 }
 
 .score-tables-grid thead th {
@@ -135,13 +135,12 @@
 
 .score-tables-scroll:lang(zh-Hant) thead th:first-child {
   width: 6em;
-  white-space: nowrap;
 }
 
 .score-tables-scroll tbody th {
   background: #eaf3ef;
-  font: 500 var(--small-text) var(--mono);
-  white-space: nowrap;
+  font-size: var(--small-text);
+  font-weight: 500;
 }
 
 .score-tables-grid tbody th,
@@ -152,7 +151,7 @@
 .score-tables-scroll td {
   border-left: 1px solid var(--line);
   height: 52px;
-  padding: 5px;
+  padding: 5px 4px;
 }
 
 .score-tables-limit-cell {
@@ -174,14 +173,29 @@
 }
 
 .score-tables-ron {
-  font: 500 15px/1.25 var(--mono);
+  font-size: 15px;
 }
 
 .score-tables-tsumo {
   margin-top: 3px;
   color: var(--secondary-ink);
-  font: 500 var(--small-text)/1.25 var(--mono);
-  white-space: normal;
+  font-size: var(--small-text);
+}
+
+.score-tables-ron,
+.score-tables-tsumo {
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.score-tables-scroll thead th:not(:first-child, :last-child),
+.score-tables-excerpt thead th:last-child,
+.score-tables-scroll tbody th,
+.score-tables-ron,
+.score-tables-tsumo {
+  font-family: 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'zero' 0;
 }
 
 .score-tables-non-dealer {
@@ -232,4 +246,108 @@
 .score-tables-fu tbody .score-tables-fu-category {
   background: #deebe6;
   font-weight: 750;
+}
+
+.intro.score-tables-intro {
+  display: grid;
+  grid-template-columns: 43% 1fr;
+  align-items: start;
+  gap: 5%;
+}
+
+.intro.score-tables-intro h1 {
+  font-size: clamp(34px, 4.4vw, 56px);
+}
+
+.score-tables-intro .intro-copy {
+  max-width: none;
+}
+
+.score-tables-intro:lang(zh-Hant) .intro-copy {
+  line-height: 1.9;
+}
+
+.score-tables-examples {
+  display: grid;
+  gap: 16px;
+  color: var(--secondary-ink);
+  font-size: var(--small-text);
+  line-height: 1.48;
+}
+
+.score-tables-examples h2 {
+  margin: 0;
+  color: var(--green);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.score-tables-examples h3 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.score-tables-excerpt {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 18px;
+}
+
+.score-tables-excerpt .score-tables-grid {
+  min-width: 0;
+}
+
+.score-tables-excerpt .score-tables-scroll {
+  width: max-content;
+  min-width: 204px;
+  max-width: 100%;
+}
+
+.score-tables-excerpt thead th {
+  padding: 6px 4px;
+}
+
+.score-tables-excerpt p {
+  margin: 0;
+}
+
+.score-tables-excerpt p + p {
+  margin-top: 5px;
+}
+
+.score-tables-excerpt strong {
+  color: var(--ink);
+  margin-right: 4px;
+}
+
+@media (max-width: 940px) {
+  .intro.score-tables-intro {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .score-tables-intro .intro-copy {
+    max-width: 76ch;
+  }
+
+  .score-tables-examples {
+    max-width: 680px;
+  }
+}
+
+@media (max-width: 550px) {
+  .score-tables-excerpt {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (max-width: 340px) {
+  .score-tables-excerpt thead th,
+  .score-tables-excerpt td {
+    padding-inline: 0;
+  }
 }
